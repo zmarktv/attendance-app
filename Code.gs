@@ -349,7 +349,7 @@ function buildWfhSmartCard() {
  * ปุ่มที่ 3: การ์ด Leave Request (เลือกประเภทการลา 3 ตัวเลือกในแชท LINE -> กดแล้วเปิดหน้าเว็บกรอกรายละเอียด)
  */
 function buildLeaveRequestSmartCard() {
-  const baseUrl = getAppBaseUrl();
+  const baseUrl = String(getAppBaseUrl() || APP_BASE_URL_DEFAULT).replace(/\/+$/, "");
   return {
     type: "flex",
     altText: "Leave Request — เลือกประเภทการลาที่ต้องการยื่นคำร้อง",
@@ -361,15 +361,8 @@ function buildLeaveRequestSmartCard() {
         paddingAll: "20px",
         spacing: "md",
         contents: [
-          {
-            type: "box",
-            layout: "vertical",
-            spacing: "xxs",
-            contents: [
-              { type: "text", text: "Leave Request", weight: "bold", size: "md", color: "#0F172A" },
-              { type: "text", text: "เลือกประเภทการลาที่ต้องการยื่นคำร้อง", size: "sm", color: "#1E293B" }
-            ]
-          },
+          { type: "text", text: "Leave Request", weight: "bold", size: "md", color: "#0F172A" },
+          { type: "text", text: "เลือกประเภทการลาที่ต้องการยื่นคำร้อง", size: "xs", color: "#64748B" },
           {
             type: "box",
             layout: "vertical",
@@ -382,7 +375,7 @@ function buildLeaveRequestSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลากิจ — Personal Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลากิจ") },
+                action: { type: "uri", label: "ลากิจ", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลากิจ") },
                 contents: [
                   { type: "text", text: "ลากิจ — Personal Leave", size: "sm", color: "#0F172A" }
                 ]
@@ -394,7 +387,7 @@ function buildLeaveRequestSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลาป่วย — Sick Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาป่วย") },
+                action: { type: "uri", label: "ลาป่วย", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาป่วย") },
                 contents: [
                   { type: "text", text: "ลาป่วย — Sick Leave", size: "sm", color: "#0F172A" }
                 ]
@@ -406,7 +399,7 @@ function buildLeaveRequestSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลาพักร้อน — Annual Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาพักร้อน") },
+                action: { type: "uri", label: "ลาพักร้อน", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาพักร้อน") },
                 contents: [
                   { type: "text", text: "ลาพักร้อน — Annual Leave", size: "sm", color: "#0F172A" }
                 ]
@@ -427,13 +420,16 @@ function buildLeaveRequestSmartCard() {
 }
 
 /**
- * ปุ่มที่ 4: การ์ด My Leave Balance (แสดงวันลาคงเหลือในแชท LINE ทันที)
+ * ปุ่มที่ 4: การ์ด My Leave Balance (โครงสร้างเดียวกับ My Attendance + แสดงข้อมูลวันลาตามรูปตัวอย่าง)
  */
 function buildLeaveBalanceSmartCard(userId) {
   const leaveData = handleGetLeaves(userId);
   const now = new Date();
   const thaiYear = now.getFullYear() + 543;
   const q = (leaveData && leaveData.quota) ? leaveData.quota : DEFAULT_QUOTA;
+  const personalLeft = q["ลากิจ"] !== undefined ? q["ลากิจ"] : DEFAULT_QUOTA["ลากิจ"];
+  const sickLeft = q["ลาป่วย"] !== undefined ? q["ลาป่วย"] : DEFAULT_QUOTA["ลาป่วย"];
+  const annualLeft = q["ลาพักร้อน"] !== undefined ? q["ลาพักร้อน"] : DEFAULT_QUOTA["ลาพักร้อน"];
   const pendingDays = (leaveData && leaveData.leaves ? leaveData.leaves : [])
     .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
     .reduce(function(sum, l) {
@@ -465,30 +461,30 @@ function buildLeaveBalanceSmartCard(userId) {
           {
             type: "box",
             layout: "vertical",
-            spacing: "sm",
+            spacing: "md",
             contents: [
               {
                 type: "box",
                 layout: "horizontal",
                 contents: [
-                  { type: "text", text: "ลากิจ", size: "sm", color: "#1E293B", flex: 3 },
-                  { type: "text", text: q["ลากิจ"] + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                  { type: "text", text: "ลากิจ", size: "xs", color: "#0F172A", flex: 3 },
+                  { type: "text", text: personalLeft + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
                 ]
               },
               {
                 type: "box",
                 layout: "horizontal",
                 contents: [
-                  { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "sm", color: "#1E293B", flex: 3 },
-                  { type: "text", text: q["ลาป่วย"] + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                  { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "xs", color: "#0F172A", flex: 3 },
+                  { type: "text", text: sickLeft + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
                 ]
               },
               {
                 type: "box",
                 layout: "horizontal",
                 contents: [
-                  { type: "text", text: "ลาพักร้อน", size: "sm", color: "#1E293B", flex: 3 },
-                  { type: "text", text: q["ลาพักร้อน"] + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                  { type: "text", text: "ลาพักร้อน", size: "xs", color: "#0F172A", flex: 3 },
+                  { type: "text", text: annualLeft + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
                 ]
               }
             ]
@@ -497,9 +493,8 @@ function buildLeaveBalanceSmartCard(userId) {
           {
             type: "box",
             layout: "vertical",
-            spacing: "xxs",
             contents: [
-              { type: "text", text: "รออนุมัติ", size: "xs", color: "#94A3B8" },
+              { type: "text", text: "รออนุมัติ", size: "xs", color: "#475569" },
               { type: "text", text: pendingDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
             ]
           }

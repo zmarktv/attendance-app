@@ -271,7 +271,7 @@
       return path.replace(/\/[^\/]*$/, '');
     }
 
-    // สร้าง Flex Card สำหรับปุ่ม 3: Leave Request (3 ตัวเลือกประเภทการลา)
+    // สร้าง Flex Card สำหรับปุ่ม 3: Leave Request (โครงสร้างเดียวกับ Attendance Correction)
     function buildClientLeaveRequestFlexCard() {
       const baseUrl = getBaseAppUrl();
       return {
@@ -285,15 +285,8 @@
             paddingAll: '20px',
             spacing: 'md',
             contents: [
-              {
-                type: 'box',
-                layout: 'vertical',
-                spacing: 'xxs',
-                contents: [
-                  { type: 'text', text: 'Leave Request', weight: 'bold', size: 'md', color: '#0F172A' },
-                  { type: 'text', text: 'เลือกประเภทการลาที่ต้องการยื่นคำร้อง', size: 'sm', color: '#1E293B' }
-                ]
-              },
+              { type: 'text', text: 'Leave Request', weight: 'bold', size: 'md', color: '#0F172A' },
+              { type: 'text', text: 'เลือกประเภทการลาที่ต้องการยื่นคำร้อง', size: 'xs', color: '#64748B' },
               {
                 type: 'box',
                 layout: 'vertical',
@@ -306,7 +299,7 @@
                     cornerRadius: '10px',
                     borderWidth: '1px',
                     borderColor: '#E2E8F0',
-                    action: { type: 'uri', label: 'ลากิจ — Personal Leave', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลากิจ') },
+                    action: { type: 'uri', label: 'ลากิจ', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลากิจ') },
                     contents: [{ type: 'text', text: 'ลากิจ — Personal Leave', size: 'sm', color: '#0F172A' }]
                   },
                   {
@@ -316,7 +309,7 @@
                     cornerRadius: '10px',
                     borderWidth: '1px',
                     borderColor: '#E2E8F0',
-                    action: { type: 'uri', label: 'ลาป่วย — Sick Leave', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลาป่วย') },
+                    action: { type: 'uri', label: 'ลาป่วย', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลาป่วย') },
                     contents: [{ type: 'text', text: 'ลาป่วย — Sick Leave', size: 'sm', color: '#0F172A' }]
                   },
                   {
@@ -326,7 +319,7 @@
                     cornerRadius: '10px',
                     borderWidth: '1px',
                     borderColor: '#E2E8F0',
-                    action: { type: 'uri', label: 'ลาพักร้อน — Annual Leave', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลาพักร้อน') },
+                    action: { type: 'uri', label: 'ลาพักร้อน', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลาพักร้อน') },
                     contents: [{ type: 'text', text: 'ลาพักร้อน — Annual Leave', size: 'sm', color: '#0F172A' }]
                   }
                 ]
@@ -344,10 +337,10 @@
       };
     }
 
-    // สร้าง Flex Card สำหรับปุ่ม 4: My Leave Balance
+    // สร้าง Flex Card สำหรับปุ่ม 4: My Leave Balance (โครงสร้างเดียวกับ My Attendance + แสดงข้อมูลตามรูปตัวอย่าง)
     function buildClientLeaveBalanceFlexCard(quota, pendingDays) {
       const thaiYear = new Date().getFullYear() + 543;
-      const q = quota || { 'ลากิจ': 3, 'ลาป่วย': 30, 'ลาพักร้อน': 6 };
+      const q = quota || { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
       const pDays = pendingDays ?? 0;
       return {
         type: 'flex',
@@ -373,21 +366,21 @@
               {
                 type: 'box',
                 layout: 'vertical',
-                spacing: 'sm',
+                spacing: 'md',
                 contents: [
                   {
                     type: 'box',
                     layout: 'horizontal',
                     contents: [
-                      { type: 'text', text: 'ลากิจ', size: 'sm', color: '#1E293B', flex: 3 },
-                      { type: 'text', text: (q['ลากิจ'] ?? 3) + ' / 3 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+                      { type: 'text', text: 'ลากิจ', size: 'xs', color: '#0F172A', flex: 3 },
+                      { type: 'text', text: (q['ลากิจ'] ?? 5) + ' / 5 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
                     ]
                   },
                   {
                     type: 'box',
                     layout: 'horizontal',
                     contents: [
-                      { type: 'text', text: 'ลาป่วยที่ได้รับค่าจ้าง', size: 'sm', color: '#1E293B', flex: 3 },
+                      { type: 'text', text: 'ลาป่วยที่ได้รับค่าจ้าง', size: 'xs', color: '#0F172A', flex: 3 },
                       { type: 'text', text: (q['ลาป่วย'] ?? 30) + ' / 30 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
                     ]
                   },
@@ -395,8 +388,8 @@
                     type: 'box',
                     layout: 'horizontal',
                     contents: [
-                      { type: 'text', text: 'ลาพักร้อน', size: 'sm', color: '#1E293B', flex: 3 },
-                      { type: 'text', text: (q['ลาพักร้อน'] ?? 6) + ' / 6 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+                      { type: 'text', text: 'ลาพักร้อน', size: 'xs', color: '#0F172A', flex: 3 },
+                      { type: 'text', text: (q['ลาพักร้อน'] ?? 10) + ' / 10 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
                     ]
                   }
                 ]
@@ -405,9 +398,8 @@
               {
                 type: 'box',
                 layout: 'vertical',
-                spacing: 'xxs',
                 contents: [
-                  { type: 'text', text: 'รออนุมัติ', size: 'xs', color: '#94A3B8' },
+                  { type: 'text', text: 'รออนุมัติ', size: 'xs', color: '#475569' },
                   { type: 'text', text: pDays + ' วัน', size: 'sm', weight: 'bold', color: '#0F172A' }
                 ]
               }
@@ -636,7 +628,7 @@
     // ปุ่มที่ 4: ส่งการ์ด My Leave Balance เข้าแชท LINE ทันที (รองรับทั้ง Push API และ Client Fallback 100%)
     async function sendLeaveBalanceToLine() {
       showAlert('💬 กำลังจัดส่งการ์ด My Leave Balance เข้าแชท LINE ของคุณ...', 'loading');
-      let quota = { 'ลากิจ': 3, 'ลาป่วย': 30, 'ลาพักร้อน': 6 };
+      let quota = { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
       let pendingDays = 0;
       let textSummary = '';
       let flexCard = null;
@@ -675,9 +667,9 @@
         textSummary =
           `My Leave Balance\nสิทธิ์วันลาประจำปี ${thaiYear}\n` +
           `━━━━━━━━━━━━━━\n` +
-          `ลากิจ : ${quota['ลากิจ'] ?? 3} / 3 วัน\n` +
+          `ลากิจ : ${quota['ลากิจ'] ?? 5} / 5 วัน\n` +
           `ลาป่วยที่ได้รับค่าจ้าง : ${quota['ลาป่วย'] ?? 30} / 30 วัน\n` +
-          `ลาพักร้อน : ${quota['ลาพักร้อน'] ?? 6} / 6 วัน\n` +
+          `ลาพักร้อน : ${quota['ลาพักร้อน'] ?? 10} / 10 วัน\n` +
           `━━━━━━━━━━━━━━\n` +
           `รออนุมัติ : ${pendingDays} วัน`;
       }
