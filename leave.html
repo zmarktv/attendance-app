@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>ระบบยื่นใบลาออนไลน์</title>
+  <title>MESATI — แจ้งลา & วันลาคงเหลือ</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
@@ -18,30 +18,30 @@
   <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
     <div class="flex items-center justify-between mb-4">
       <a href="index.html" class="text-xs font-medium text-slate-500 hover:text-slate-800 flex items-center space-x-1 bg-slate-100 px-3 py-1.5 rounded-full transition">
-        <span>← กลับหน้าลงเวลา</span>
+        <span>← กลับหน้าหลัก</span>
       </a>
       <span id="emp-badge" class="text-xs font-semibold bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full border border-amber-200">
         กำลังโหลด...
       </span>
     </div>
     <div>
-      <h1 class="text-lg font-bold text-slate-800">📝 ระบบลางานและเช็กโควตา</h1>
-      <p id="emp-name-sub" class="text-xs text-slate-400 mt-0.5">ส่งใบลาพร้อมแจ้งเตือนเข้าแชท LINE OA ให้หัวหน้าอนุมัติทันที</p>
+      <h1 class="text-lg font-bold text-slate-800">📝 ระบบจัดการวันลา (Leave Management)</h1>
+      <p id="emp-name-sub" class="text-xs text-slate-400 mt-0.5">ตรวจสอบสิทธิ์วันลา แจ้งลาเต็มวัน/ครึ่งวัน หรือขอยกเลิกวันลา</p>
     </div>
 
-    <!-- การ์ดโควตาวันลาคงเหลือ -->
+    <!-- การ์ดโควตาวันลาคงเหลือ (Section 6.4) -->
     <div class="grid grid-cols-3 gap-2.5 mt-5">
       <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[11px] text-slate-400">ลาป่วย</p>
-        <p class="text-base font-bold text-emerald-600 mt-0.5"><span id="quota-sick">30</span> <span class="text-[10px] font-normal text-slate-400">วัน</span></p>
+        <p class="text-[11px] text-slate-400">ลาป่วยคงเหลือ</p>
+        <p class="text-base font-bold text-emerald-600 mt-0.5"><span id="quota-sick">30</span> <span class="text-[10px] font-normal text-slate-400">/ 30 วัน</span></p>
       </div>
       <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[11px] text-slate-400">ลากิจ</p>
-        <p class="text-base font-bold text-amber-600 mt-0.5"><span id="quota-personal">6</span> <span class="text-[10px] font-normal text-slate-400">วัน</span></p>
+        <p class="text-[11px] text-slate-400">ลากิจคงเหลือ</p>
+        <p class="text-base font-bold text-amber-600 mt-0.5"><span id="quota-personal">6</span> <span class="text-[10px] font-normal text-slate-400">/ 6 วัน</span></p>
       </div>
       <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[11px] text-slate-400">ลาพักร้อน</p>
-        <p class="text-base font-bold text-indigo-600 mt-0.5"><span id="quota-vacation">6</span> <span class="text-[10px] font-normal text-slate-400">วัน</span></p>
+        <p class="text-[11px] text-slate-400">พักร้อนคงเหลือ</p>
+        <p class="text-base font-bold text-indigo-600 mt-0.5"><span id="quota-vacation">6</span> <span class="text-[10px] font-normal text-slate-400">/ 6 วัน</span></p>
       </div>
     </div>
   </div>
@@ -49,23 +49,33 @@
   <!-- พื้นที่ฟอร์มยื่นใบลา และประวัติการลา -->
   <div class="p-6 flex-1 space-y-5">
 
-    <!-- กล่องแจ้งเตือนสถานะ -->
     <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
 
-    <!-- ฟอร์มยื่นใบลา -->
+    <!-- ฟอร์มยื่นใบลา (Section 6.2) -->
     <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
       <h2 class="text-sm font-semibold text-slate-800 flex items-center justify-between">
         <span>สร้างคำขอลาใหม่</span>
         <span id="days-count-badge" class="text-xs font-medium text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full">1 วัน</span>
       </h2>
 
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1.5">ประเภทการลา</label>
-        <select id="leave-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
-          <option value="ลาป่วย">🤒 ลาป่วย (Sick Leave)</option>
-          <option value="ลากิจ">💼 ลากิจ (Personal Leave)</option>
-          <option value="ลาพักร้อน">🏖️ ลาพักร้อน (Vacation Leave)</option>
-        </select>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1.5">ประเภทการลา</label>
+          <select id="leave-type" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 font-medium">
+            <option value="ลาป่วย">🤒 ลาป่วย (Sick)</option>
+            <option value="ลากิจ">💼 ลากิจ (Personal)</option>
+            <option value="ลาพักร้อน">🏖️ ลาพักร้อน (Annual)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1.5">รูปแบบช่วงเวลาลา</label>
+          <select id="leave-duration" onchange="calculateDays()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 font-medium">
+            <option value="เต็มวัน">เต็มวัน (Full Day)</option>
+            <option value="ครึ่งวันเช้า">ครึ่งวันเช้า (0.5 วัน)</option>
+            <option value="ครึ่งวันบ่าย">ครึ่งวันบ่าย (0.5 วัน)</option>
+          </select>
+        </div>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
@@ -80,16 +90,16 @@
       </div>
 
       <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1.5">เหตุผลการลา (ถ้ามี)</label>
-        <textarea id="leave-reason" rows="2" placeholder="ระบุรายละเอียด เช่น พบแพทย์ตามนัด, ติดธุระราชการ..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500"></textarea>
+        <label class="block text-xs font-medium text-slate-500 mb-1.5">เหตุผลการลา <span class="text-rose-500">*</span></label>
+        <textarea id="leave-reason" rows="2" placeholder="ระบุเหตุผลการลา..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500"></textarea>
       </div>
 
-      <button id="btn-submit-leave" onclick="submitLeaveRequest()" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-emerald-100 text-sm flex items-center justify-center space-x-2">
+      <button id="btn-submit-leave" onclick="submitLeaveRequest()" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-emerald-100 text-xs flex items-center justify-center space-x-2">
         <span>💬 ส่งใบลา & แจ้งเตือนหัวหน้าทาง LINE</span>
       </button>
     </div>
 
-    <!-- ประวัติการยื่นใบลา -->
+    <!-- ประวัติการยื่นใบลา & ปุ่มขอยกเลิกวันลา (Section 6.5) -->
     <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">ประวัติการลาของคุณ</h3>
@@ -103,19 +113,25 @@
   </div>
 
   <div class="text-center pb-4 text-[11px] text-slate-400">
-    Attendance & Leave System • Powered by LINE LIFF
+    MESATI Smart HR • Leave Management System (Section 06)
   </div>
 
   <script>
     let currentUserId = "";
     let currentEmp = { empId: "", name: "" };
 
-    // ตั้งค่าวันที่เริ่มต้นเป็นวันนี้
     const todayStr = new Date().toISOString().split('T')[0];
     document.getElementById('start-date').value = todayStr;
     document.getElementById('end-date').value = todayStr;
 
     function calculateDays() {
+      const duration = document.getElementById('leave-duration').value;
+      if (duration === 'ครึ่งวันเช้า' || duration === 'ครึ่งวันบ่าย') {
+        document.getElementById('end-date').value = document.getElementById('start-date').value;
+        document.getElementById('days-count-badge').innerText = `0.5 วัน (${duration})`;
+        return 0.5;
+      }
+
       const start = new Date(document.getElementById('start-date').value);
       const end = new Date(document.getElementById('end-date').value);
       if (isNaN(start) || isNaN(end)) return 1;
@@ -124,18 +140,23 @@
         document.getElementById('days-count-badge').innerText = '1 วัน';
         return 1;
       }
-      const diffDays = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
-      document.getElementById('days-count-badge').innerText = `${diffDays} วัน`;
-      return diffDays;
+      // ไม่นับวันเสาร์-อาทิตย์รวมเป็นวันลาตามข้อกำหนด Section 6.2
+      let workDays = 0;
+      const cur = new Date(start);
+      while (cur <= end) {
+        const dayOfWeek = cur.getDay();
+        if (dayOfWeek !== 0 && dayOfWeek !== 6) workDays++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      const finalDays = workDays > 0 ? workDays : 1;
+      document.getElementById('days-count-badge').innerText = `${finalDays} วันทำการ`;
+      return finalDays;
     }
 
     async function initLeavePage() {
       try {
         await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) {
-          liff.login();
-          return;
-        }
+        if (!liff.isLoggedIn()) { liff.login(); return; }
         const profile = await liff.getProfile();
         currentUserId = profile.userId;
         await loadLeaveData();
@@ -169,18 +190,7 @@
 
         renderLeaveHistory(data.leaves || []);
       } catch (err) {
-        try {
-          const fallbackRes = await fetch(`${API_URL}?action=getUserInfo&userId=${encodeURIComponent(currentUserId)}`);
-          const fallbackData = await fallbackRes.json();
-          if (fallbackData.emp) {
-            currentEmp = fallbackData.emp;
-            document.getElementById('emp-badge').innerText = fallbackData.emp.empId;
-            document.getElementById('emp-name-sub').innerText = `พนักงาน: ${fallbackData.emp.name}`;
-          }
-        } catch (e) {}
-        document.getElementById('leave-history-list').innerHTML = `
-          <p class="text-xs text-slate-400 text-center py-3">ยังไม่มีประวัติการลา</p>
-        `;
+        document.getElementById('leave-history-list').innerHTML = `<p class="text-xs text-slate-400 text-center py-3">ยังไม่มีประวัติการลา</p>`;
       }
     }
 
@@ -192,12 +202,18 @@
       }
 
       container.innerHTML = leaves.map(item => {
-        let statusBadge = `<span class="text-[11px] bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium">⏳ รออนุมัติ</span>`;
+        let statusBadge = `<span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium">⏳ รออนุมัติ</span>`;
         if (item.status === 'Approved' || item.status === 'อนุมัติ') {
-          statusBadge = `<span class="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
+          statusBadge = `<span class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
         } else if (item.status === 'Rejected' || item.status === 'ไม่อนุมัติ') {
-          statusBadge = `<span class="text-[11px] bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
+          statusBadge = `<span class="text-[10px] bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
+        } else if (item.status === 'Cancelled' || item.status === 'ยกเลิก') {
+          statusBadge = `<span class="text-[10px] bg-slate-200 text-slate-600 px-2.5 py-0.5 rounded-full font-medium">🚫 ยกเลิกแล้ว</span>`;
+        } else if (item.status === 'CancelRequested') {
+          statusBadge = `<span class="text-[10px] bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full font-medium">⏳ รอแอดมินอนุมัติยกเลิก</span>`;
         }
+
+        const canCancel = item.status === 'Pending' || item.status === 'รออนุมัติ' || item.status === 'Approved' || item.status === 'อนุมัติ';
 
         return `
           <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
@@ -207,14 +223,50 @@
                 <span class="text-[10px] text-slate-400">#${item.leaveId}</span>
               </div>
               <p class="text-xs text-slate-500 mt-0.5">${item.startDate} ถึง ${item.endDate}</p>
+              ${item.reason ? `<p class="text-[11px] text-slate-400 mt-0.5">${item.reason}</p>` : ''}
             </div>
-            <div>${statusBadge}</div>
+            <div class="text-right space-y-1.5">
+              <div>${statusBadge}</div>
+              ${canCancel ? `
+                <button onclick="cancelLeaveRequest('${item.leaveId}', '${item.status}')" class="text-[10px] text-rose-600 hover:underline block ml-auto">
+                  ขอยกเลิกวันลา
+                </button>
+              ` : ''}
+            </div>
           </div>
         `;
       }).join('');
     }
 
-    // สร้าง Flex Message การ์ดใบลาพร้อมปุ่มกดอนุมัติทันทีส่งเข้าห้องแชท LINE OA
+    async function cancelLeaveRequest(leaveId, currentStatus) {
+      const msg = (currentStatus === 'Approved' || currentStatus === 'อนุมัติ')
+        ? `ใบลา #${leaveId} ได้รับอนุมัติไปแล้ว ต้องการส่งคำร้องให้ Admin ยืนยันการยกเลิกและคืนสิทธิ์วันลาใช่หรือไม่?`
+        : `ต้องการยกเลิกใบลา #${leaveId} ใช่หรือไม่?`;
+      if (!confirm(msg)) return;
+
+      try {
+        showAlert('⏳ กำลังดำเนินการยกเลิกใบลา...', 'loading');
+        const targetStatus = (currentStatus === 'Approved' || currentStatus === 'อนุมัติ') ? 'CancelRequested' : 'Cancelled';
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'updateLeaveStatus',
+            leaveId: leaveId,
+            status: targetStatus
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ ดำเนินการยกเลิกใบลา #${leaveId} เรียบร้อยแล้ว`, 'success');
+          await loadLeaveData();
+        } else {
+          showAlert('❌ ' + (data.message || 'ไม่สามารถยกเลิกได้'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
     async function sendLeaveFlexToChat(leaveInfo) {
       if (!liff.isInClient()) return;
 
@@ -233,21 +285,8 @@
             backgroundColor: "#0F172A",
             paddingAll: "16px",
             contents: [
-              {
-                type: "text",
-                text: "LEAVE REQUEST • คำขออนุมัติลา",
-                color: "#34D399",
-                size: "xxs",
-                weight: "bold"
-              },
-              {
-                type: "text",
-                text: `${leaveInfo.leaveType} (${leaveInfo.days} วัน)`,
-                color: "#FFFFFF",
-                size: "lg",
-                weight: "bold",
-                margin: "xs"
-              }
+              { type: "text", text: "MESATI LEAVE REQUEST • คำขอลา", color: "#34D399", size: "xxs", weight: "bold" },
+              { type: "text", text: `${leaveInfo.leaveType} (${leaveInfo.days} วัน - ${leaveInfo.duration})`, color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" }
             ]
           },
           body: {
@@ -279,14 +318,6 @@
                   { type: "text", text: "เหตุผล", color: "#94A3B8", size: "xs", flex: 2 },
                   { type: "text", text: leaveInfo.reason || "-", color: "#475569", size: "xs", flex: 5, wrap: true }
                 ]
-              },
-              {
-                type: "box",
-                layout: "baseline",
-                contents: [
-                  { type: "text", text: "รหัสใบลา", color: "#94A3B8", size: "xs", flex: 2 },
-                  { type: "text", text: `#${leaveInfo.leaveId}`, color: "#64748B", size: "xs", flex: 5 }
-                ]
               }
             ]
           },
@@ -301,21 +332,13 @@
                 style: "primary",
                 color: "#10B981",
                 height: "sm",
-                action: {
-                  type: "uri",
-                  label: "✅ อนุมัติทันที",
-                  uri: approveUrl
-                }
+                action: { type: "uri", label: "✅ อนุมัติทันที", uri: approveUrl }
               },
               {
                 type: "button",
                 style: "secondary",
                 height: "sm",
-                action: {
-                  type: "uri",
-                  label: "❌ ไม่อนุมัติ",
-                  uri: rejectUrl
-                }
+                action: { type: "uri", label: "❌ ไม่อนุมัติ", uri: rejectUrl }
               }
             ]
           }
@@ -331,14 +354,17 @@
 
     async function submitLeaveRequest() {
       const leaveType = document.getElementById('leave-type').value;
+      const duration = document.getElementById('leave-duration').value;
       const startDate = document.getElementById('start-date').value;
       const endDate = document.getElementById('end-date').value;
-      const reason = document.getElementById('leave-reason').value.trim();
+      const reasonInput = document.getElementById('leave-reason').value.trim();
       const days = calculateDays();
 
-      if (!startDate || !endDate) {
-        return showAlert('กรุณาเลือกวันที่เริ่มลาและวันที่สิ้นสุด', 'error');
+      if (!startDate || !endDate || !reasonInput) {
+        return showAlert('กรุณาระบุวันที่ลาและเหตุผลการลาให้ครบถ้วน', 'error');
       }
+
+      const fullReason = `[${duration}] ${reasonInput}`;
 
       const btn = document.getElementById('btn-submit-leave');
       btn.disabled = true;
@@ -353,32 +379,29 @@
             empId: currentEmp.empId,
             name: currentEmp.name,
             leaveType: leaveType,
+            duration: duration,
             startDate: startDate,
             endDate: endDate,
             days: days,
-            reason: reason
+            reason: fullReason
           })
         });
         const data = await res.json();
 
         if (data.status === 'success') {
-          // 1. ส่งการ์ด Flex Message เข้าห้องแชท LINE OA ทันที
           await sendLeaveFlexToChat({
             leaveId: data.leaveId || 'LV-NEW',
             empId: currentEmp.empId,
             name: currentEmp.name,
             leaveType: leaveType,
+            duration: duration,
             startDate: startDate,
             endDate: endDate,
             days: days,
-            reason: reason
+            reason: fullReason
           });
 
-          const notifyNote = data.notifiedAdmins
-            ? `\n📲 ส่งแจ้งเตือนเข้า LINE หัวหน้า (${data.notifiedAdmins} ท่าน) เรียบร้อยแล้ว`
-            : `\n💬 ส่งการ์ดใบลาเข้าแชท LINE OA เรียบร้อยแล้ว`;
-
-          showAlert(`✅ ${data.message || 'ส่งใบลาเรียบร้อยแล้ว'}${notifyNote}`, 'success');
+          showAlert(`✅ ${data.message || 'ส่งใบลาเรียบร้อยแล้ว'}`, 'success');
           document.getElementById('leave-reason').value = '';
           await loadLeaveData();
         } else {

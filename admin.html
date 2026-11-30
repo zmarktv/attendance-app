@@ -3,63 +3,76 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>HR Admin Dashboard - ระบบจัดการพนักงานและลงเวลา</title>
+  <title>MESATI — Admin Dashboard & Report System</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <!-- SheetJS สำหรับส่งออกรายงาน Excel (.xlsx) ตาม Section 09 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="js/config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Prompt', sans-serif; background-color: #F1F5F9; color: #334155; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-4xl mx-auto">
+<body class="min-h-screen flex flex-col justify-between max-w-5xl mx-auto">
 
   <!-- Top Navigation Header -->
   <header class="bg-slate-900 text-white px-6 py-5 rounded-b-3xl shadow-md">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center space-x-3">
         <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-xl">
-          🛠️
+          ⚙️
         </div>
         <div>
           <div class="flex items-center space-x-2">
-            <h1 class="text-lg font-bold tracking-tight">HR Admin Dashboard</h1>
-            <span class="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-semibold uppercase">Live</span>
+            <h1 class="text-lg font-bold tracking-tight">MESATI — Smart HR Admin Dashboard</h1>
+            <span class="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-semibold uppercase">Real-time</span>
           </div>
-          <p id="admin-welcome" class="text-xs text-slate-400">ระบบจัดการข้อมูลพนักงาน แจ้งเตือน LINE OA ตั้งค่าล็อกพิกัด GPS และอนุมัติใบลา</p>
+          <p id="admin-welcome" class="text-xs text-slate-400">ระบบบริหารจัดการพนักงาน อนุมัติคำร้อง ตั้งค่าเวลาทำงาน และส่งออกรายงาน Excel (.xlsx)</p>
         </div>
       </div>
 
-      <div class="flex items-center space-x-2">
-        <a href="qr.html" target="_blank" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl border border-slate-700 transition">
-          🖥️ จุดสแกน QR
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="qr.html" target="_blank" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl border border-slate-700 transition">
+          🖥️ Office QR
         </a>
-        <a href="index.html" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl border border-slate-700 transition">
+        <a href="location-qr.html" target="_blank" class="text-xs bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 px-3 py-2 rounded-xl border border-amber-400/30 transition">
+          🎬 QR ออกกองถ่าย
+        </a>
+        <a href="index.html" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl border border-slate-700 transition">
           ← หน้าพนักงาน
         </a>
         <button onclick="loadDashboardData()" class="text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-medium px-3.5 py-2 rounded-xl transition">
-          🔄 รีเฟรชข้อมูล
+          🔄 รีเฟรช
         </button>
       </div>
     </div>
 
-    <!-- Summary Metric Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
-      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
-        <p class="text-[11px] text-slate-400">พนักงานทั้งหมด</p>
-        <p class="text-2xl font-bold text-white mt-0.5"><span id="metric-total-emp">0</span> <span class="text-xs font-normal text-slate-400">คน</span></p>
+    <!-- Section 8.1: Daily Overview (13 Real-time Metrics) -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 mt-5 text-center">
+      <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
+        <p class="text-[10px] text-slate-400">พนักงานทั้งหมด</p>
+        <p class="text-lg font-bold text-white" id="metric-total-emp">0</p>
       </div>
-      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
-        <p class="text-[11px] text-slate-400">เข้างานวันนี้</p>
-        <p class="text-2xl font-bold text-emerald-400 mt-0.5"><span id="metric-checked-in">0</span> <span class="text-xs font-normal text-slate-400">คน</span></p>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
+        <p class="text-[10px] text-slate-400">เข้างานแล้ว / ยังไม่เข้า</p>
+        <p class="text-lg font-bold text-emerald-400"><span id="metric-checked-in">0</span> <span class="text-xs text-slate-400">/ <span id="metric-not-in">0</span></span></p>
       </div>
-      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
-        <p class="text-[11px] text-slate-400">มาสายวันนี้ (&gt; <span id="work-start-label">09:00</span>)</p>
-        <p class="text-2xl font-bold text-rose-400 mt-0.5"><span id="metric-late-today">0</span> <span class="text-xs font-normal text-slate-400">คน</span></p>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
+        <p class="text-[10px] text-slate-400">Early Bird / มาสาย</p>
+        <p class="text-lg font-bold text-amber-300"><span id="metric-early-bird">0</span> <span class="text-xs text-rose-400">/ <span id="metric-late-today">0</span></span></p>
       </div>
-      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
-        <p class="text-[11px] text-slate-400">ใบลารออนุมัติ</p>
-        <p class="text-2xl font-bold text-amber-400 mt-0.5"><span id="metric-pending-leaves">0</span> <span class="text-xs font-normal text-slate-400">รายการ</span></p>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
+        <p class="text-[10px] text-slate-400">Office / กองถ่าย / WFH</p>
+        <p class="text-sm font-bold text-indigo-300 mt-1"><span id="metric-office">0</span> / <span id="metric-onloc">0</span> / <span id="metric-wfh">0</span></p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
+        <p class="text-[10px] text-slate-400">ลางานวันนี้ / ออกงานแล้ว</p>
+        <p class="text-lg font-bold text-sky-300"><span id="metric-on-leave">0</span> <span class="text-xs text-slate-400">/ <span id="metric-checked-out">0</span></span></p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
+        <p class="text-[10px] text-slate-400">คำร้องรออนุมัติทั้งหมด</p>
+        <p class="text-lg font-bold text-amber-400" id="metric-pending-all">0</p>
       </div>
     </div>
   </header>
@@ -73,81 +86,91 @@
     <div id="quick-action-banner" class="hidden bg-emerald-600 text-white p-5 rounded-3xl shadow-lg flex items-center justify-between">
       <div>
         <p class="text-xs uppercase tracking-wider font-semibold text-emerald-100">LINE Quick Approval • อนุมัติด่วนจากแชท LINE</p>
-        <h2 id="quick-action-title" class="text-base font-bold mt-0.5">กำลังประมวลผลคำสั่งอนุมัติใบลา...</h2>
+        <h2 id="quick-action-title" class="text-base font-bold mt-0.5">กำลังประมวลผลคำสั่ง...</h2>
       </div>
       <span class="text-2xl">⚡</span>
     </div>
 
-    <!-- Tab Switcher -->
+    <!-- Tab Switcher (5 หมวดหลักตาม Section 08 & 09) -->
     <div class="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm">
       <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
-        👥 จัดการพนักงาน
+        👥 1. จัดการพนักงาน
       </button>
-      <button onclick="switchTab('leaves')" id="tab-btn-leaves" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        📝 อนุมัติใบลา (<span id="tab-count-leaves">0</span>)
+      <button onclick="switchTab('approvals')" id="tab-btn-approvals" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        📝 2. อนุมัติใบลา & แก้เวลา (<span id="tab-count-approvals">0</span>)
       </button>
-      <button onclick="switchTab('geofence')" id="tab-btn-geofence" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        📍 ล็อกพิกัด GPS & LINE OA
+      <button onclick="switchTab('attendance')" id="tab-btn-attendance" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        ⏰ 3. ลงเวลา & ความผิดปกติ
       </button>
-      <button onclick="switchTab('late')" id="tab-btn-late" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        ⏰ คนมาสาย / ประวัติ
+      <button onclick="switchTab('reports')" id="tab-btn-reports" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        📊 4. รายงาน & Export Excel
+      </button>
+      <button onclick="switchTab('settings')" id="tab-btn-settings" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        ⚙️ 5. ตั้งค่าระบบ & พิกัด
       </button>
     </div>
 
-    <!-- Section 1: จัดการข้อมูลพนักงาน (Employee Management CRUD) -->
+    <!-- ====================================================================== -->
+    <!-- TAB 1: จัดการข้อมูลพนักงาน (Section 8.2) -->
+    <!-- ====================================================================== -->
     <section id="tab-employees" class="space-y-5">
-      <!-- ฟอร์มเพิ่ม / แก้ไขข้อมูลพนักงาน -->
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 id="emp-form-title" class="text-base font-bold text-slate-800">➕ เพิ่มพนักงานใหม่เข้าระบบ</h2>
-            <p class="text-xs text-slate-400">หากตั้ง Role เป็น <strong>Admin</strong> และผูก LINE แล้ว จะได้รับแจ้งเตือนใบลาและสลิปเงินเดือนเข้าแชททันที</p>
+            <p class="text-xs text-slate-400">กำหนดแผนก สิทธิ์ผู้ใช้งาน (Staff / Project Leader / Admin / Super Admin) และโควตาวันลา</p>
           </div>
           <button onclick="resetEmployeeForm()" id="btn-cancel-edit" class="hidden text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium px-3 py-1.5 rounded-xl transition">
-            ✖ ยกเลิกการแก้ไข (สร้างใหม่)
+            ✖ ยกเลิกการแก้ไข
           </button>
         </div>
 
         <input type="hidden" id="emp-original-id" value="">
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">รหัสพนักงาน (EmpID) <span class="text-rose-500">*</span></label>
-            <input type="text" id="emp-id-input" placeholder="เช่น EMP01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 uppercase font-mono font-semibold">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">รหัสพนักงาน <span class="text-rose-500">*</span></label>
+            <input type="text" id="emp-id-input" placeholder="เช่น EMP01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 uppercase font-mono font-semibold">
           </div>
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ชื่อ - นามสกุล (Name) <span class="text-rose-500">*</span></label>
-            <input type="text" id="emp-name-input" placeholder="เช่น ณัฐพนธ์ ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อ - นามสกุล <span class="text-rose-500">*</span></label>
+            <input type="text" id="emp-name-input" placeholder="เช่น ณัฐพนธ์ ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">แผนก (Department)</label>
+            <input type="text" id="emp-dept-input" placeholder="เช่น Production, HR, Creative" value="General" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">สิทธิ์การใช้งาน (Role)</label>
-            <select id="emp-role-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
-              <option value="Staff">Staff (พนักงานทั่วไป)</option>
-              <option value="Admin">Admin (หัวหน้า / รับแจ้งเตือน LINE)</option>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">สิทธิ์ผู้ใช้งาน (Role)</label>
+            <select id="emp-role-input" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-medium">
+              <option value="Staff">Employee / Staff</option>
+              <option value="Project Leader">Project Leader (เปิด QR กองถ่าย)</option>
+              <option value="Admin">Admin (HR / อนุมัติคำร้อง)</option>
+              <option value="Super Admin">Super Admin (จัดการระบบทั้งหมด)</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">รหัส PIN ดูสลิปเงินเดือน</label>
-            <input type="text" id="emp-pin-input" value="1234" maxlength="6" placeholder="เช่น 1234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono text-center">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">รหัส PIN ดูสลิป</label>
+            <input type="text" id="emp-pin-input" value="1234" maxlength="6" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-mono text-center">
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">เงินเดือนพื้นฐาน (บาท)</label>
-            <input type="number" id="emp-salary-input" value="18000" min="0" step="500" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">เงินเดือน (บาท)</label>
+            <input type="number" id="emp-salary-input" value="18000" min="0" step="500" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">เบี้ยขยัน / ค่าตำแหน่ง (บาท)</label>
-            <input type="number" id="emp-allowance-input" value="0" min="0" step="100" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">เบี้ยขยัน (บาท)</label>
+            <input type="number" id="emp-allowance-input" value="0" min="0" step="100" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
           </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
           <button onclick="autoSuggestNextEmpId()" type="button" class="text-xs text-emerald-600 hover:underline font-medium">
-            ✨ สุ่ม/สร้างรหัสพนักงานถัดไปอัตโนมัติ
+            ✨ สร้างรหัสพนักงานถัดไปอัตโนมัติ
           </button>
-          <button onclick="saveEmployee()" id="btn-save-emp" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white text-xs font-semibold px-6 py-3 rounded-2xl shadow-md shadow-emerald-100">
+          <button onclick="saveEmployee()" id="btn-save-emp" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white text-xs font-semibold px-6 py-3 rounded-2xl shadow-md">
             💾 บันทึกข้อมูลพนักงาน
           </button>
         </div>
@@ -157,10 +180,10 @@
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-base font-bold text-slate-800">👥 ทะเบียนพนักงานทั้งหมดในระบบ</h2>
-            <p class="text-xs text-slate-400">สามารถกดแก้ไขข้อมูล รีเซ็ตการผูกบัญชี LINE (กรณีเปลี่ยนมือถือ) หรือลบพนักงานได้</p>
+            <h2 class="text-base font-bold text-slate-800">👥 ทะเบียนพนักงานทั้งหมด</h2>
+            <p class="text-xs text-slate-400">จัดการสิทธิ์ แก้ไขข้อมูล รีเซ็ตการผูกบัญชี LINE หรือลบรายชื่อ</p>
           </div>
-          <input type="text" id="emp-search-input" oninput="filterEmployeeTable()" placeholder="🔍 ค้นหารหัส หรือ ชื่อพนักงาน..." class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 w-full sm:w-60">
+          <input type="text" id="emp-search-input" oninput="filterEmployeeTable()" placeholder="🔍 ค้นหารหัส, ชื่อ หรือแผนก..." class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 w-full sm:w-64">
         </div>
 
         <div class="overflow-x-auto">
@@ -169,9 +192,9 @@
               <tr class="border-b border-slate-100 text-slate-400">
                 <th class="py-2.5 px-2">รหัส</th>
                 <th class="py-2.5 px-2">ชื่อ-นามสกุล</th>
-                <th class="py-2.5 px-2">ตำแหน่ง</th>
-                <th class="py-2.5 px-2">รหัส PIN</th>
-                <th class="py-2.5 px-2">เงินเดือน / เบี้ยขยัน</th>
+                <th class="py-2.5 px-2">แผนก</th>
+                <th class="py-2.5 px-2">สิทธิ์ (Role)</th>
+                <th class="py-2.5 px-2">เงินเดือน</th>
                 <th class="py-2.5 px-2">สถานะ LINE</th>
                 <th class="py-2.5 px-2 text-right">จัดการ</th>
               </tr>
@@ -184,40 +207,179 @@
       </div>
     </section>
 
-    <!-- Section 2: อนุมัติใบลา (Leave Approvals) -->
-    <section id="tab-leaves" class="space-y-4 hidden">
+    <!-- ====================================================================== -->
+    <!-- TAB 2: อนุมัติใบลา & คำร้องขอแก้ไขเวลา/WFH (Section 8.3 & 8.4) -->
+    <!-- ====================================================================== -->
+    <section id="tab-approvals" class="space-y-5 hidden">
+      <!-- คำร้องขอลา -->
       <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="text-base font-bold text-slate-800">รายการคำขอลาของพนักงาน</h2>
-            <p class="text-xs text-slate-400">เมื่อกดอนุมัติหรือไม่อนุมัติ ระบบจะอัปเดตชีตและส่งข้อความ LINE แจ้งผลกลับไปหาพนักงานอัตโนมัติ</p>
-          </div>
-        </div>
+        <h2 class="text-base font-bold text-slate-800 mb-1">📝 คำร้องขออนุมัติวันลา & ขอยกเลิกวันลา</h2>
+        <p class="text-xs text-slate-400 mb-4">เมื่อกดอนุมัติหรือไม่อนุมัติ ระบบจะส่งแจ้งเตือน LINE กลับไปหาพนักงานทันที (ระบุเหตุผลกรณีไม่อนุมัติได้)</p>
         <div id="admin-leaves-list" class="space-y-3">
-          <p class="text-xs text-slate-400 text-center py-6">กำลังโหลดรายการใบลา...</p>
+          <p class="text-xs text-slate-400 text-center py-6">ไม่มีรายการใบลา</p>
+        </div>
+      </div>
+
+      <!-- คำร้องขอแก้ไขเวลา / ลืมลงเวลา / ขออนุญาต WFH -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <h2 class="text-base font-bold text-slate-800 mb-1">🛠️ คำร้องแจ้งลืมลงเวลา / ขอแก้ไขเวลา / ขออนุญาต WFH</h2>
+        <p class="text-xs text-slate-400 mb-4">เมื่อกดอนุมัติ ระบบจะบันทึกเวลาเข้า-ออกงานที่แก้ไขลงในตาราง Attendance Logs ให้โดยอัตโนมัติ</p>
+        <div id="admin-corrections-list" class="space-y-3">
+          <p class="text-xs text-slate-400 text-center py-6">ยังไม่มีคำร้องขอแก้ไขเวลา</p>
         </div>
       </div>
     </section>
 
-    <!-- Section 3: ตั้งค่าล็อกพิกัด GPS & ตั้งค่าแจ้งเตือน LINE OA -->
-    <section id="tab-geofence" class="space-y-5 hidden">
+    <!-- ====================================================================== -->
+    <!-- TAB 3: ตรวจสอบการลงเวลา & ความผิดปกติ (Section 8.3) -->
+    <!-- ====================================================================== -->
+    <section id="tab-attendance" class="space-y-5 hidden">
+      <!-- รายชื่อคนมาสายวันนี้ -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-rose-600">🚨 พนักงานมาสายวันนี้ (หลังเวลาผ่อนผัน <span id="cutoff-display">10:15:00</span> น.)</h2>
+          <span class="text-xs text-slate-400">คิดนาทีสายจาก 10:00 น.</span>
+        </div>
+        <div id="admin-late-list" class="space-y-2.5">
+          <p class="text-xs text-slate-400 text-center py-4">ไม่มีพนักงานมาสายในวันนี้ 🎉</p>
+        </div>
+      </div>
+
+      <!-- ประวัติการลงเวลาทั้งหมดล่าสุด -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <h2 class="text-base font-bold text-slate-800 mb-3">🕒 ประวัติการลงเวลาล่าสุดทั้งหมด (Office / On Location / WFH)</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400">
+                <th class="py-2.5 px-2">วันที่ / เวลา</th>
+                <th class="py-2.5 px-2">รหัส</th>
+                <th class="py-2.5 px-2">ชื่อ-สกุล</th>
+                <th class="py-2.5 px-2">ประเภท</th>
+                <th class="py-2.5 px-2">รูปแบบ / สถานที่</th>
+                <th class="py-2.5 px-2">พิกัด GPS</th>
+                <th class="py-2.5 px-2">สถานะเวลา</th>
+              </tr>
+            </thead>
+            <tbody id="admin-logs-tbody" class="divide-y divide-slate-50">
+              <tr><td colspan="7" class="text-center py-4 text-slate-400">กำลังโหลดข้อมูล...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 4: รายงานสรุป & ส่งออกไฟล์ Excel (.xlsx) (Section 09) -->
+    <!-- ====================================================================== -->
+    <section id="tab-reports" class="space-y-5 hidden">
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">📊 รายงานสรุปการทำงานและการลา (Report & Excel Export)</h2>
+            <p class="text-xs text-slate-400">กรองข้อมูลรายบุคคล รายแผนก หรือช่วงวันที่ และดาวน์โหลดเป็นไฟล์ Excel (.xlsx) 3 แท็บครบชุด</p>
+          </div>
+          <button onclick="exportReportToExcel()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-5 py-3 rounded-2xl shadow-md flex items-center space-x-2">
+            <span>📥 ดาวน์โหลดรายงาน Excel (.xlsx)</span>
+          </button>
+        </div>
+
+        <!-- ตัวกรองรายงาน (Section 9.1) -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">กรองตามพนักงาน</label>
+            <select id="rep-filter-emp" onchange="buildReportTable()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50">
+              <option value="ALL">พนักงานทั้งหมด</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">กรองตามแผนก</label>
+            <select id="rep-filter-dept" onchange="buildReportTable()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50">
+              <option value="ALL">ทุกแผนก</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ตั้งแต่วันที่</label>
+            <input type="date" id="rep-start-date" onchange="buildReportTable()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ถึงวันที่</label>
+            <input type="date" id="rep-end-date" onchange="buildReportTable()" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50">
+          </div>
+        </div>
+
+        <!-- ตารางสรุปรายงานรายบุคคล (Section 9.2 - 9.4) -->
+        <div class="overflow-x-auto pt-2">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 bg-slate-50">
+                <th class="py-2.5 px-2">รหัส</th>
+                <th class="py-2.5 px-2">ชื่อ-สกุล</th>
+                <th class="py-2.5 px-2">แผนก</th>
+                <th class="py-2.5 px-2 text-center">วันทำงาน</th>
+                <th class="py-2.5 px-2 text-center">Office / กอง / WFH</th>
+                <th class="py-2.5 px-2 text-center text-emerald-600">Early Bird</th>
+                <th class="py-2.5 px-2 text-center text-rose-600">สาย (ครั้ง / นาที)</th>
+                <th class="py-2.5 px-2 text-center text-amber-600">Extra Effort</th>
+                <th class="py-2.5 px-2 text-center">วันลา (ป่วย/กิจ/พักร้อน)</th>
+              </tr>
+            </thead>
+            <tbody id="report-summary-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="9" class="text-center py-6 text-slate-400">กำลังคำนวณรายงาน...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 5: ตั้งค่าระบบ เวลาทำงาน แจ้งเตือน LINE OA & พิกัด GPS (Section 8.5) -->
+    <!-- ====================================================================== -->
+    <section id="tab-settings" class="space-y-5 hidden">
+      <!-- กล่องตั้งค่าเงื่อนไขเวลาทำงาน & สั่งแจ้งเตือนลืมเช็กเอาต์ 21.00 น. -->
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">🕒 ตั้งค่าเงื่อนไขเวลาทำงาน (Working Hours & Reminder)</h2>
+            <p class="text-xs text-slate-400">ค่าเริ่มต้นตามข้อกำหนด MESATI: เข้างาน 10.00 น. (ผ่อนผันถึง 10.15 น.) เลิกงาน 18.00 น. Extra Effort หลัง 19.00 น.</p>
+          </div>
+          <button onclick="triggerMissingCheckoutReminder()" id="btn-remind-21" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm transition">
+            🔔 ส่งแจ้งเตือนคนลืม Check-out วันนี้ทันที
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+            <p class="text-slate-400">Early Bird (เข้าเช้า)</p>
+            <p class="text-sm font-bold text-emerald-600 mt-0.5">ก่อน 09:30 น.</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+            <p class="text-slate-400">เข้างานปกติ / ผ่อนผัน</p>
+            <p class="text-sm font-bold text-slate-800 mt-0.5">09:30 – 10:15 น.</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+            <p class="text-slate-400">เวลาเลิกงานปกติ</p>
+            <p class="text-sm font-bold text-slate-800 mt-0.5">18:00 – 19:00 น.</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+            <p class="text-slate-400">Extra Effort 💛</p>
+            <p class="text-sm font-bold text-amber-600 mt-0.5">หลัง 19:00 น.</p>
+          </div>
+        </div>
+      </div>
+
       <!-- กล่องตั้งค่า LINE OA Messaging API Token -->
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
         <div class="border-b border-slate-100 pb-3">
-          <h2 class="text-base font-bold text-slate-800 flex items-center space-x-2">
-            <span>💬 ตั้งค่าการส่งแจ้งเตือนเข้าแชท LINE OA ของหัวหน้า (LINE Messaging API)</span>
-          </h2>
+          <h2 class="text-base font-bold text-slate-800">💬 ตั้งค่า LINE OA Channel Access Token (ระบบแจ้งเตือนอัตโนมัติ)</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            ใส่ <strong>Channel Access Token (Long-lived)</strong> จาก LINE Developers Console เพื่อให้ระบบส่งการ์ดแจ้งเตือนใบลา (พร้อมปุ่มกดอนุมัติทันทีในแชท) ไปหาทุกคนที่มีตำแหน่ง <code>Admin</code> และแจ้งผลกลับหาพนักงานอัตโนมัติ
+            ใช้สำหรับส่ง Smart Messaging ตอบกลับพนักงาน, แจ้งเตือนลืมเช็กเอาต์ 21.00 น., และส่งการ์ดอนุมัติใบลาให้ Admin
           </p>
         </div>
 
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1.5">LINE OA Channel Access Token</label>
-          <input type="password" id="line-oa-token" placeholder="วาง Channel Access Token ของ LINE Official Account ที่นี่..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono">
-          <p class="text-[11px] text-slate-400 mt-1.5">
-            💡 วิธีเอา Token: เข้า <a href="https://developers.line.biz/console/" target="_blank" class="text-indigo-600 underline">LINE Developers Console</a> &gt; เลือก Messaging API Channel ของ LINE OA &gt; แท็บ <strong>Messaging API</strong> &gt; เลื่อนลงล่างสุดหัวข้อ <strong>Channel access token (long-lived)</strong> กด Issue แล้วคัดลอกมาวาง
-          </p>
+          <input type="password" id="line-oa-token" placeholder="วาง Channel Access Token (Long-lived) ที่นี่..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-mono">
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -232,39 +394,37 @@
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
-            <h2 class="text-base font-bold text-slate-800 flex items-center space-x-2">
-              <span>📍 ตั้งค่าจุดพิกัดเช็กอิน-เช็กเอาท์ (GPS Geofencing)</span>
-            </h2>
-            <p class="text-xs text-slate-400 mt-0.5">พนักงานจะต้องเปิด GPS และอยู่ในรัศมีที่กำหนดเท่านั้นจึงจะกดเข้างานและออกงานได้</p>
+            <h2 class="text-base font-bold text-slate-800">📍 ตั้งค่าจุดพิกัดสำนักงาน (Office GPS Geofencing)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">บังคับตรวจสอบรัศมีพิกัดเมื่อลงเวลาแบบ Office</p>
           </div>
           <label class="inline-flex items-center cursor-pointer space-x-2 bg-slate-50 px-3.5 py-2 rounded-2xl border border-slate-200">
             <input type="checkbox" id="geo-enabled" checked class="w-4 h-4 accent-emerald-500 rounded">
-            <span class="text-xs font-semibold text-slate-700">เปิดใช้งานการล็อกพิกัด</span>
+            <span class="text-xs font-semibold text-slate-700">เปิดใช้งานการล็อกพิกัด Office</span>
           </label>
         </div>
 
         <div class="bg-emerald-50/70 border border-emerald-200/80 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p class="text-xs font-bold text-emerald-800">ยืนอยู่ที่ร้านหรือออฟฟิศตอนนี้ใช่ไหม?</p>
+            <p class="text-xs font-bold text-emerald-800">ยืนอยู่ที่สำนักงานตอนนี้ใช่ไหม?</p>
             <p class="text-[11px] text-emerald-600 mt-0.5">กดปุ่มด้านขวาเพื่อดึงพิกัด GPS ปัจจุบันของคุณมาตั้งเป็นจุดศูนย์กลางเช็กอินทันที</p>
           </div>
-          <button onclick="useCurrentAdminGPS()" id="btn-get-gps" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm flex items-center space-x-1.5">
-            <span>🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน</span>
+          <button onclick="useCurrentAdminGPS()" id="btn-get-gps" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm">
+            🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน
           </button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">ละติจูด (Latitude)</label>
-            <input type="number" step="any" id="geo-lat" placeholder="เช่น 13.756331" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono">
+            <input type="number" step="any" id="geo-lat" placeholder="เช่น 13.756331" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 font-mono">
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">ลองจิจูด (Longitude)</label>
-            <input type="number" step="any" id="geo-lng" placeholder="เช่น 100.501762" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono">
+            <input type="number" step="any" id="geo-lng" placeholder="เช่น 100.501762" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 font-mono">
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">รัศมีที่อนุญาต (เมตร)</label>
-            <input type="number" id="geo-radius" value="100" min="10" max="10000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-semibold text-emerald-700">
+            <input type="number" id="geo-radius" value="100" min="10" max="10000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 font-semibold text-emerald-700">
           </div>
         </div>
 
@@ -279,57 +439,27 @@
       </div>
     </section>
 
-    <!-- Section 4: คนมาสาย และประวัติลงเวลาวันนี้ -->
-    <section id="tab-late" class="space-y-4 hidden">
-      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-base font-bold text-rose-600 flex items-center space-x-2">
-            <span>🚨 รายชื่อพนักงานมาสายวันนี้</span>
-          </h2>
-          <span class="text-xs text-slate-400">เกณฑ์เข้างาน: <strong id="cutoff-display">09:00:00</strong> น.</span>
-        </div>
-        <div id="admin-late-list" class="space-y-2.5">
-          <p class="text-xs text-slate-400 text-center py-4">ไม่มีพนักงานมาสายในวันนี้ 🎉</p>
-        </div>
-      </div>
-
-      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-        <h2 class="text-base font-bold text-slate-800 mb-3">🕒 ประวัติการลงเวลาล่าสุดทั้งหมด (พร้อมพิกัด GPS)</h2>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-slate-100 text-slate-400">
-                <th class="py-2.5 px-2">วันที่ / เวลา</th>
-                <th class="py-2.5 px-2">รหัส</th>
-                <th class="py-2.5 px-2">ชื่อ-สกุล</th>
-                <th class="py-2.5 px-2">ประเภท</th>
-                <th class="py-2.5 px-2">พิกัด GPS</th>
-                <th class="py-2.5 px-2">สถานะ</th>
-              </tr>
-            </thead>
-            <tbody id="admin-logs-tbody" class="divide-y divide-slate-50">
-              <tr><td colspan="6" class="text-center py-4 text-slate-400">กำลังโหลดข้อมูล...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
   </main>
 
   <footer class="text-center py-4 text-[11px] text-slate-400">
-    HR Admin Dashboard • LINE LIFF Attendance & Mini-HR System
+    MESATI — Smart HR System • Admin Dashboard & Excel Report Engine
   </footer>
 
   <script>
-    const WORK_START = (window.APP_CONFIG && window.APP_CONFIG.WORK_START_TIME) || "09:00:00";
-    document.getElementById('work-start-label').innerText = WORK_START.slice(0, 5);
-    document.getElementById('cutoff-display').innerText = WORK_START;
+    const GRACE_UNTIL = (window.APP_CONFIG && window.APP_CONFIG.SCHEDULE) ? window.APP_CONFIG.SCHEDULE.GRACE_PERIOD_UNTIL : "10:15:00";
+    const EARLY_BIRD_UNTIL = (window.APP_CONFIG && window.APP_CONFIG.SCHEDULE) ? window.APP_CONFIG.SCHEDULE.EARLY_BIRD_BEFORE : "09:30:00";
+    const EXTRA_EFFORT_FROM = (window.APP_CONFIG && window.APP_CONFIG.SCHEDULE) ? window.APP_CONFIG.SCHEDULE.EXTRA_EFFORT_AFTER : "19:00:00";
+
+    document.getElementById('cutoff-display').innerText = GRACE_UNTIL;
 
     let allEmployeesCache = [];
+    let allLogsCache = [];
+    let allLeavesCache = [];
+    let allCorrectionsCache = [];
+    let currentReportRows = [];
 
     function switchTab(tabName) {
-      ['employees', 'leaves', 'geofence', 'late'].forEach(name => {
+      ['employees', 'approvals', 'attendance', 'reports', 'settings'].forEach(name => {
         const section = document.getElementById(`tab-${name}`);
         const btn = document.getElementById(`tab-btn-${name}`);
         if (name === tabName) {
@@ -340,48 +470,53 @@
           btn.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100';
         }
       });
+      if (tabName === 'reports') buildReportTable();
     }
 
-    // ============================================================================
     // ⚡ รองรับปุ่มกด "อนุมัติทันที / ไม่อนุมัติ" จากการ์ดในแชท LINE OA
-    // ============================================================================
     async function checkUrlQuickApproval() {
       const params = new URLSearchParams(window.location.search);
       const quickAction = params.get('quickAction');
       const leaveId = params.get('leaveId');
+      const reqId = params.get('reqId');
 
-      if (!quickAction || !leaveId) return;
+      if (!quickAction || (!leaveId && !reqId)) return;
 
-      switchTab('leaves');
+      switchTab('approvals');
       const banner = document.getElementById('quick-action-banner');
       const title = document.getElementById('quick-action-title');
       banner.classList.remove('hidden');
 
       const targetStatus = quickAction === 'approve' ? 'Approved' : 'Rejected';
       const labelThai = quickAction === 'approve' ? 'อนุมัติ (Approved)' : 'ไม่อนุมัติ (Rejected)';
-      title.innerText = `⏳ กำลังบันทึกคำสั่ง "${labelThai}" สำหรับใบลา #${leaveId}...`;
 
-      await updateLeaveStatus(leaveId, targetStatus);
-      title.innerText = `✅ ดำเนินการ "${labelThai}" ใบลา #${leaveId} และแจ้งผลกลับพนักงานทาง LINE เรียบร้อยแล้ว!`;
+      if (leaveId) {
+        title.innerText = `⏳ กำลังบันทึกคำสั่ง "${labelThai}" สำหรับใบลา #${leaveId}...`;
+        await updateLeaveStatus(leaveId, targetStatus);
+        title.innerText = `✅ ดำเนินการ "${labelThai}" ใบลา #${leaveId} เรียบร้อยแล้ว!`;
+      } else if (reqId) {
+        title.innerText = `⏳ กำลังบันทึกคำสั่ง "${labelThai}" สำหรับคำร้อง #${reqId}...`;
+        await updateCorrectionStatus(reqId, targetStatus);
+        title.innerText = `✅ ดำเนินการ "${labelThai}" คำร้อง #${reqId} เรียบร้อยแล้ว!`;
+      }
 
-      // ล้างพารามิเตอร์บน URL เพื่อไม่ให้รันซ้ำตอนรีเฟรช
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
     // ============================================================================
-    // 👥 ระบบจัดการข้อมูลพนักงาน (เพิ่ม / แก้ไข / รีเซ็ต LINE / ลบ)
+    // 👥 1. ระบบจัดการข้อมูลพนักงาน
     // ============================================================================
 
     function autoSuggestNextEmpId() {
       const nextNum = allEmployeesCache.length + 1;
-      const padded = String(nextNum).padStart(2, '0');
-      document.getElementById('emp-id-input').value = `EMP${padded}`;
+      document.getElementById('emp-id-input').value = `EMP${String(nextNum).padStart(2, '0')}`;
     }
 
     function resetEmployeeForm() {
       document.getElementById('emp-original-id').value = '';
       document.getElementById('emp-id-input').value = '';
       document.getElementById('emp-name-input').value = '';
+      document.getElementById('emp-dept-input').value = 'General';
       document.getElementById('emp-role-input').value = 'Staff';
       document.getElementById('emp-pin-input').value = '1234';
       document.getElementById('emp-salary-input').value = '18000';
@@ -398,6 +533,7 @@
       document.getElementById('emp-original-id').value = emp.empId;
       document.getElementById('emp-id-input').value = emp.empId;
       document.getElementById('emp-name-input').value = emp.name || '';
+      document.getElementById('emp-dept-input').value = emp.department || 'General';
       document.getElementById('emp-role-input').value = emp.role || 'Staff';
       document.getElementById('emp-pin-input').value = emp.pin || '1234';
       document.getElementById('emp-salary-input').value = emp.baseSalary ?? 18000;
@@ -413,18 +549,19 @@
       const originalEmpId = document.getElementById('emp-original-id').value.trim();
       const empId = document.getElementById('emp-id-input').value.trim().toUpperCase();
       const name = document.getElementById('emp-name-input').value.trim();
+      const department = document.getElementById('emp-dept-input').value.trim() || 'General';
       const role = document.getElementById('emp-role-input').value;
       const pin = document.getElementById('emp-pin-input').value.trim() || '1234';
       const baseSalary = Number(document.getElementById('emp-salary-input').value || 0);
       const allowance = Number(document.getElementById('emp-allowance-input').value || 0);
 
       if (!empId || !name) {
-        return showAlert('❌ กรุณากรอกรหัสพนักงาน (เช่น EMP01) และชื่อ-นามสกุลให้ครบถ้วน', 'error');
+        return showAlert('❌ กรุณากรอกรหัสพนักงานและชื่อ-นามสกุลให้ครบถ้วน', 'error');
       }
 
       const btn = document.getElementById('btn-save-emp');
       btn.disabled = true;
-      btn.innerText = '⏳ กำลังบันทึกข้อมูล...';
+      btn.innerText = '⏳ กำลังบันทึก...';
 
       try {
         const res = await fetch(API_URL, {
@@ -434,6 +571,7 @@
             originalEmpId: originalEmpId || empId,
             empId: empId,
             name: name,
+            department: department,
             role: role,
             pin: pin,
             baseSalary: baseSalary,
@@ -447,10 +585,10 @@
           resetEmployeeForm();
           await loadDashboardData();
         } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถบันทึกได้ (กรุณาอัปเดต Code.gs ล่าสุดใน Google Sheets)'), 'error');
+          showAlert('❌ ' + (data.message || 'ไม่สามารถบันทึกได้'), 'error');
         }
       } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
         btn.innerText = '💾 บันทึกข้อมูลพนักงาน';
@@ -458,12 +596,8 @@
     }
 
     async function unbindEmployeeLine(empId, empName) {
-      if (!confirm(`ต้องการรีเซ็ตการผูกบัญชี LINE ของ ${empId} (${empName}) ใช่หรือไม่?\n(พนักงานจะสามารถใช้บัญชี LINE ใหม่มากรอกรหัส ${empId} เพื่อผูกใหม่ได้)`)) {
-        return;
-      }
-
+      if (!confirm(`ต้องการรีเซ็ตการผูกบัญชี LINE ของ ${empId} (${empName}) ใช่หรือไม่?`)) return;
       try {
-        showAlert('⏳ กำลังรีเซ็ตการผูกบัญชี LINE...', 'loading');
         const res = await fetch(API_URL, {
           method: 'POST',
           body: JSON.stringify({ action: 'unbindEmployee', empId: empId })
@@ -472,8 +606,6 @@
         if (data.status === 'success') {
           showAlert(`✅ ${data.message}`, 'success');
           await loadDashboardData();
-        } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถรีเซ็ตได้'), 'error');
         }
       } catch (err) {
         showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
@@ -481,12 +613,8 @@
     }
 
     async function deleteEmployee(empId, empName) {
-      if (!confirm(`⚠️ ยืนยันการลบพนักงาน ${empId} (${empName}) ออกจากระบบใช่หรือไม่?`)) {
-        return;
-      }
-
+      if (!confirm(`⚠️ ยืนยันการลบพนักงาน ${empId} (${empName}) ออกจากระบบใช่หรือไม่?`)) return;
       try {
-        showAlert('⏳ กำลังลบข้อมูลพนักงาน...', 'loading');
         const res = await fetch(API_URL, {
           method: 'POST',
           body: JSON.stringify({ action: 'deleteEmployee', empId: empId })
@@ -495,8 +623,6 @@
         if (data.status === 'success') {
           showAlert(`✅ ${data.message}`, 'success');
           await loadDashboardData();
-        } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถลบข้อมูลได้'), 'error');
         }
       } catch (err) {
         showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
@@ -505,13 +631,11 @@
 
     function filterEmployeeTable() {
       const keyword = document.getElementById('emp-search-input').value.trim().toLowerCase();
-      if (!keyword) {
-        renderEmployeesTable(allEmployeesCache);
-        return;
-      }
+      if (!keyword) return renderEmployeesTable(allEmployeesCache);
       const filtered = allEmployeesCache.filter(emp =>
         String(emp.empId).toLowerCase().includes(keyword) ||
         String(emp.name).toLowerCase().includes(keyword) ||
+        String(emp.department || '').toLowerCase().includes(keyword) ||
         String(emp.role).toLowerCase().includes(keyword)
       );
       renderEmployeesTable(filtered);
@@ -520,44 +644,32 @@
     function renderEmployeesTable(employees) {
       const tbody = document.getElementById('admin-emp-tbody');
       if (!employees || employees.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400">ยังไม่มีรายชื่อพนักงาน สามารถกรอกเพิ่มจากฟอร์มด้านบนได้เลยครับ</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400">ยังไม่มีรายชื่อพนักงาน</td></tr>`;
         return;
       }
 
       tbody.innerHTML = employees.map(emp => {
         const salaryText = Number(emp.baseSalary || 18000).toLocaleString('th-TH');
-        const allowanceText = Number(emp.allowance || 0).toLocaleString('th-TH');
         return `
           <tr class="hover:bg-slate-50 transition">
             <td class="py-3 px-2 font-mono font-bold text-slate-800">${emp.empId}</td>
             <td class="py-3 px-2 font-medium text-slate-800">${emp.name}</td>
+            <td class="py-3 px-2 text-slate-500">${emp.department || 'General'}</td>
             <td class="py-3 px-2">
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium ${String(emp.role).toLowerCase() === 'admin' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600'}">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium ${String(emp.role).toLowerCase().includes('admin') ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600'}">
                 ${emp.role || 'Staff'}
               </span>
             </td>
-            <td class="py-3 px-2 font-mono text-slate-500">${emp.pin || '1234'}</td>
-            <td class="py-3 px-2 text-slate-600">
-              <span class="font-semibold text-slate-700">${salaryText} ฿</span>
-              ${Number(emp.allowance) > 0 ? `<span class="text-[10px] text-emerald-600 block">+เบี้ยขยัน ${allowanceText} ฿</span>` : ''}
-            </td>
+            <td class="py-3 px-2 font-semibold text-slate-700">${salaryText} ฿</td>
             <td class="py-3 px-2">
               ${emp.bound
-                ? '<span class="text-emerald-600 font-medium text-[11px]">✅ ผูก LINE แล้ว</span>'
-                : '<span class="text-slate-400 text-[11px]">⏳ รอผูกบัญชี</span>'}
+                ? '<span class="text-emerald-600 font-medium text-[11px]">✅ ผูกแล้ว</span>'
+                : '<span class="text-slate-400 text-[11px]">⏳ รอผูก</span>'}
             </td>
             <td class="py-3 px-2 text-right space-x-1 whitespace-nowrap">
-              <button onclick="editEmployee('${emp.empId}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
-                ✏️ แก้ไข
-              </button>
-              ${emp.bound ? `
-                <button onclick="unbindEmployeeLine('${emp.empId}', '${emp.name}')" class="bg-amber-50 hover:bg-amber-100 text-amber-700 px-2.5 py-1 rounded-lg text-[11px] font-medium transition" title="รีเซ็ตให้ผูก LINE ใหม่">
-                  🔄 รีเซ็ต LINE
-                </button>
-              ` : ''}
-              <button onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
-                🗑️ ลบ
-              </button>
+              <button onclick="editEmployee('${emp.empId}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg text-[11px] font-medium">✏️ แก้ไข</button>
+              ${emp.bound ? `<button onclick="unbindEmployeeLine('${emp.empId}', '${emp.name}')" class="bg-amber-50 hover:bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-[11px] font-medium">🔄 รีเซ็ต LINE</button>` : ''}
+              <button onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded-lg text-[11px] font-medium">🗑️ ลบ</button>
             </td>
           </tr>
         `;
@@ -565,14 +677,312 @@
     }
 
     // ============================================================================
-    // 💬 ตั้งค่า LINE OA Channel Access Token & 📍 พิกัด GPS Geofencing
+    // 📝 2. ระบบอนุมัติใบลา & คำร้องแก้ไขเวลา
     // ============================================================================
+
+    function renderAdminLeaves(leaves) {
+      const container = document.getElementById('admin-leaves-list');
+      if (!leaves || leaves.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">ยังไม่มีรายการยื่นใบลา</p>`;
+        return;
+      }
+
+      container.innerHTML = leaves.map(item => {
+        const isPending = item.status === 'Pending' || item.status === 'รออนุมัติ' || item.status === 'CancelRequested';
+        let statusTag = `<span class="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1 rounded-full font-medium">⏳ ${item.status}</span>`;
+        if (item.status === 'Approved' || item.status === 'อนุมัติ') {
+          statusTag = `<span class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
+        } else if (item.status === 'Rejected' || item.status === 'ไม่อนุมัติ') {
+          statusTag = `<span class="text-xs bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
+        } else if (item.status === 'Cancelled' || item.status === 'ยกเลิก') {
+          statusTag = `<span class="text-xs bg-slate-200 text-slate-600 px-3 py-1 rounded-full font-medium">🚫 ยกเลิกแล้ว</span>`;
+        }
+
+        return `
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center space-x-2">
+                <span class="font-bold text-slate-800 text-sm">${item.name}</span>
+                <span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">${item.empId}</span>
+                <span class="text-xs font-semibold text-indigo-600">${item.leaveType}</span>
+                <span class="text-[11px] text-slate-400">#${item.leaveId}</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">📅 วันที่ลา: <strong>${item.startDate}</strong> ถึง <strong>${item.endDate}</strong></p>
+              ${item.reason ? `<p class="text-xs text-slate-500 mt-0.5">💬 เหตุผล: ${item.reason}</p>` : ''}
+            </div>
+
+            <div class="flex items-center space-x-2">
+              ${item.status === 'CancelRequested' ? `
+                <button onclick="updateLeaveStatus('${item.leaveId}', 'Cancelled')" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">
+                  ✅ ยืนยันยกเลิก & คืนวันลา
+                </button>
+              ` : isPending ? `
+                <button onclick="updateLeaveStatus('${item.leaveId}', 'Approved')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm">
+                  ✅ อนุมัติ
+                </button>
+                <button onclick="promptRejectLeave('${item.leaveId}')" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm">
+                  ❌ ไม่อนุมัติ
+                </button>
+              ` : statusTag}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function promptRejectLeave(leaveId) {
+      const rejectNote = prompt('ระบุเหตุผลที่ไม่อนุมัติใบลา (เพื่อส่งแจ้งกลับไปยังพนักงาน):', '');
+      if (rejectNote === null) return;
+      updateLeaveStatus(leaveId, 'Rejected', rejectNote);
+    }
+
+    function renderAdminCorrections(list) {
+      const container = document.getElementById('admin-corrections-list');
+      if (!list || list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">ยังไม่มีคำร้องขอแก้ไขเวลาหรือขอ WFH</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(item => {
+        const isPending = item.status === 'Pending';
+        let tag = `<span class="text-xs bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
+        if (item.status === 'Rejected') tag = `<span class="text-xs bg-rose-50 text-rose-700 px-3 py-1 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
+
+        return `
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center space-x-2">
+                <span class="font-bold text-slate-800 text-sm">${item.name} (${item.empId})</span>
+                <span class="text-xs font-semibold text-rose-600">${item.reqType}</span>
+                <span class="text-[11px] text-slate-400">#${item.reqId}</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">📅 วันที่: <strong>${item.targetDate}</strong> • เวลาจริง: <strong>${item.targetTime}</strong> (${item.workType || 'Office'})</p>
+              <p class="text-xs text-slate-500 mt-0.5">💬 เหตุผล: ${item.reason || '-'}</p>
+            </div>
+            <div class="flex items-center space-x-2">
+              ${isPending ? `
+                <button onclick="updateCorrectionStatus('${item.reqId}', 'Approved')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm">
+                  ✅ อนุมัติ & บันทึกเวลา
+                </button>
+                <button onclick="updateCorrectionStatus('${item.reqId}', 'Rejected')" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm">
+                  ❌ ไม่อนุมัติ
+                </button>
+              ` : tag}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function updateCorrectionStatus(reqId, newStatus) {
+      try {
+        showAlert('⏳ กำลังอัปเดตคำร้องแก้ไขเวลา...', 'loading');
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'updateCorrectionStatus', reqId: reqId, status: newStatus })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ ${data.message}`, 'success');
+          await loadDashboardData();
+        } else {
+          showAlert('❌ ' + (data.message || 'ไม่สามารถอัปเดตได้'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
+    // ============================================================================
+    // 📊 4. ระบบสร้างรายงานและส่งออกไฟล์ Excel (.xlsx) ตาม Section 09
+    // ============================================================================
+
+    function populateReportFilters() {
+      const empSelect = document.getElementById('rep-filter-emp');
+      const deptSelect = document.getElementById('rep-filter-dept');
+
+      const curEmp = empSelect.value;
+      const curDept = deptSelect.value;
+
+      empSelect.innerHTML = `<option value="ALL">พนักงานทั้งหมด (${allEmployeesCache.length} คน)</option>` +
+        allEmployeesCache.map(e => `<option value="${e.empId}">${e.empId} - ${e.name}</option>`).join('');
+
+      const depts = Array.from(new Set(allEmployeesCache.map(e => e.department || 'General')));
+      deptSelect.innerHTML = `<option value="ALL">ทุกแผนก</option>` +
+        depts.map(d => `<option value="${d}">${d}</option>`).join('');
+
+      if (curEmp) empSelect.value = curEmp;
+      if (curDept) deptSelect.value = curDept;
+    }
+
+    function calcLateMinutesFrom10AM(timeStr) {
+      if (!timeStr || timeStr <= GRACE_UNTIL) return 0;
+      const parts = timeStr.split(':');
+      if (parts.length < 2) return 0;
+      const mins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+      return Math.max(0, mins - 600); // 10:00 น. = 600 นาที
+    }
+
+    function buildReportTable() {
+      const empFilter = document.getElementById('rep-filter-emp').value;
+      const deptFilter = document.getElementById('rep-filter-dept').value;
+
+      const filteredEmps = allEmployeesCache.filter(e => {
+        if (empFilter !== 'ALL' && e.empId !== empFilter) return false;
+        if (deptFilter !== 'ALL' && (e.department || 'General') !== deptFilter) return false;
+        return true;
+      });
+
+      currentReportRows = filteredEmps.map(emp => {
+        const empLogs = allLogsCache.filter(l => l.empId === emp.empId);
+        const checkins = empLogs.filter(l => l.type === 'เข้างาน');
+        const checkouts = empLogs.filter(l => l.type === 'ออกงาน');
+
+        const workDays = new Set(checkins.map(l => l.date)).size;
+        const officeCount = checkins.filter(l => (l.workType || 'Office') === 'Office').length;
+        const onLocCount = checkins.filter(l => l.workType === 'OnLocation').length;
+        const wfhCount = checkins.filter(l => l.workType === 'WFH').length;
+
+        const earlyBirdCount = checkins.filter(l => l.time < EARLY_BIRD_UNTIL).length;
+        const lateCheckins = checkins.filter(l => l.time > GRACE_UNTIL);
+        const lateCount = lateCheckins.length;
+        const lateMinutes = lateCheckins.reduce((sum, l) => sum + calcLateMinutesFrom10AM(l.time), 0);
+        const extraEffortCount = checkouts.filter(l => l.time >= EXTRA_EFFORT_FROM).length;
+
+        const empLeaves = allLeavesCache.filter(lv => lv.empId === emp.empId && (lv.status === 'Approved' || lv.status === 'อนุมัติ'));
+        const sickDays = empLeaves.filter(lv => lv.leaveType === 'ลาป่วย').length;
+        const personalDays = empLeaves.filter(lv => lv.leaveType === 'ลากิจ').length;
+        const annualDays = empLeaves.filter(lv => lv.leaveType === 'ลาพักร้อน').length;
+
+        return {
+          empId: emp.empId,
+          name: emp.name,
+          department: emp.department || 'General',
+          role: emp.role || 'Staff',
+          workDays,
+          officeCount,
+          onLocCount,
+          wfhCount,
+          earlyBirdCount,
+          lateCount,
+          lateMinutes,
+          extraEffortCount,
+          sickDays,
+          personalDays,
+          annualDays
+        };
+      });
+
+      const tbody = document.getElementById('report-summary-tbody');
+      if (currentReportRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-slate-400">ไม่พบข้อมูลตามตัวกรองที่เลือก</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = currentReportRows.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-2 font-mono font-bold text-slate-700">${r.empId}</td>
+          <td class="py-2.5 px-2 font-medium text-slate-800">${r.name}</td>
+          <td class="py-2.5 px-2 text-slate-500">${r.department}</td>
+          <td class="py-2.5 px-2 text-center font-bold text-slate-800">${r.workDays} วัน</td>
+          <td class="py-2.5 px-2 text-center text-slate-600">${r.officeCount} / ${r.onLocCount} / ${r.wfhCount}</td>
+          <td class="py-2.5 px-2 text-center font-semibold text-emerald-600">${r.earlyBirdCount} ครั้ง</td>
+          <td class="py-2.5 px-2 text-center font-semibold text-rose-600">${r.lateCount} ครั้ง (${r.lateMinutes} น.)</td>
+          <td class="py-2.5 px-2 text-center font-semibold text-amber-600">${r.extraEffortCount} ครั้ง</td>
+          <td class="py-2.5 px-2 text-center text-slate-600">${r.sickDays} / ${r.personalDays} / ${r.annualDays}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportReportToExcel() {
+      if (typeof XLSX === 'undefined') {
+        return showAlert('❌ ไม่สามารถโหลดไลบรารี Excel ได้ กรุณารีเฟรชหน้าเว็บ', 'error');
+      }
+      buildReportTable();
+
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: สรุปรายเดือน (Monthly Summary)
+      const summaryData = currentReportRows.map(r => ({
+        "รหัสพนักงาน": r.empId,
+        "ชื่อ-นามสกุล": r.name,
+        "แผนก": r.department,
+        "ตำแหน่ง": r.role,
+        "วันทำงานที่มีข้อมูล (วัน)": r.workDays,
+        "ทำงาน Office (ครั้ง)": r.officeCount,
+        "ออกกองถ่าย On Location (ครั้ง)": r.onLocCount,
+        "ทำงาน WFH (ครั้ง)": r.wfhCount,
+        "เข้างานเช้า Early Bird (ครั้ง)": r.earlyBirdCount,
+        "มาสาย (ครั้ง)": r.lateCount,
+        "นาทีที่มาสายรวม (นาที)": r.lateMinutes,
+        "Extra Effort หลัง 19.00 น. (ครั้ง)": r.extraEffortCount,
+        "ลาป่วย (ครั้ง)": r.sickDays,
+        "ลากิจ (ครั้ง)": r.personalDays,
+        "ลาพักร้อน (ครั้ง)": r.annualDays
+      }));
+      const wsSummary = XLSX.utils.json_to_sheet(summaryData);
+      XLSX.utils.book_append_sheet(wb, wsSummary, "Monthly_Summary");
+
+      // Sheet 2: รายละเอียดเวลาเข้า-ออกรายวัน (Attendance Logs)
+      const logsData = allLogsCache.map(l => ({
+        "วันที่": l.date,
+        "เวลา": l.time,
+        "รหัสพนักงาน": l.empId,
+        "ชื่อ-นามสกุล": l.name,
+        "ประเภท": l.type,
+        "รูปแบบงาน": l.workType || "Office",
+        "สถานที่/โปรเจกต์": l.branch || "Office",
+        "พิกัด GPS": l.gps || "-",
+        "นาทีสาย": l.type === 'เข้างาน' ? calcLateMinutesFrom10AM(l.time) : 0
+      }));
+      const wsLogs = XLSX.utils.json_to_sheet(logsData);
+      XLSX.utils.book_append_sheet(wb, wsLogs, "Attendance_Logs");
+
+      // Sheet 3: ประวัติการลาทั้งหมด (Leave Report)
+      const leavesData = allLeavesCache.map(lv => ({
+        "รหัสใบลา": lv.leaveId,
+        "รหัสพนักงาน": lv.empId,
+        "ชื่อ-นามสกุล": lv.name,
+        "ประเภทการลา": lv.leaveType,
+        "ตั้งแต่วันที่": lv.startDate,
+        "ถึงวันที่": lv.endDate,
+        "สถานะ": lv.status,
+        "เหตุผล": lv.reason || "-"
+      }));
+      const wsLeaves = XLSX.utils.json_to_sheet(leavesData);
+      XLSX.utils.book_append_sheet(wb, wsLeaves, "Leave_Report");
+
+      const fileName = `MESATI_HR_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      showAlert(`✅ ดาวน์โหลดไฟล์ ${fileName} เรียบร้อยแล้ว`, 'success');
+    }
+
+    // ============================================================================
+    // ⚙️ 5. ตั้งค่าระบบ, แจ้งเตือน 21.00 น., LINE Token และ GPS Geofencing
+    // ============================================================================
+
+    async function triggerMissingCheckoutReminder() {
+      const btn = document.getElementById('btn-remind-21');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังตรวจสอบและส่ง LINE แจ้งเตือน...';
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'sendMissingCheckoutReminders' })
+        });
+        const data = await res.json();
+        showAlert(`✅ ${data.message || 'ตรวจสอบและส่งแจ้งเตือนคนลืมเช็กเอาต์เรียบร้อยแล้ว'}`, 'success');
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '🔔 ส่งแจ้งเตือนคนลืม Check-out วันนี้ทันที';
+      }
+    }
 
     async function saveLineTokenSettings() {
       const token = document.getElementById('line-oa-token').value.trim();
-      if (!token) {
-        return showAlert('❌ กรุณาวาง Channel Access Token ของ LINE OA ก่อนกดบันทึก', 'error');
-      }
+      if (!token) return showAlert('❌ กรุณาวาง Channel Access Token ของ LINE OA ก่อนกดบันทึก', 'error');
 
       const btn = document.getElementById('btn-save-token');
       btn.disabled = true;
@@ -606,9 +1016,8 @@
     function updateMapPreviewLink() {
       const lat = document.getElementById('geo-lat').value.trim();
       const lng = document.getElementById('geo-lng').value.trim();
-      const link = document.getElementById('google-maps-preview');
       if (lat && lng) {
-        link.href = `https://www.google.com/maps?q=${lat},${lng}`;
+        document.getElementById('google-maps-preview').href = `https://www.google.com/maps?q=${lat},${lng}`;
       }
     }
 
@@ -616,9 +1025,7 @@
     document.getElementById('geo-lng').addEventListener('input', updateMapPreviewLink);
 
     function useCurrentAdminGPS() {
-      if (!navigator.geolocation) {
-        return showAlert('❌ เบราว์เซอร์ของคุณไม่รองรับการดึงพิกัด GPS', 'error');
-      }
+      if (!navigator.geolocation) return showAlert('❌ เบราว์เซอร์ไม่รองรับ GPS', 'error');
       const btn = document.getElementById('btn-get-gps');
       btn.innerText = '⏳ กำลังดึงพิกัด GPS...';
       navigator.geolocation.getCurrentPosition(
@@ -627,11 +1034,11 @@
           document.getElementById('geo-lng').value = pos.coords.longitude.toFixed(6);
           updateMapPreviewLink();
           btn.innerText = '🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน';
-          showAlert(`✅ ดึงพิกัดสำเร็จ (${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}) กดปุ่ม "บันทึกการตั้งค่า" ด้านล่างเพื่อใช้งาน`, 'success');
+          showAlert(`✅ ดึงพิกัดสำเร็จ (${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}) กดปุ่มบันทึกด้านล่างเพื่อใช้งาน`, 'success');
         },
-        err => {
+        () => {
           btn.innerText = '🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน';
-          showAlert('❌ ไม่สามารถดึงพิกัดได้ กรุณากดอนุญาต (Allow) Location ในเบราว์เซอร์', 'error');
+          showAlert('❌ ไม่สามารถดึงพิกัดได้ กรุณากดอนุญาต (Allow) Location', 'error');
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
@@ -644,12 +1051,10 @@
       const radius = parseInt(document.getElementById('geo-radius').value, 10) || 100;
 
       if (enabled && (isNaN(lat) || isNaN(lng))) {
-        return showAlert('❌ กรุณาระบุพิกัด Latitude และ Longitude หรือกดปุ่ม "ดึงพิกัดปัจจุบัน"', 'error');
+        return showAlert('❌ กรุณาระบุพิกัด Latitude และ Longitude', 'error');
       }
 
-      const geoPayload = { enabled, lat, lng, radius };
-      localStorage.setItem('cached_geofence', JSON.stringify(geoPayload));
-
+      localStorage.setItem('cached_geofence', JSON.stringify({ enabled, lat, lng, radius }));
       const btn = document.getElementById('btn-save-geo');
       btn.disabled = true;
       btn.innerText = '⏳ กำลังบันทึก...';
@@ -657,23 +1062,12 @@
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
-          body: JSON.stringify({
-            action: 'saveGeofence',
-            branch: DEFAULT_BRANCH,
-            enabled: enabled,
-            lat: lat,
-            lng: lng,
-            radius: radius
-          })
+          body: JSON.stringify({ action: 'saveGeofence', branch: 'Office', enabled, lat, lng, radius })
         });
         const data = await res.json();
-        if (data.status === 'success') {
-          showAlert(`✅ บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว (รัศมี ${radius} เมตร)`, 'success');
-        } else {
-          showAlert(`✅ บันทึกพิกัดในเครื่องแล้ว`, 'success');
-        }
+        showAlert(`✅ ${data.message || `บันทึกพิกัดเรียบร้อยแล้ว (รัศมี ${radius} เมตร)`}`, 'success');
       } catch (err) {
-        showAlert(`✅ บันทึกพิกัดลงเครื่องแล้ว (${lat}, ${lng} รัศมี ${radius} ม.)`, 'success');
+        showAlert(`✅ บันทึกพิกัดลงเครื่องแล้ว`, 'success');
       } finally {
         btn.disabled = false;
         btn.innerText = '💾 บันทึกการตั้งค่าล็อกพิกัด';
@@ -681,7 +1075,7 @@
     }
 
     // ============================================================================
-    // 📊 การโหลดข้อมูล Dashboard, อนุมัติใบลา และประวัติลงเวลา
+    // 🔄 โหลดข้อมูล Dashboard ทั้งหมด
     // ============================================================================
 
     async function initAdmin() {
@@ -703,9 +1097,7 @@
           const profile = await liff.getProfile();
           document.getElementById('admin-welcome').innerText = `ผู้ดูแลระบบ: ${profile.displayName}`;
         }
-      } catch (e) {
-        console.warn('LIFF init warning on Admin dashboard:', e.message);
-      }
+      } catch (e) {}
 
       await checkUrlQuickApproval();
       await loadDashboardData();
@@ -715,13 +1107,10 @@
       try {
         const res = await fetch(`${API_URL}?action=getAdminData`);
         const data = await res.json();
-
-        if (data.status !== 'success') {
-          return;
-        }
+        if (data.status !== 'success') return;
 
         if (data.lineTokenConfigured) {
-          document.getElementById('token-status-badge').innerHTML = '<strong class="text-emerald-600">✅ ตั้งค่า LINE OA Channel Access Token แล้ว (พร้อมส่งแจ้งเตือนหา Admin)</strong>';
+          document.getElementById('token-status-badge').innerHTML = '<strong class="text-emerald-600">✅ ตั้งค่า LINE OA Channel Access Token แล้ว</strong>';
         } else {
           document.getElementById('token-status-badge').innerHTML = '<span class="text-amber-600">⚠️ ยังไม่ได้ใส่ LINE OA Channel Access Token</span>';
         }
@@ -735,72 +1124,51 @@
           updateMapPreviewLink();
         }
 
-        const employees = data.employees || [];
-        allEmployeesCache = employees;
-        const logs = data.logs || [];
-        const leaves = data.leaves || [];
+        allEmployeesCache = data.employees || [];
+        allLogsCache = data.logs || [];
+        allLeavesCache = data.leaves || [];
+        allCorrectionsCache = data.corrections || [];
 
         const todayDate = data.todayDate || new Date().toLocaleDateString('th-TH');
-        const todayCheckins = logs.filter(l => l.date === todayDate && l.type === 'เข้างาน');
-        const lateCheckins = todayCheckins.filter(l => l.time > WORK_START);
-        const pendingLeaves = leaves.filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ');
+        const todayLogs = allLogsCache.filter(l => l.date === todayDate);
+        const todayCheckins = todayLogs.filter(l => l.type === 'เข้างาน');
+        const todayCheckouts = todayLogs.filter(l => l.type === 'ออกงาน');
 
-        document.getElementById('metric-total-emp').innerText = employees.length;
-        document.getElementById('metric-checked-in').innerText = new Set(todayCheckins.map(l => l.empId)).size;
+        const checkedInIds = new Set(todayCheckins.map(l => l.empId));
+        const checkedOutIds = new Set(todayCheckouts.map(l => l.empId));
+        const earlyBirds = todayCheckins.filter(l => l.time < EARLY_BIRD_UNTIL);
+        const lateCheckins = todayCheckins.filter(l => l.time > GRACE_UNTIL);
+
+        const officeToday = todayCheckins.filter(l => (l.workType || 'Office') === 'Office').length;
+        const onLocToday = todayCheckins.filter(l => l.workType === 'OnLocation').length;
+        const wfhToday = todayCheckins.filter(l => l.workType === 'WFH').length;
+
+        const pendingLeaves = allLeavesCache.filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ' || l.status === 'CancelRequested');
+        const pendingCorrs = allCorrectionsCache.filter(c => c.status === 'Pending');
+        const totalPending = pendingLeaves.length + pendingCorrs.length;
+
+        document.getElementById('metric-total-emp').innerText = allEmployeesCache.length;
+        document.getElementById('metric-checked-in').innerText = checkedInIds.size;
+        document.getElementById('metric-not-in').innerText = Math.max(0, allEmployeesCache.length - checkedInIds.size);
+        document.getElementById('metric-early-bird').innerText = new Set(earlyBirds.map(l => l.empId)).size;
         document.getElementById('metric-late-today').innerText = new Set(lateCheckins.map(l => l.empId)).size;
-        document.getElementById('metric-pending-leaves').innerText = pendingLeaves.length;
-        document.getElementById('tab-count-leaves').innerText = pendingLeaves.length;
+        document.getElementById('metric-office').innerText = officeToday;
+        document.getElementById('metric-onloc').innerText = onLocToday;
+        document.getElementById('metric-wfh').innerText = wfhToday;
+        document.getElementById('metric-checked-out').innerText = checkedOutIds.size;
+        document.getElementById('metric-pending-all').innerText = totalPending;
+        document.getElementById('tab-count-approvals').innerText = totalPending;
 
-        renderEmployeesTable(employees);
-        renderAdminLeaves(leaves);
+        renderEmployeesTable(allEmployeesCache);
+        renderAdminLeaves(allLeavesCache);
+        renderAdminCorrections(allCorrectionsCache);
         renderLateList(lateCheckins);
-        renderLogsTable(logs);
+        renderLogsTable(allLogsCache);
+        populateReportFilters();
+        buildReportTable();
       } catch (err) {
-        console.warn('Admin data fetch notice:', err.message);
+        console.warn('Admin data load warning:', err.message);
       }
-    }
-
-    function renderAdminLeaves(leaves) {
-      const container = document.getElementById('admin-leaves-list');
-      if (!leaves || leaves.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">ยังไม่มีรายการยื่นใบลาในระบบ</p>`;
-        return;
-      }
-
-      container.innerHTML = leaves.map(item => {
-        const isPending = item.status === 'Pending' || item.status === 'รออนุมัติ';
-        let statusTag = `<span class="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1 rounded-full font-medium">⏳ รออนุมัติ</span>`;
-        if (item.status === 'Approved' || item.status === 'อนุมัติ') {
-          statusTag = `<span class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
-        } else if (item.status === 'Rejected' || item.status === 'ไม่อนุมัติ') {
-          statusTag = `<span class="text-xs bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
-        }
-
-        return `
-          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div class="flex items-center space-x-2">
-                <span class="font-bold text-slate-800 text-sm">${item.name}</span>
-                <span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">${item.empId}</span>
-                <span class="text-xs font-semibold text-indigo-600">${item.leaveType}</span>
-                <span class="text-[11px] text-slate-400">#${item.leaveId}</span>
-              </div>
-              <p class="text-xs text-slate-500 mt-1">📅 วันที่ลา: <strong>${item.startDate}</strong> ถึง <strong>${item.endDate}</strong></p>
-            </div>
-
-            <div class="flex items-center space-x-2">
-              ${isPending ? `
-                <button onclick="updateLeaveStatus('${item.leaveId}', 'Approved')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
-                  ✅ อนุมัติ
-                </button>
-                <button onclick="updateLeaveStatus('${item.leaveId}', 'Rejected')" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
-                  ❌ ไม่อนุมัติ
-                </button>
-              ` : statusTag}
-            </div>
-          </div>
-        `;
-      }).join('');
     }
 
     function renderLateList(lateCheckins) {
@@ -810,33 +1178,44 @@
         return;
       }
 
-      container.innerHTML = lateCheckins.map(log => `
-        <div class="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-100 flex items-center justify-between">
-          <div class="flex items-center space-x-3">
-            <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-bold text-xs">สาย</span>
-            <div>
-              <p class="text-xs font-bold text-slate-800">${log.name} <span class="font-normal text-slate-500">(${log.empId})</span></p>
-              <p class="text-[11px] text-slate-500">สาขา: ${log.branch || 'Main_Branch'}</p>
+      container.innerHTML = lateCheckins.map(log => {
+        const lateMins = calcLateMinutesFrom10AM(log.time);
+        return `
+          <div class="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-100 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <span class="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-600 font-bold text-xs">สาย ${lateMins} นาที</span>
+              <div>
+                <p class="text-xs font-bold text-slate-800">${log.name} <span class="font-normal text-slate-500">(${log.empId})</span></p>
+                <p class="text-[11px] text-slate-500">รูปแบบ: ${log.workType || 'Office'} (${log.branch || 'Office'})</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="text-sm font-bold text-rose-600">${log.time} น.</p>
+              <p class="text-[10px] text-slate-400">${log.date}</p>
             </div>
           </div>
-          <div class="text-right">
-            <p class="text-sm font-bold text-rose-600">${log.time} น.</p>
-            <p class="text-[10px] text-slate-400">${log.date}</p>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function renderLogsTable(logs) {
       const tbody = document.getElementById('admin-logs-tbody');
       if (!logs || logs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-slate-400">ยังไม่มีประวัติการลงเวลา</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-slate-400">ยังไม่มีประวัติการลงเวลา</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = logs.slice(0, 30).map(log => {
-        const isLate = log.type === 'เข้างาน' && log.time > WORK_START;
+      tbody.innerHTML = logs.slice(0, 40).map(log => {
+        const isLate = log.type === 'เข้างาน' && log.time > GRACE_UNTIL;
+        const isEarlyBird = log.type === 'เข้างาน' && log.time < EARLY_BIRD_UNTIL;
+        const isExtraEffort = log.type === 'ออกงาน' && log.time >= EXTRA_EFFORT_FROM;
         const hasGps = log.gps && log.gps !== '-';
+
+        let statusHtml = '<span class="text-[11px] text-emerald-600">ปกติ</span>';
+        if (isEarlyBird) statusHtml = '<span class="text-[11px] text-amber-600 font-semibold">☀️ Early Bird</span>';
+        if (isLate) statusHtml = `<span class="text-[11px] text-rose-600 font-semibold">⚠️ สาย ${calcLateMinutesFrom10AM(log.time)} น.</span>`;
+        if (isExtraEffort) statusHtml = '<span class="text-[11px] text-amber-600 font-semibold">💛 Extra Effort</span>';
+
         return `
           <tr class="hover:bg-slate-50">
             <td class="py-2.5 px-2 text-slate-600">${log.date} <strong class="text-slate-800">${log.time}</strong></td>
@@ -847,22 +1226,19 @@
                 ${log.type}
               </span>
             </td>
+            <td class="py-2.5 px-2 text-slate-600">${log.workType || 'Office'} (${log.branch || '-'})</td>
             <td class="py-2.5 px-2">
               ${hasGps
-                ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(log.gps)}" target="_blank" class="text-indigo-600 hover:underline font-mono text-[11px]">📍 ดูแผนที่</a>`
+                ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(log.gps)}" target="_blank" class="text-indigo-600 hover:underline font-mono text-[11px]">📍 แผนที่</a>`
                 : '<span class="text-slate-400">-</span>'}
             </td>
-            <td class="py-2.5 px-2">
-              ${isLate
-                ? '<span class="text-[11px] text-rose-600 font-semibold">⚠️ มาสาย</span>'
-                : '<span class="text-[11px] text-emerald-600">ปกติ</span>'}
-            </td>
+            <td class="py-2.5 px-2">${statusHtml}</td>
           </tr>
         `;
       }).join('');
     }
 
-    async function updateLeaveStatus(leaveId, newStatus) {
+    async function updateLeaveStatus(leaveId, newStatus, rejectReason) {
       try {
         showAlert('⏳ กำลังอัปเดตสถานะใบลาและส่งแจ้งเตือน LINE...', 'loading');
         const res = await fetch(API_URL, {
@@ -870,12 +1246,13 @@
           body: JSON.stringify({
             action: 'updateLeaveStatus',
             leaveId: leaveId,
-            status: newStatus
+            status: newStatus,
+            rejectReason: rejectReason || ''
           })
         });
         const data = await res.json();
         if (data.status === 'success') {
-          showAlert(`✅ ${data.message || `อัปเดตใบลา #${leaveId} เรียบร้อยแล้ว`}`, 'success');
+          showAlert(`✅ ${data.message}`, 'success');
           await loadDashboardData();
         } else {
           showAlert('❌ ' + (data.message || 'ไม่สามารถอัปเดตสถานะได้'), 'error');

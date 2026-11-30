@@ -3,51 +3,67 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>จุดสแกนลงเวลาพนักงาน</title>
+  <title>MESATI — จุดสแกนลงเวลาพนักงาน (Office QR)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="js/config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>body { font-family: 'Prompt', sans-serif; }</style>
 </head>
 <body class="min-h-screen bg-slate-100 flex items-center justify-center p-6">
 
   <div class="bg-white p-10 rounded-3xl shadow-lg max-w-sm w-full text-center border border-slate-100">
-    <div class="inline-block bg-emerald-50 text-emerald-600 text-xs font-semibold px-3 py-1 rounded-full mb-3">
-      จุดลงเวลาเข้า-ออกงาน
+    <!-- แถบสถานะประเภทการลงเวลาอัตโนมัติ (03.00-13.00 = Check-in, 13.01-02.59 = Check-out) -->
+    <div id="mode-badge" class="inline-block bg-emerald-50 text-emerald-600 text-xs font-semibold px-3.5 py-1 rounded-full mb-3">
+      ☀️ ช่วงเวลา Check-in (เข้างาน)
     </div>
-    <h1 class="text-2xl font-bold text-slate-800 mb-1">สแกนผ่าน LINE</h1>
-    <p class="text-sm text-slate-400 mb-6" id="branch-label">สาขาหลัก</p>
+    <h1 class="text-2xl font-bold text-slate-800 mb-1">MESATI • สแกนผ่าน LINE</h1>
+    <p class="text-sm text-slate-400 mb-1" id="branch-label">สำนักงานใหญ่ (Office)</p>
+    <p id="date-display" class="text-xs text-slate-400 mb-5">-</p>
 
-    <div class="bg-slate-50 p-5 rounded-2xl inline-block border border-slate-100 mb-6">
+    <div class="bg-slate-50 p-5 rounded-2xl inline-block border border-slate-100 mb-5">
       <div id="qrcode" class="flex justify-center"></div>
     </div>
 
     <div class="text-sm text-slate-500">
       รีเฟรชรหัสใหม่ใน <span id="countdown" class="font-bold text-rose-500 text-base">30</span> วินาที
     </div>
-    <div id="clock" class="text-xl font-bold text-slate-700 mt-4 pt-4 border-t border-slate-100">00:00:00</div>
+    <div id="clock" class="text-2xl font-bold text-slate-800 mt-4 pt-4 border-t border-slate-100">00:00:00</div>
+    <p class="text-[11px] text-slate-400 mt-1">สแกนแล้วระบบบันทึกเวลาอัตโนมัติทันที</p>
   </div>
 
   <script>
-    // ================= ตั้งค่าตรงนี้ =================
-    const LIFF_ID = "2012876513-5YwLjsAl";
-    const API_URL = "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec"; // ลิงก์ /exec จาก Google Apps Script
-    const BRANCH = "Main_Branch"; // ชื่อสาขา
-    // ===============================================
-
+    const BRANCH = "Office";
     let timeLeft = 30;
     const qrObj = new QRCode(document.getElementById("qrcode"), { width: 230, height: 230 });
 
+    function getCurrentCheckMode() {
+      const now = new Date();
+      const mins = now.getHours() * 60 + now.getMinutes();
+      // 03.00 (180) ถึง 13.00 (780) = เข้างาน, 13.01 - 02.59 = ออกงาน
+      if (mins >= 180 && mins <= 780) {
+        return { type: "เข้างาน", text: "☀️ ช่วงเวลา Check-in (03.00–13.00 น.)", cls: "inline-block bg-emerald-50 text-emerald-600 text-xs font-semibold px-3.5 py-1 rounded-full mb-3" };
+      }
+      return { type: "ออกงาน", text: "🌙 ช่วงเวลา Check-out (13.01–02.59 น.)", cls: "inline-block bg-rose-50 text-rose-600 text-xs font-semibold px-3.5 py-1 rounded-full mb-3" };
+    }
+
     setInterval(() => {
-      document.getElementById('clock').innerText = new Date().toLocaleTimeString('th-TH', { hour12: false });
+      const now = new Date();
+      document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
+      document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const mode = getCurrentCheckMode();
+      const badge = document.getElementById('mode-badge');
+      badge.innerText = mode.text;
+      badge.className = mode.cls;
     }, 1000);
 
     async function refreshQR() {
       try {
-        const res = await fetch(`${API_URL}?action=getToken&branch=${BRANCH}`);
+        const mode = getCurrentCheckMode();
+        const res = await fetch(`${API_URL}?action=getToken&branch=${encodeURIComponent(BRANCH)}&mode=${encodeURIComponent(mode.type)}`);
         const data = await res.json();
         if (data.status === 'success') {
-          const scanUrl = `https://liff.line.me/${LIFF_ID}?token=${data.token}&branch=${BRANCH}`;
+          const scanUrl = `https://liff.line.me/${LIFF_ID}?token=${encodeURIComponent(data.token)}&branch=${encodeURIComponent(BRANCH)}&workType=Office&autoType=${encodeURIComponent(mode.type)}`;
           qrObj.clear();
           qrObj.makeCode(scanUrl);
           timeLeft = 30;

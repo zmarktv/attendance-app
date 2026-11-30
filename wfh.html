@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>MESATI — WFH / ทำงานนอกสถานที่</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="js/config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+
+  <!-- Header -->
+  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
+    <div class="flex items-center justify-between mb-3">
+      <a href="index.html" class="text-xs font-medium text-slate-500 hover:text-slate-800 bg-slate-100 px-3 py-1.5 rounded-full transition">
+        ← กลับหน้าหลัก
+      </a>
+      <span id="wfh-status-badge" class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-200">
+        🏠 WFH Mode
+      </span>
+    </div>
+    <h1 class="text-lg font-bold text-slate-800">🏠 Work From Home (WFH)</h1>
+    <p id="emp-subtitle" class="text-xs text-slate-400 mt-0.5">ลงเวลาทำงานจากบ้าน (พร้อมส่ง Location) หรือส่งคำร้องขอ WFH ฉุกเฉิน</p>
+  </div>
+
+  <!-- Main Content -->
+  <div class="p-6 flex-1 space-y-5">
+
+    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
+
+    <!-- ปุ่ม Check-in / Check-out สำหรับ WFH (Section 3.4) -->
+    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">ลงเวลาทำงาน WFH วันนี้</h2>
+          <p class="text-[11px] text-slate-400">บันทึกประเภทการทำงานเป็น WFH พร้อมแนบพิกัดสถานที่ทำงาน</p>
+        </div>
+        <span class="text-xs font-mono text-slate-500" id="live-time">00:00:00</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="submitWfhClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-4 rounded-2xl shadow-md shadow-emerald-100 flex flex-col items-center space-y-1.5">
+          <span class="text-2xl">🏠☀️</span>
+          <span class="font-semibold text-sm">Check-in WFH</span>
+          <span class="text-[10px] text-emerald-100">ส่ง Location & เข้างาน</span>
+        </button>
+
+        <button onclick="submitWfhClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-4 rounded-2xl shadow-md shadow-rose-100 flex flex-col items-center space-y-1.5">
+          <span class="text-2xl">🏠🌙</span>
+          <span class="font-semibold text-sm">Check-out WFH</span>
+          <span class="text-[10px] text-rose-100">บันทึกเวลาเลิกงาน</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- แบบฟอร์มส่งคำร้องขอ WFH ฉุกเฉิน / รายบุคคล -->
+    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3.5">
+      <h2 class="text-sm font-bold text-slate-800">📨 ส่งคำร้องขออนุญาต WFH (ให้ Admin อนุมัติ)</h2>
+      <div>
+        <label class="block text-xs font-medium text-slate-500 mb-1">วันที่ต้องการขอ WFH</label>
+        <input type="date" id="wfh-date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-500 mb-1">เหตุผล / รายละเอียดงานที่ทำ</label>
+        <textarea id="wfh-reason" rows="2" placeholder="เช่น ตัดต่อวิดีโอที่บ้าน, เหตุฉุกเฉินฝนตกน้ำท่วมเดินทางไม่ได้..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-indigo-500"></textarea>
+      </div>
+      <button id="btn-req-wfh" onclick="submitWfhRequest()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition text-white font-semibold py-3 rounded-2xl text-xs shadow-sm">
+        💬 ส่งคำร้องขอ WFH เข้า LINE หัวหน้า
+      </button>
+    </div>
+
+  </div>
+
+  <div class="text-center pb-4 text-[11px] text-slate-400">
+    MESATI Smart HR • Work From Home System (Section 3.4)
+  </div>
+
+  <script>
+    let currentUserId = "";
+    let currentEmp = { empId: "", name: "" };
+
+    document.getElementById('wfh-date').value = new Date().toISOString().split('T')[0];
+    setInterval(() => {
+      document.getElementById('live-time').innerText = new Date().toLocaleTimeString('th-TH', { hour12: false });
+    }, 1000);
+
+    async function initWfhPage() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) { liff.login(); return; }
+        const profile = await liff.getProfile();
+        currentUserId = profile.userId;
+
+        const res = await fetch(`${API_URL}?action=getUserInfo&userId=${encodeURIComponent(currentUserId)}`);
+        const data = await res.json();
+        if (data.emp) {
+          currentEmp = data.emp;
+          document.getElementById('emp-subtitle').innerText = `พนักงาน: ${data.emp.name} (${data.emp.empId})`;
+        }
+      } catch (err) {
+        showAlert('ไม่สามารถเชื่อมต่อ LINE LIFF: ' + err.message, 'error');
+      }
+    }
+
+    function getGPS() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error('อุปกรณ์ไม่รองรับ GPS'));
+        navigator.geolocation.getCurrentPosition(
+          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          () => reject(new Error('กรุณาเปิด GPS และกดอนุญาต (Allow) เพื่อส่ง Location สถานที่ทำงาน WFH')),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    async function submitWfhClock(type) {
+      showAlert('📍 กำลังดึงพิกัดสถานที่ทำงาน WFH...', 'loading');
+      let pos = { lat: null, lng: null };
+      try {
+        pos = await getGPS();
+      } catch (err) {
+        if (type === 'เข้างาน') {
+          return showAlert('❌ ' + err.message, 'error');
+        }
+      }
+
+      showAlert('⏳ กำลังบันทึกเวลาทำงาน WFH...', 'loading');
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'checkin',
+            userId: currentUserId,
+            type: type,
+            workType: 'WFH',
+            branch: 'WFH',
+            lat: pos.lat,
+            lng: pos.lng
+          })
+        });
+        const data = await res.json();
+
+        if (data.status === 'success') {
+          const smartText = data.smartMessage || `✅ ${data.message}\nเวลา ${data.time} น.`;
+          showAlert(smartText, 'success');
+          if (liff.isInClient()) {
+            try {
+              await liff.sendMessages([{ type: 'text', text: `🏠 [WFH ${type}]\n${smartText}` }]);
+            } catch (e) {}
+          }
+        } else {
+          showAlert('❌ ' + data.message, 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
+    async function submitWfhRequest() {
+      const targetDate = document.getElementById('wfh-date').value;
+      const reason = document.getElementById('wfh-reason').value.trim();
+      if (!targetDate || !reason) {
+        return showAlert('กรุณาระบุวันที่และเหตุผลการขอ WFH', 'error');
+      }
+
+      const btn = document.getElementById('btn-req-wfh');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังส่งคำร้อง...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'submitCorrection',
+            reqType: 'ขออนุญาต WFH',
+            userId: currentUserId,
+            empId: currentEmp.empId,
+            name: currentEmp.name,
+            targetDate: targetDate,
+            targetTime: '10:00 - 18:00',
+            reason: reason
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ ส่งคำร้องขอ WFH วันที่ ${targetDate} ให้ Admin อนุมัติเรียบร้อยแล้ว`, 'success');
+          document.getElementById('wfh-reason').value = '';
+        } else {
+          showAlert('❌ ' + (data.message || 'ส่งคำร้องไม่สำเร็จ'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '💬 ส่งคำร้องขอ WFH เข้า LINE หัวหน้า';
+      }
+    }
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alert-box');
+      box.innerText = msg;
+      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
+      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
+      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
+      else box.classList.add('bg-slate-100', 'text-slate-600');
+    }
+
+    initWfhPage();
+  </script>
+</body>
+</html>
