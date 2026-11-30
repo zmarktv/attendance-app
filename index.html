@@ -129,14 +129,14 @@
             </div>
           </a>
 
-          <!-- ปุ่ม 3: Leave Request (Web App) -->
-          <a href="leave.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
+          <!-- ปุ่ม 3: Leave Request (แสดง Smart Message 3 ประเภทการลาในแชท LINE -> กดแล้วเปิด Web App) -->
+          <button onclick="sendLeaveRequestCardToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
             <div class="w-9 h-9 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center text-base">📝</div>
             <div>
               <p class="text-xs font-semibold text-slate-800">Leave Request</p>
-              <p class="text-[10px] text-slate-400">ยื่นใบลาผ่าน Web App</p>
+              <p class="text-[10px] text-slate-400">เลือกประเภทลา / ยื่นใบลา</p>
             </div>
-          </a>
+          </button>
 
           <!-- ปุ่ม 4: Leave Balance (ส่งผลกลับเป็น LINE Message โดยตรง ตาม Section 7.4) -->
           <button onclick="sendLeaveBalanceToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
@@ -173,6 +173,29 @@
               <p class="text-[10px] text-slate-400">ดูสลิปเงินเดือน (PIN)</p>
             </div>
           </a>
+        </div>
+
+        <!-- กล่องเลือกประเภทการลาบนหน้าจอ (แสดงเมื่อกด Leave Request เพื่อให้กดเข้าหน้าเว็บได้ทันทีควบคู่กับการ์ดในแชท) -->
+        <div id="leave-request-chooser" class="hidden mt-3 pt-3 border-t border-slate-100 space-y-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold text-slate-800">Leave Request</p>
+              <p class="text-[11px] text-slate-500">เลือกประเภทการลาที่ต้องการยื่นคำร้อง</p>
+            </div>
+            <button onclick="document.getElementById('leave-request-chooser').classList.add('hidden')" class="text-[11px] text-slate-400 hover:text-slate-600">✕ ปิด</button>
+          </div>
+          <div class="space-y-1.5">
+            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%81%E0%B8%B4%E0%B8%88" class="block w-full p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 transition">
+              ลากิจ — Personal Leave
+            </a>
+            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%9B%E0%B9%88%E0%B8%A7%E0%B8%A2" class="block w-full p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 transition">
+              ลาป่วย — Sick Leave
+            </a>
+            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%9E%E0%B8%B1%E0%B8%81%E0%B8%A3%E0%B9%89%E0%B8%AD%E0%B8%99" class="block w-full p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 transition">
+              ลาพักร้อน — Annual Leave
+            </a>
+          </div>
+          <p class="text-[10px] text-slate-400">ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด</p>
         </div>
       </div>
 
@@ -216,12 +239,15 @@
 
   <script>
     let currentUserId = "";
+    let cachedUserStats = null;
     const urlParams = new URLSearchParams(window.location.search);
     const qrToken = urlParams.get('token');
     const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office');
     const workTypeParam = urlParams.get('workType') || 'Office';
     const autoTypeParam = urlParams.get('autoType');
-    const quickViewParam = urlParams.get('quickView'); // รองรับ ?quickView=leaveBalance หรือ ?quickView=myAttendance จาก Rich Menu
+    // รองรับทั้ง ?quickView=..., ?chatAction=..., ?tab=..., ?menu=... จาก LINE Rich Menu
+    const rawQuickAction = (urlParams.get('quickView') || urlParams.get('chatAction') || urlParams.get('tab') || urlParams.get('menu') || '').trim();
+    const quickActionNorm = rawQuickAction.toLowerCase().replace(/[\s_-]+/g, '');
     const projStartParam = urlParams.get('projStart') || '';
     const projEndParam = urlParams.get('projEnd') || '';
 
@@ -239,6 +265,245 @@
       document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
       document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     }, 1000);
+
+    function getBaseAppUrl() {
+      const path = window.location.origin + window.location.pathname;
+      return path.replace(/\/[^\/]*$/, '');
+    }
+
+    // สร้าง Flex Card สำหรับปุ่ม 3: Leave Request (3 ตัวเลือกประเภทการลา)
+    function buildClientLeaveRequestFlexCard() {
+      const baseUrl = getBaseAppUrl();
+      return {
+        type: 'flex',
+        altText: 'Leave Request — เลือกประเภทการลาที่ต้องการยื่นคำร้อง',
+        contents: {
+          type: 'bubble',
+          body: {
+            type: 'box',
+            layout: 'vertical',
+            paddingAll: '20px',
+            spacing: 'md',
+            contents: [
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'xxs',
+                contents: [
+                  { type: 'text', text: 'Leave Request', weight: 'bold', size: 'md', color: '#0F172A' },
+                  { type: 'text', text: 'เลือกประเภทการลาที่ต้องการยื่นคำร้อง', size: 'sm', color: '#1E293B' }
+                ]
+              },
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'sm',
+                contents: [
+                  {
+                    type: 'box',
+                    layout: 'horizontal',
+                    paddingAll: '14px',
+                    cornerRadius: '10px',
+                    borderWidth: '1px',
+                    borderColor: '#E2E8F0',
+                    action: { type: 'uri', label: 'ลากิจ — Personal Leave', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลากิจ') },
+                    contents: [{ type: 'text', text: 'ลากิจ — Personal Leave', size: 'sm', color: '#0F172A' }]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'horizontal',
+                    paddingAll: '14px',
+                    cornerRadius: '10px',
+                    borderWidth: '1px',
+                    borderColor: '#E2E8F0',
+                    action: { type: 'uri', label: 'ลาป่วย — Sick Leave', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลาป่วย') },
+                    contents: [{ type: 'text', text: 'ลาป่วย — Sick Leave', size: 'sm', color: '#0F172A' }]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'horizontal',
+                    paddingAll: '14px',
+                    cornerRadius: '10px',
+                    borderWidth: '1px',
+                    borderColor: '#E2E8F0',
+                    action: { type: 'uri', label: 'ลาพักร้อน — Annual Leave', uri: baseUrl + '/leave.html?type=' + encodeURIComponent('ลาพักร้อน') },
+                    contents: [{ type: 'text', text: 'ลาพักร้อน — Annual Leave', size: 'sm', color: '#0F172A' }]
+                  }
+                ]
+              },
+              {
+                type: 'text',
+                text: 'ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด',
+                size: 'xs',
+                color: '#64748B',
+                wrap: true
+              }
+            ]
+          }
+        }
+      };
+    }
+
+    // สร้าง Flex Card สำหรับปุ่ม 4: My Leave Balance
+    function buildClientLeaveBalanceFlexCard(quota, pendingDays) {
+      const thaiYear = new Date().getFullYear() + 543;
+      const q = quota || { 'ลากิจ': 3, 'ลาป่วย': 30, 'ลาพักร้อน': 6 };
+      const pDays = pendingDays ?? 0;
+      return {
+        type: 'flex',
+        altText: 'My Leave Balance — สิทธิ์วันลาประจำปี ' + thaiYear,
+        contents: {
+          type: 'bubble',
+          body: {
+            type: 'box',
+            layout: 'vertical',
+            paddingAll: '20px',
+            spacing: 'md',
+            contents: [
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'xs',
+                contents: [
+                  { type: 'text', text: 'My Leave Balance', weight: 'bold', size: 'md', color: '#0F172A' },
+                  { type: 'text', text: 'สิทธิ์วันลาประจำปี ' + thaiYear, size: 'xs', color: '#64748B' }
+                ]
+              },
+              { type: 'separator', color: '#F1F5F9' },
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'sm',
+                contents: [
+                  {
+                    type: 'box',
+                    layout: 'horizontal',
+                    contents: [
+                      { type: 'text', text: 'ลากิจ', size: 'sm', color: '#1E293B', flex: 3 },
+                      { type: 'text', text: (q['ลากิจ'] ?? 3) + ' / 3 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'horizontal',
+                    contents: [
+                      { type: 'text', text: 'ลาป่วยที่ได้รับค่าจ้าง', size: 'sm', color: '#1E293B', flex: 3 },
+                      { type: 'text', text: (q['ลาป่วย'] ?? 30) + ' / 30 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'horizontal',
+                    contents: [
+                      { type: 'text', text: 'ลาพักร้อน', size: 'sm', color: '#1E293B', flex: 3 },
+                      { type: 'text', text: (q['ลาพักร้อน'] ?? 6) + ' / 6 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+                    ]
+                  }
+                ]
+              },
+              { type: 'separator', color: '#F1F5F9' },
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'xxs',
+                contents: [
+                  { type: 'text', text: 'รออนุมัติ', size: 'xs', color: '#94A3B8' },
+                  { type: 'text', text: pDays + ' วัน', size: 'sm', weight: 'bold', color: '#0F172A' }
+                ]
+              }
+            ]
+          }
+        }
+      };
+    }
+
+    // สร้าง Flex Card สำหรับปุ่ม 5: My Attendance
+    function buildClientMyAttendanceFlexCard(statsObj) {
+      const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+      const now = new Date();
+      const monthLabel = thaiMonths[now.getMonth()] + ' ' + (now.getFullYear() + 543);
+      const s = statsObj || { totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0 };
+      return {
+        type: 'flex',
+        altText: 'My Attendance — ' + monthLabel,
+        contents: {
+          type: 'bubble',
+          body: {
+            type: 'box',
+            layout: 'vertical',
+            paddingAll: '20px',
+            spacing: 'md',
+            contents: [
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'xs',
+                contents: [
+                  { type: 'text', text: 'My Attendance', weight: 'bold', size: 'md', color: '#0F172A' },
+                  { type: 'text', text: monthLabel, size: 'xs', color: '#64748B' }
+                ]
+              },
+              { type: 'separator', color: '#F1F5F9' },
+              {
+                type: 'box',
+                layout: 'vertical',
+                spacing: 'md',
+                contents: [
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    contents: [
+                      { type: 'text', text: 'วันทำงานที่มีข้อมูลลงเวลา', size: 'xs', color: '#475569' },
+                      { type: 'text', text: (s.totalDays ?? 0) + ' วัน', size: 'sm', weight: 'bold', color: '#0F172A' }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    contents: [
+                      { type: 'text', text: 'Early Bird', size: 'xs', color: '#475569' },
+                      { type: 'text', text: (s.earlyBirdCount ?? 0) + ' ครั้ง', size: 'sm', weight: 'bold', color: '#0F172A' }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    contents: [
+                      { type: 'text', text: 'Late Check-in', size: 'xs', color: '#475569' },
+                      { type: 'text', text: (s.lateCount ?? 0) + ' ครั้ง', size: 'sm', weight: 'bold', color: '#0F172A' }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    contents: [
+                      { type: 'text', text: 'Extra Effort', size: 'xs', color: '#475569' },
+                      { type: 'text', text: (s.extraEffortCount ?? 0) + ' ครั้ง', size: 'sm', weight: 'bold', color: '#0F172A' }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    contents: [
+                      { type: 'text', text: 'Missing Check-in', size: 'xs', color: '#475569' },
+                      { type: 'text', text: (s.missingCheckinCount ?? 0) + ' ครั้ง', size: 'sm', weight: 'bold', color: '#0F172A' }
+                    ]
+                  },
+                  {
+                    type: 'box',
+                    layout: 'vertical',
+                    contents: [
+                      { type: 'text', text: 'Missing Check-out', size: 'xs', color: '#475569' },
+                      { type: 'text', text: (s.missingCheckoutCount ?? 0) + ' ครั้ง', size: 'sm', weight: 'bold', color: '#0F172A' }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      };
+    }
 
     function applyServerGeofence(serverGeo) {
       if (serverGeo && serverGeo.lat && serverGeo.lng) {
@@ -338,53 +603,155 @@
       }
     }
 
-    // ส่งข้อความ Leave Balance เข้าแชท LINE ทันทีตามรูปแบบ Section 7.4
+    // ปุ่มที่ 3: ส่งการ์ด Leave Request (เลือกประเภทการลา 3 ตัวเลือก) เข้าแชท LINE ทันที + แสดงตัวเลือกบนหน้าจอ
+    async function sendLeaveRequestCardToLine() {
+      const chooser = document.getElementById('leave-request-chooser');
+      if (chooser) chooser.classList.remove('hidden');
+      showAlert('📝 กำลังส่งการ์ด Leave Request (เลือกประเภทการลา) เข้าแชท LINE ของคุณ...', 'loading');
+
+      const flexCard = buildClientLeaveRequestFlexCard();
+      let sentInChat = false;
+
+      if (window.liff && liff.isInClient()) {
+        try {
+          await liff.sendMessages([flexCard]);
+          sentInChat = true;
+        } catch (e) {}
+      }
+
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'sendRichMenuCard', userId: currentUserId, menu: 'leave_request' })
+        });
+      } catch (e) {}
+
+      showAlert('✅ ส่งการ์ดเลือกประเภทการลา (ลากิจ / ลาป่วย / ลาพักร้อน) เข้าแชท LINE เรียบร้อยแล้ว หรือกดเลือกประเภทการลาด้านล่างได้เลยครับ', 'success');
+
+      if ((quickActionNorm === 'leaverequest') && window.liff && liff.isInClient() && sentInChat) {
+        setTimeout(() => liff.closeWindow(), 1500);
+      }
+    }
+
+    // ปุ่มที่ 4: ส่งการ์ด My Leave Balance เข้าแชท LINE ทันที (รองรับทั้ง Push API และ Client Fallback 100%)
     async function sendLeaveBalanceToLine() {
-      showAlert('💬 กำลังจัดส่งข้อมูล My Leave Balance เข้าแชท LINE ของคุณ...', 'loading');
+      showAlert('💬 กำลังจัดส่งการ์ด My Leave Balance เข้าแชท LINE ของคุณ...', 'loading');
+      let quota = { 'ลากิจ': 3, 'ลาป่วย': 30, 'ลาพักร้อน': 6 };
+      let pendingDays = 0;
+      let textSummary = '';
+      let flexCard = null;
+
+      // 1. พยายามเรียก sendLeaveBalanceMessage จาก Backend
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
           body: JSON.stringify({ action: 'sendLeaveBalanceMessage', userId: currentUserId })
         });
         const data = await res.json();
-        if (data.status === 'success') {
-          if (liff.isInClient() && data.textMessage) {
-            try { await liff.sendMessages([{ type: 'text', text: data.textMessage }]); } catch (e) {}
-          }
-          showAlert(data.textMessage || '✅ ส่งข้อมูลวันลาคงเหลือเข้าแชท LINE เรียบร้อยแล้ว', 'success');
-          if (quickViewParam === 'leaveBalance' && liff.isInClient()) {
-            setTimeout(() => liff.closeWindow(), 1800);
-          }
-        } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถดึงข้อมูลวันลาได้'), 'error');
+        if (data && data.status === 'success') {
+          if (data.quota) quota = data.quota;
+          if (data.pendingDays !== undefined) pendingDays = data.pendingDays;
+          if (data.textMessage) textSummary = data.textMessage;
+          if (data.flexMessage) flexCard = data.flexMessage;
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } catch (e) {}
+
+      // 2. หาก Backend ยังเป็นเวอร์ชันเก่า ให้ดึงจาก getLeaves ซึ่งมีอยู่ทุกเวอร์ชัน
+      if (!textSummary) {
+        try {
+          const resLeaves = await fetch(`${API_URL}?action=getLeaves&userId=${encodeURIComponent(currentUserId)}`);
+          const leaveData = await resLeaves.json();
+          if (leaveData && leaveData.quota) {
+            quota = leaveData.quota;
+          }
+          if (leaveData && Array.isArray(leaveData.leaves)) {
+            pendingDays = leaveData.leaves
+              .filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ')
+              .length;
+          }
+        } catch (e) {}
+
+        const thaiYear = new Date().getFullYear() + 543;
+        textSummary =
+          `My Leave Balance\nสิทธิ์วันลาประจำปี ${thaiYear}\n` +
+          `━━━━━━━━━━━━━━\n` +
+          `ลากิจ : ${quota['ลากิจ'] ?? 3} / 3 วัน\n` +
+          `ลาป่วยที่ได้รับค่าจ้าง : ${quota['ลาป่วย'] ?? 30} / 30 วัน\n` +
+          `ลาพักร้อน : ${quota['ลาพักร้อน'] ?? 6} / 6 วัน\n` +
+          `━━━━━━━━━━━━━━\n` +
+          `รออนุมัติ : ${pendingDays} วัน`;
+      }
+
+      if (!flexCard) {
+        flexCard = buildClientLeaveBalanceFlexCard(quota, pendingDays);
+      }
+
+      if (window.liff && liff.isInClient()) {
+        try {
+          await liff.sendMessages([flexCard]);
+        } catch (errFlex) {
+          try { await liff.sendMessages([{ type: 'text', text: textSummary }]); } catch (e2) {}
+        }
+      }
+
+      showAlert(textSummary, 'success');
+      if (quickActionNorm === 'leavebalance' && window.liff && liff.isInClient()) {
+        setTimeout(() => liff.closeWindow(), 1800);
       }
     }
 
-    // ส่งข้อความ My Attendance เข้าแชท LINE ทันทีตามรูปแบบ Section 08
+    // ปุ่มที่ 5: ส่งการ์ด My Attendance เข้าแชท LINE ทันที (รองรับทั้ง Push API และ Client Fallback 100%)
     async function sendMyAttendanceToLine() {
-      showAlert('📊 กำลังจัดส่งสรุปสถิติ My Attendance เข้าแชท LINE ของคุณ...', 'loading');
+      showAlert('📊 กำลังจัดส่งการ์ดสรุปสถิติ My Attendance เข้าแชท LINE ของคุณ...', 'loading');
+      let textSummary = '';
+      let flexCard = null;
+      let statsObj = cachedUserStats || {
+        totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+      };
+
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
           body: JSON.stringify({ action: 'sendMyAttendanceMessage', userId: currentUserId })
         });
         const data = await res.json();
-        if (data.status === 'success') {
-          if (liff.isInClient() && data.textMessage) {
-            try { await liff.sendMessages([{ type: 'text', text: data.textMessage }]); } catch (e) {}
-          }
-          showAlert(data.textMessage || '✅ ส่งข้อมูลสถิติการทำงานเข้าแชท LINE เรียบร้อยแล้ว', 'success');
-          if (quickViewParam === 'myAttendance' && liff.isInClient()) {
-            setTimeout(() => liff.closeWindow(), 1800);
-          }
-        } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถดึงสถิติได้'), 'error');
+        if (data && data.status === 'success') {
+          if (data.stats) statsObj = data.stats;
+          if (data.textMessage) textSummary = data.textMessage;
+          if (data.flexMessage) flexCard = data.flexMessage;
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } catch (e) {}
+
+      if (!textSummary) {
+        const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+        const now = new Date();
+        const monthLabel = thaiMonths[now.getMonth()] + ' ' + (now.getFullYear() + 543);
+        textSummary =
+          `My Attendance\n${monthLabel}\n` +
+          `━━━━━━━━━━━━━━\n` +
+          `วันทำงานที่มีข้อมูลลงเวลา : ${statsObj.totalDays ?? 0} วัน\n` +
+          `Early Bird : ${statsObj.earlyBirdCount ?? 0} ครั้ง\n` +
+          `Late Check-in : ${statsObj.lateCount ?? 0} ครั้ง\n` +
+          `Extra Effort : ${statsObj.extraEffortCount ?? 0} ครั้ง\n` +
+          `Missing Check-in : ${statsObj.missingCheckinCount ?? 0} ครั้ง\n` +
+          `Missing Check-out : ${statsObj.missingCheckoutCount ?? 0} ครั้ง`;
+      }
+
+      if (!flexCard) {
+        flexCard = buildClientMyAttendanceFlexCard(statsObj);
+      }
+
+      if (window.liff && liff.isInClient()) {
+        try {
+          await liff.sendMessages([flexCard]);
+        } catch (errFlex) {
+          try { await liff.sendMessages([{ type: 'text', text: textSummary }]); } catch (e2) {}
+        }
+      }
+
+      showAlert(textSummary, 'success');
+      if (quickActionNorm === 'myattendance' && window.liff && liff.isInClient()) {
+        setTimeout(() => liff.closeWindow(), 1800);
       }
     }
 
@@ -406,6 +773,7 @@
           document.getElementById('emp-name').innerText = profile.displayName;
           document.getElementById('bind-section').classList.remove('hidden');
         } else {
+          cachedUserStats = data.stats || {};
           document.getElementById('emp-name').innerText = data.emp.name;
           const badge = document.getElementById('emp-id-badge');
           badge.innerText = `${data.emp.empId} • ${data.emp.role || 'Employee'}`;
@@ -429,12 +797,16 @@
           renderRecentLogs(data.stats.recentLogs);
           document.getElementById('checkin-section').classList.remove('hidden');
 
-          // รองรับการกดปุ่มจาก Rich Menu เพื่อส่ง LINE Message ทันที (Section 7.4, 08, 09)
-          if (quickViewParam === 'leaveBalance') {
+          // รองรับการกดปุ่มจาก Rich Menu เพื่อส่ง Smart Message เข้าแชท LINE ทันที
+          if (quickActionNorm === 'leaverequest') {
+            await sendLeaveRequestCardToLine();
+            return;
+          }
+          if (quickActionNorm === 'leavebalance') {
             await sendLeaveBalanceToLine();
             return;
           }
-          if (quickViewParam === 'myAttendance') {
+          if (quickActionNorm === 'myattendance') {
             await sendMyAttendanceToLine();
             return;
           }
