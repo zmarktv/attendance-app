@@ -67,6 +67,10 @@ function setupSheets() {
       }
     }
   });
+
+  try {
+    setupDailyTriggers();
+  } catch (e) {}
 }
 
 /**
@@ -94,6 +98,7 @@ function setupDailyTriggers() {
   ScriptApp.newTrigger("cronCheckMissingCheckouts2100")
     .timeBased()
     .atHour(21)
+    .nearMinute(0)
     .everyDays(1)
     .inTimezone(TIMEZONE)
     .create();
@@ -801,6 +806,15 @@ function handleLineWebhookEvents(events) {
         return;
       }
 
+      if (act === "still_working") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "💪 รับทราบครับ! ขอบคุณสำหรับความทุ่มเทในการทำงานนะครับ เมื่อเลิกงานแล้วอย่าลืมกดเช็กเอาต์นะครับ"
+        }]);
+        return;
+      }
+
       // กรณีหัวหน้า (Admin) กดอนุมัติ/ไม่อนุมัติ ใบลา, คำขอยกเลิกวันลา, หรือคำร้องแก้ไขเวลา/WFH จากในแชท LINE โดยตรง
       // ส่งการ์ดสรุปสถานะ (อนุมัติแล้ว / ไม่อนุมัติ) กลับเข้าแชทแทนข้อความตัวอักษร
       if (act === "admin_approve_leave" && pb.leaveId) {
@@ -896,7 +910,8 @@ function handleLineWebhookEvents(events) {
         lower === "แจ้งลา" ||
         lower === "ยื่นใบลา" ||
         lower === "ขอลา" ||
-        lower === "ลางาน"
+        lower === "ลางาน" ||
+        lower === "วันนี้ฉันลา"
       ) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
@@ -948,7 +963,7 @@ function handleLineWebhookEvents(events) {
         }]);
         return;
       }
-      if (text === "WFH Check-out") {
+      if (text === "WFH Check-out" || text === "เช็กเอาต์ตอนนี้") {
         setUserChatState(userId, null);
         const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true });
         if (res.status === "success" && res.flexMessage) {
@@ -966,11 +981,23 @@ function handleLineWebhookEvents(events) {
         }]);
         return;
       }
-      if (text === "แจ้งลืมเช็กอิน" || text === "แจ้งลืมเช็กเอาต์" || text === "ขอแก้ไขข้อมูลย้อนหลัง") {
-        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: text });
+      if (text === "ยังทำงานอยู่") {
+        setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [{
           type: "text",
-          text: "🛠️ " + text + "\nกรุณาพิมพ์ เวลาจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 09:50 รีบเข้าห้องประชุม)"
+          text: "💪 รับทราบครับ! ขอบคุณสำหรับความทุ่มเทในการทำงานนะครับ เมื่อเลิกงานแล้วอย่าลืมกดเช็กเอาต์นะครับ"
+        }]);
+        return;
+      }
+      if (text === "แจ้งลืมเช็กอิน" || text === "ลืมเช็กอิน" || text === "แจ้งลืมเช็กเอาต์" || text === "ลืมเช็กเอาต์" || text === "ขอแก้ไขข้อมูลย้อนหลัง" || text === "ขอแก้ไขข้อมูล") {
+        const mappedReqType =
+          (text === "ลืมเช็กอิน" || text === "แจ้งลืมเช็กอิน") ? "แจ้งลืมเช็กอิน" :
+          (text === "ลืมเช็กเอาต์" || text === "แจ้งลืมเช็กเอาต์") ? "แจ้งลืมเช็กเอาต์" :
+          "ขอแก้ไขข้อมูลย้อนหลัง";
+        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: mappedReqType });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "🛠️ " + mappedReqType + "\nกรุณาพิมพ์ เวลาจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 09:50 รีบเข้าห้องประชุม)"
         }]);
         return;
       }
@@ -1116,19 +1143,23 @@ function handleSaveLineToken(body) {
   PropertiesService.getScriptProperties().setProperty("LINE_CHANNEL_ACCESS_TOKEN", lineToken);
   PropertiesService.getScriptProperties().setProperty("APP_BASE_URL", appBaseUrl);
 
+  try {
+    setupDailyTriggers();
+  } catch (e) {}
+
   const adminIds = getAdminLineUserIds();
   let sentCount = 0;
   adminIds.forEach(function(uid) {
     const ok = sendLinePushMessage(uid, [{
       type: "text",
-      text: "✅ เชื่อมต่อระบบแจ้งเตือน MESATI — Smart HR System สำเร็จ!\nระบบพร้อมตอบกลับ Rich Menu ทั้ง 6 ปุ่มในแชท LINE OA ของพนักงานโดยตรงครับ"
+      text: "✅ เชื่อมต่อระบบแจ้งเตือน MESATI — Smart HR System สำเร็จ!\nระบบพร้อมตอบกลับ Rich Menu ทั้ง 6 ปุ่ม และตั้งเวลาแจ้งเตือนลืมลงเวลาอัตโนมัติ (13.01 น. และ 21.00 น.) เรียบร้อยแล้วครับ"
     }]);
     if (ok) sentCount++;
   });
 
   return {
     status: "success",
-    message: "บันทึก LINE OA Token เรียบร้อยแล้ว" + (sentCount > 0 ? " (ส่งข้อความทดสอบหา Admin " + sentCount + " ท่านแล้ว)" : "")
+    message: "บันทึก LINE OA Token และเปิดระบบแจ้งเตือนอัตโนมัติ 13:01 / 21:00 น. เรียบร้อยแล้ว" + (sentCount > 0 ? " (ส่งข้อความทดสอบหา Admin " + sentCount + " ท่านแล้ว)" : "")
   };
 }
 
@@ -1153,8 +1184,168 @@ function isEmployeeOnApprovedLeaveToday(empId, todayIsoStr) {
 }
 
 /**
+ * การ์ดแจ้งเตือนลืมเช็กอินอัตโนมัติ เวลา 13:01 น. (สไตล์ Attendance Correction ตรงตามรูปตัวอย่างที่ 1)
+ * - 🕒
+ * - ลืมเช็กอินหรือเปล่า?
+ * - วันนี้เรายังไม่พบข้อมูลการเข้างานของคุณ
+ * - ปุ่ม 1: ลืมเช็กอิน (สีเขียว #15803D) -> แจ้งลืมเช็กอินในแชททันที
+ * - ปุ่ม 2: วันนี้ฉันลา -> แสดงการ์ดเลือกประเภทการลา (Leave Request)
+ * - ปุ่ม 3: ขอแก้ไขข้อมูล -> ขอแก้ไขข้อมูลย้อนหลังในแชททันที
+ */
+function buildMissingCheckinSmartCard() {
+  return {
+    type: "flex",
+    altText: "ลืมเช็กอินหรือเปล่า? — วันนี้เรายังไม่พบข้อมูลการเข้างานของคุณ",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          { type: "text", text: "🕒", size: "lg" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xs",
+            contents: [
+              { type: "text", text: "ลืมเช็กอินหรือเปล่า?", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: "วันนี้เรายังไม่พบข้อมูลการเข้างานของคุณ", size: "xs", color: "#0F172A", wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "ลืมเช็กอิน", data: "action=corr_missing_in", displayText: "ลืมเช็กอิน" },
+                contents: [
+                  { type: "text", text: "ลืมเช็กอิน", size: "sm", color: "#15803D", align: "center", weight: "medium" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "วันนี้ฉันลา", data: "action=leave_request", displayText: "วันนี้ฉันลา" },
+                contents: [
+                  { type: "text", text: "วันนี้ฉันลา", size: "sm", color: "#0F172A", align: "center" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "ขอแก้ไขข้อมูล", data: "action=corr_retro", displayText: "ขอแก้ไขข้อมูล" },
+                contents: [
+                  { type: "text", text: "ขอแก้ไขข้อมูล", size: "sm", color: "#0F172A", align: "center" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
+ * การ์ดแจ้งเตือนลืมเช็กเอาต์อัตโนมัติ เวลา 21:00 น. (สไตล์ Attendance Correction ตรงตามรูปตัวอย่างที่ 2)
+ * - 🕒
+ * - ลืมเช็กเอาต์หรือเปล่า?
+ * - ตอนนี้ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?
+ * - ปุ่ม 1: ลืมเช็กเอาต์ (สีเขียว #15803D) -> แจ้งลืมเช็กเอาต์ในแชททันที
+ * - ปุ่ม 2: ยังทำงานอยู่ -> รับทราบว่ายังทำงานล่วงเวลาอยู่
+ * - ปุ่ม 3: เช็กเอาต์ตอนนี้ -> บันทึกเวลาเช็กเอาต์ปัจจุบันทันทีพร้อมส่ง Smart Card Check-out
+ */
+function buildMissingCheckoutSmartCard() {
+  return {
+    type: "flex",
+    altText: "ลืมเช็กเอาต์หรือเปล่า? — ตอนนี้ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          { type: "text", text: "🕒", size: "lg" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xs",
+            contents: [
+              { type: "text", text: "ลืมเช็กเอาต์หรือเปล่า?", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: "ตอนนี้ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?", size: "xs", color: "#0F172A", wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "ลืมเช็กเอาต์", data: "action=corr_missing_out", displayText: "ลืมเช็กเอาต์" },
+                contents: [
+                  { type: "text", text: "ลืมเช็กเอาต์", size: "sm", color: "#15803D", align: "center", weight: "medium" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "ยังทำงานอยู่", data: "action=still_working", displayText: "ยังทำงานอยู่" },
+                contents: [
+                  { type: "text", text: "ยังทำงานอยู่", size: "sm", color: "#0F172A", align: "center" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "เช็กเอาต์ตอนนี้", data: "action=wfh_checkout_now", displayText: "เช็กเอาต์ตอนนี้" },
+                contents: [
+                  { type: "text", text: "เช็กเอาต์ตอนนี้", size: "sm", color: "#0F172A", align: "center" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
  * แจ้งเตือนลืมเช็กอิน เวลา 13.01 น. (Section 6.1 & 19)
- * ตรวจสอบวันหยุดและวันลาที่ได้รับอนุมัติก่อนส่งข้อความแจ้งเตือน
+ * ตรวจสอบวันหยุดและวันลาที่ได้รับอนุมัติก่อนส่งการ์ดแจ้งเตือน
  */
 function handleSendMissingCheckinReminders() {
   const now = new Date();
@@ -1179,7 +1370,7 @@ function handleSendMissingCheckinReminders() {
 
   const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
   const empRows = empSheet.getDataRange().getValues();
-  const baseUrl = getAppBaseUrl();
+  const flexMsg = buildMissingCheckinSmartCard();
   let remindedCount = 0;
 
   for (let i = 1; i < empRows.length; i++) {
@@ -1189,65 +1380,6 @@ function handleSendMissingCheckinReminders() {
     if (checkedInToday[empId]) continue;
     if (isEmployeeOnApprovedLeaveToday(empId, todayIso)) continue;
 
-    const flexMsg = {
-      type: "flex",
-      altText: "วันนี้เรายังไม่พบข้อมูลการเช็กอินของคุณ ลืมลงเวลาเข้างานหรือเปล่า?",
-      contents: {
-        type: "bubble",
-        header: {
-          type: "box",
-          layout: "vertical",
-          backgroundColor: "#0284C7",
-          paddingAll: "16px",
-          contents: [
-            { type: "text", text: "MISSING CHECK-IN • 13.01 น.", color: "#E0F2FE", size: "xxs", weight: "bold" },
-            { type: "text", text: "ลืมลงเวลาเข้างานหรือเปล่า?", color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" }
-          ]
-        },
-        body: {
-          type: "box",
-          layout: "vertical",
-          paddingAll: "16px",
-          contents: [
-            {
-              type: "text",
-              text: "วันนี้เรายังไม่พบข้อมูลการเช็กอินของคุณ ลืมลงเวลาเข้างานหรือเปล่า?",
-              size: "xs",
-              color: "#334155",
-              wrap: true
-            }
-          ]
-        },
-        footer: {
-          type: "box",
-          layout: "vertical",
-          spacing: "sm",
-          paddingAll: "12px",
-          contents: [
-            {
-              type: "button",
-              style: "primary",
-              color: "#0284C7",
-              height: "sm",
-              action: { type: "uri", label: "ลืมเช็กอิน — ระบุเวลาเข้างานจริง", uri: baseUrl + "/correction.html?mode=missing_in" }
-            },
-            {
-              type: "button",
-              style: "secondary",
-              height: "sm",
-              action: { type: "uri", label: "วันนี้ฉันลา — เข้าสู่หน้าระบบแจ้งลา", uri: baseUrl + "/leave.html" }
-            },
-            {
-              type: "button",
-              style: "secondary",
-              height: "sm",
-              action: { type: "uri", label: "ขอแก้ไขข้อมูล — ระบุรายละเอียด", uri: baseUrl + "/correction.html" }
-            }
-          ]
-        }
-      }
-    };
-
     if (sendLinePushMessage(userId, [flexMsg])) {
       remindedCount++;
     }
@@ -1256,7 +1388,7 @@ function handleSendMissingCheckinReminders() {
   return {
     status: "success",
     remindedCount: remindedCount,
-    message: "ตรวจสอบและส่งแจ้งเตือนพนักงานที่ยังไม่เช็กอิน (13.01 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
+    message: "ตรวจสอบและส่งการ์ดแจ้งเตือนพนักงานที่ยังไม่เช็กอิน (13.01 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
   };
 }
 
@@ -1280,66 +1412,13 @@ function handleSendMissingCheckoutReminders() {
     if (type === "ออกงาน") checkedOutToday[empId] = true;
   }
 
-  const baseUrl = getAppBaseUrl();
+  const flexMsg = buildMissingCheckoutSmartCard();
   let remindedCount = 0;
 
   Object.keys(checkedInToday).forEach(function(empId) {
     if (!checkedOutToday[empId]) {
       const emp = findEmployeeByEmpId(empId);
       if (emp && emp.userId) {
-        const flexMsg = {
-          type: "flex",
-          altText: "วันนี้คุณยังไม่ได้เช็กเอาต์ ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?",
-          contents: {
-            type: "bubble",
-            header: {
-              type: "box",
-              layout: "vertical",
-              backgroundColor: "#D97706",
-              paddingAll: "16px",
-              contents: [
-                { type: "text", text: "MISSING CHECK-OUT • 21.00 น.", color: "#FEF3C7", size: "xxs", weight: "bold" },
-                { type: "text", text: "ลืมลงเวลาออกงานเอ่ย?", color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" }
-              ]
-            },
-            body: {
-              type: "box",
-              layout: "vertical",
-              paddingAll: "16px",
-              contents: [
-                {
-                  type: "text",
-                  text: "วันนี้คุณยังไม่ได้เช็กเอาต์ ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?",
-                  size: "xs",
-                  color: "#334155",
-                  wrap: true
-                }
-              ]
-            },
-            footer: {
-              type: "box",
-              layout: "vertical",
-              spacing: "sm",
-              paddingAll: "12px",
-              contents: [
-                {
-                  type: "button",
-                  style: "primary",
-                  color: "#D97706",
-                  height: "sm",
-                  action: { type: "uri", label: "ลืมเช็กเอาต์ — ระบุเวลาเลิกงานจริง", uri: baseUrl + "/correction.html?mode=missing_out" }
-                },
-                {
-                  type: "button",
-                  style: "secondary",
-                  height: "sm",
-                  action: { type: "uri", label: "เช็กเอาต์ตอนนี้ — บันทึกเวลาปัจจุบัน", uri: baseUrl + "/wfh.html" }
-                }
-              ]
-            }
-          }
-        };
-
         if (sendLinePushMessage(emp.userId, [flexMsg])) {
           remindedCount++;
         }
@@ -1350,7 +1429,7 @@ function handleSendMissingCheckoutReminders() {
   return {
     status: "success",
     remindedCount: remindedCount,
-    message: "ตรวจสอบและส่งแจ้งเตือนพนักงานที่ลืม Check-out (21.00 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
+    message: "ตรวจสอบและส่งการ์ดแจ้งเตือนพนักงานที่ลืม Check-out (21.00 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
   };
 }
 
