@@ -19,6 +19,16 @@ const CONFIG = {
   // อายุของรหัส Dynamic QR Code (วินาที)
   QR_REFRESH_INTERVAL: 30,
 
+  // 📍 ตั้งค่าระบบล็อกพิกัด GPS (Geofencing)
+  // สามารถตั้งค่าพิกัดและรัศมีแบบเรียลไทม์ผ่านหน้า Admin Dashboard (admin.html)
+  // หรือระบุพิกัดเริ่มต้นที่นี่ (หาก LAT/LNG เป็น null จะดึงค่าที่แอดมินตั้งไว้จาก Google Sheets)
+  GEOFENCE: {
+    ENABLED: true,             // บังคับเปิด GPS และตรวจระยะห่างทุกครั้งก่อนเช็กอิน-เช็กเอาท์
+    LAT: null,                 // พิกัดละติจูดจุดเช็กอินเริ่มต้น (เช่น 13.7563)
+    LNG: null,                 // พิกัดลองจิจูดจุดเช็กอินเริ่มต้น (เช่น 100.5018)
+    RADIUS_METERS: 100         // รัศมีที่อนุญาตให้เช็กอินได้ (เมตร)
+  },
+
   // โควตาวันลาเริ่มต้นต่อปี (วัน)
   LEAVE_QUOTA: {
     "ลาป่วย": 30,
@@ -27,8 +37,23 @@ const CONFIG = {
   }
 };
 
+// ฟังก์ชันคำนวณระยะห่างระหว่างพิกัด GPS 2 จุด (Haversine Formula) คืนค่าเป็นเมตร
+function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000; // รัศมีโลก (เมตร)
+  const toRad = deg => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+}
+
 // Export สำหรับใช้งานแบบ Global ในทุกหน้า HTML
 window.APP_CONFIG = CONFIG;
+window.calculateDistanceMeters = calculateDistanceMeters;
 const LIFF_ID = CONFIG.LIFF_ID;
 const API_URL = CONFIG.API_URL;
 const DEFAULT_BRANCH = CONFIG.DEFAULT_BRANCH;

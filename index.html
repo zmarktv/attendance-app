@@ -42,6 +42,20 @@
         <p id="scan-mode-text" class="text-sm font-semibold text-slate-700 mt-1">พร้อมลงเวลา</p>
       </div>
     </div>
+
+    <!-- แถบแสดงสถานะพิกัด GPS (Geofencing Status) -->
+    <div id="gps-status-card" class="mt-3 p-3 rounded-2xl border border-slate-100 bg-slate-50 flex items-center justify-between hidden">
+      <div class="flex items-center space-x-2.5">
+        <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <div>
+          <p id="gps-status-title" class="text-xs font-semibold text-slate-700">กำลังตรวจสอบพิกัด GPS...</p>
+          <p id="gps-status-detail" class="text-[11px] text-slate-400">ระบบบังคับเปิด GPS เพื่อยืนยันตำแหน่ง</p>
+        </div>
+      </div>
+      <button onclick="checkUserLocation()" class="text-[11px] font-medium text-emerald-600 bg-white border border-slate-200 px-2.5 py-1 rounded-xl hover:bg-slate-100 transition">
+        📍 เช็กพิกัด
+      </button>
+    </div>
   </div>
 
   <!-- พื้นที่ทำงานหลัก -->
@@ -58,13 +72,13 @@
     <!-- ปุ่มกดเข้างาน / ออกงาน -->
     <div id="checkin-section" class="hidden space-y-4">
       <div class="grid grid-cols-2 gap-4">
-        <button onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-2">
+        <button id="btn-checkin" onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-2">
           <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">☀️</div>
           <span class="font-semibold text-base">เข้างาน</span>
           <span class="text-[11px] text-emerald-100">Check-In</span>
         </button>
 
-        <button onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-2">
+        <button id="btn-checkout" onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-2">
           <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🌙</div>
           <span class="font-semibold text-base">ออกงาน</span>
           <span class="text-[11px] text-rose-100">Check-Out</span>
@@ -95,7 +109,7 @@
           <span class="text-lg">🛠️</span>
           <div>
             <p class="text-xs font-semibold">HR Admin Dashboard</p>
-            <p class="text-[10px] text-slate-300">จัดการพนักงาน อนุมัติใบลา และดูสรุปเวลาทำงาน</p>
+            <p class="text-[10px] text-slate-300">ตั้งค่าล็อกพิกัด GPS อนุมัติใบลา และดูสรุปเวลาทำงาน</p>
           </div>
         </div>
         <span class="text-xs text-slate-300">→</span>
@@ -111,7 +125,7 @@
     </div>
 
     <!-- กล่องแจ้งเตือนสถานะ -->
-    <div id="alert-box" class="mt-4 p-4 rounded-2xl text-center text-sm font-medium hidden"></div>
+    <div id="alert-box" class="mt-4 p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
   </div>
 
   <div class="text-center pb-4 text-[11px] text-slate-400">
@@ -125,12 +139,111 @@
     const qrToken = urlParams.get('token');
     const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Main_Branch');
 
+    // ค่าตั้งต้นระบบล็อกพิกัด GPS (Geofencing)
+    let geofenceConfig = {
+      enabled: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.ENABLED : true,
+      lat: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.LAT : null,
+      lng: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.LNG : null,
+      radius: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.RADIUS_METERS : 100
+    };
+
+    let currentCoords = null;
+
     // นาฬิกาเรียลไทม์
     setInterval(() => {
       const now = new Date();
       document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
       document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     }, 1000);
+
+    // โหลดค่าพิกัดร้านที่แอดมินตั้งไว้ใน Google Sheets หรือ LocalStorage
+    function applyServerGeofence(serverGeo) {
+      if (serverGeo && serverGeo.lat && serverGeo.lng) {
+        geofenceConfig.enabled = serverGeo.enabled !== false;
+        geofenceConfig.lat = Number(serverGeo.lat);
+        geofenceConfig.lng = Number(serverGeo.lng);
+        geofenceConfig.radius = Number(serverGeo.radius || 100);
+        localStorage.setItem('cached_geofence', JSON.stringify(geofenceConfig));
+        return;
+      }
+      // Fallback กรณีเคยบันทึกไว้ในเครื่อง
+      const cached = localStorage.getItem('cached_geofence');
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed.lat && parsed.lng) geofenceConfig = parsed;
+        } catch (e) {}
+      }
+    }
+
+    // ฟังก์ชันดึงพิกัด GPS ปัจจุบันแบบบังคับความแม่นยำสูง (High Accuracy)
+    function getCurrentGPSPosition() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('อุปกรณ์หรือเบราว์เซอร์ของคุณไม่รองรับ GPS'));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
+          err => {
+            if (err.code === 1) {
+              reject(new Error('กรุณากด "อนุญาต (Allow)" ให้แอปเข้าถึงตำแหน่งที่ตั้ง (Location/GPS) ก่อนลงเวลา'));
+            } else if (err.code === 2) {
+              reject(new Error('ไม่สามารถระบุพิกัด GPS ได้ กรุณาเปิด Location Services ในมือถือ'));
+            } else {
+              reject(new Error('หมดเวลาค้นหาสัญญาณ GPS กรุณาลองใหม่อีกครั้งในที่โล่ง'));
+            }
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    // ตรวจสอบพิกัดและอัปเดตแถบสถานะบนหน้าจอ
+    async function checkUserLocation() {
+      const card = document.getElementById('gps-status-card');
+      const dot = document.getElementById('gps-dot');
+      const title = document.getElementById('gps-status-title');
+      const detail = document.getElementById('gps-status-detail');
+
+      card.classList.remove('hidden');
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+      title.innerText = 'กำลังดึงพิกัด GPS ปัจจุบัน...';
+      detail.innerText = 'กรุณาเปิดอนุญาตการเข้าถึงตำแหน่ง (Location)';
+
+      try {
+        const pos = await getCurrentGPSPosition();
+        currentCoords = pos;
+
+        if (geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
+          const dist = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
+          if (dist <= geofenceConfig.radius) {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+            title.innerText = `อยู่ในพื้นที่เช็กอิน (ห่าง ${dist} เมตร)`;
+            title.className = 'text-xs font-semibold text-emerald-700';
+            detail.innerText = `รัศมีที่อนุญาตไม่เกิน ${geofenceConfig.radius} เมตร`;
+          } else {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+            title.innerText = `อยู่นอกพื้นที่เช็กอิน! (ห่าง ${dist.toLocaleString()} เมตร)`;
+            title.className = 'text-xs font-semibold text-rose-600';
+            detail.innerText = `ต้องอยู่ในรัศมีไม่เกิน ${geofenceConfig.radius} เมตรจากจุดเช็กอิน`;
+          }
+        } else {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+          title.innerText = 'สัญญาณ GPS พร้อมใช้งาน';
+          title.className = 'text-xs font-semibold text-emerald-700';
+          detail.innerText = `พิกัด: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+        }
+        return pos;
+      } catch (err) {
+        currentCoords = null;
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        title.innerText = 'ยังไม่ได้เปิด GPS หรือไม่อนุญาตตำแหน่ง';
+        title.className = 'text-xs font-semibold text-rose-600';
+        detail.innerText = err.message;
+        return null;
+      }
+    }
 
     async function initApp() {
       try {
@@ -141,9 +254,15 @@
         currentUserId = profile.userId;
         if (profile.pictureUrl) document.getElementById('avatar').src = profile.pictureUrl;
 
-        // เช็กข้อมูลพนักงานจาก Google Sheets
-        const res = await fetch(`${API_URL}?action=getUserInfo&userId=${currentUserId}`);
+        // เช็กข้อมูลพนักงานและค่าพิกัด Geofence จาก Google Sheets
+        const res = await fetch(`${API_URL}?action=getUserInfo&userId=${currentUserId}&branch=${encodeURIComponent(branchParam)}`);
         const data = await res.json();
+
+        if (data.geofence) {
+          applyServerGeofence(data.geofence);
+        } else {
+          applyServerGeofence(null);
+        }
 
         if (data.status === 'unregistered') {
           document.getElementById('emp-name').innerText = profile.displayName;
@@ -164,6 +283,9 @@
           
           renderRecentLogs(data.stats.recentLogs);
           document.getElementById('checkin-section').classList.remove('hidden');
+
+          // ตรวจสอบพิกัด GPS ทันทีที่เปิดหน้าลงเวลา
+          checkUserLocation();
         }
       } catch (err) {
         showAlert('เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
@@ -205,38 +327,62 @@
 
     async function submitClock(type) {
       document.getElementById('checkin-section').classList.add('hidden');
-      showAlert('⏳ กำลังบันทึกเวลา...', 'loading');
+      showAlert('📍 กำลังตรวจสอบพิกัด GPS ก่อนลงเวลา...', 'loading');
 
-      // ดึงพิกัด GPS (ถ้าพนักงานเปิดอนุญาต)
-      let lat = null, lng = null;
-      if (navigator.geolocation) {
-        try {
-          const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 }));
-          lat = pos.coords.latitude;
-          lng = pos.coords.longitude;
-        } catch (e) {}
+      // 1. บังคับดึงพิกัด GPS ทุกครั้ง (ทั้งสแกน QR และกดผ่านเมนู)
+      let pos = null;
+      try {
+        pos = await getCurrentGPSPosition();
+        currentCoords = pos;
+      } catch (gpsErr) {
+        document.getElementById('checkin-section').classList.remove('hidden');
+        showAlert('❌ ไม่สามารถลงเวลาได้:\n' + gpsErr.message, 'error');
+        checkUserLocation();
+        return;
       }
 
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'checkin',
-          userId: currentUserId,
-          type: type,
-          token: qrToken,
-          branch: branchParam,
-          lat: lat,
-          lng: lng
-        })
-      });
-      const data = await res.json();
+      // 2. ตรวจสอบระยะห่างฝั่ง Frontend (หากมีการตั้งค่าพิกัดจุดเช็กอินไว้)
+      if (geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
+        const distance = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
+        if (distance > geofenceConfig.radius) {
+          document.getElementById('checkin-section').classList.remove('hidden');
+          showAlert(
+            `❌ ไม่อนุญาตให้${type}นอกพื้นที่!\nขณะนี้คุณอยู่ห่างจากจุดเช็กอิน ${distance.toLocaleString()} เมตร\n(รัศมีที่กำหนดคือไม่เกิน ${geofenceConfig.radius} เมตร)`,
+            'error'
+          );
+          checkUserLocation();
+          return;
+        }
+      }
 
-      if (data.status === 'success') {
-        showAlert(`✅ ${data.message}\nเวลา ${data.time} น.`, 'success');
-        setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2000);
-      } else {
+      showAlert('⏳ พิกัดถูกต้อง กำลังบันทึกเวลา...', 'loading');
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'checkin',
+            userId: currentUserId,
+            type: type,
+            token: qrToken,
+            branch: branchParam,
+            lat: pos.lat,
+            lng: pos.lng
+          })
+        });
+        const data = await res.json();
+
+        if (data.status === 'success') {
+          const distMsg = (data.distance !== undefined && data.distance !== null) ? `\n(ระยะห่างจุดเช็กอิน ${data.distance} ม.)` : '';
+          showAlert(`✅ ${data.message}\nเวลา ${data.time} น.${distMsg}`, 'success');
+          setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2200);
+        } else {
+          document.getElementById('checkin-section').classList.remove('hidden');
+          showAlert('❌ ' + data.message, 'error');
+        }
+      } catch (err) {
         document.getElementById('checkin-section').classList.remove('hidden');
-        showAlert('❌ ' + data.message, 'error');
+        showAlert('❌ เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
       }
     }
 

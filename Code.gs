@@ -7,7 +7,7 @@
  * 2. ไปที่เมนู Extensions (ส่วนขยาย) > Apps Script
  * 3. นำโค้ดทั้งหมดในไฟล์นี้ไปวางแทนที่ใน `Code.gs`
  * 4. (แนะนำ) กดรันฟังก์ชัน `setupSheets()` 1 ครั้งเพื่อสร้างแท็บและหัวคอลัมน์อัตโนมัติ
- * 5. กด Deploy > New deployment > เลือกประเภท Web app
+ * 5. กด Deploy > New deployment (หรือ Manage deployments > Edit > New version)
  *    - Execute as: Me
  *    - Who has access: Anyone
  * 6. คัดลอก Web App URL (/exec) ไปใส่ในไฟล์ `js/config.js`
@@ -32,7 +32,8 @@ function setupSheets() {
     "Employees": ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"],
     "QR_Tokens": ["Token", "ExpireTime", "Branch"],
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"],
-    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]
+    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"],
+    "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
   };
 
   Object.keys(schema).forEach(sheetName => {
@@ -43,7 +44,6 @@ function setupSheets() {
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(schema[sheetName]);
       if (sheetName === "Employees") {
-        // เพิ่มข้อมูลตัวอย่างแถวแรก
         sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "Admin", "1234", 25000, 1500]);
         sheet.appendRow(["", "EMP02", "กานดา รักงาน", "Staff", "1234", 18000, 1000]);
       }
@@ -53,8 +53,8 @@ function setupSheets() {
 
 /**
  * รองรับ GET Request:
- * - ?action=getUserInfo&userId=...
- * - ?action=generateQR&branch=...&token=...
+ * - ?action=getUserInfo&userId=...&branch=...
+ * - ?action=getToken&branch=... (หรือ generateQR)
  * - ?action=getLeaves&userId=...
  * - ?action=getAdminData
  */
@@ -63,7 +63,7 @@ function doGet(e) {
     const action = (e && e.parameter && e.parameter.action) || "";
 
     if (action === "getUserInfo") {
-      return jsonResponse(handleGetUserInfo(e.parameter.userId));
+      return jsonResponse(handleGetUserInfo(e.parameter.userId, e.parameter.branch));
     }
     if (action === "getToken" || action === "generateQR") {
       return jsonResponse(handleGenerateQR(e.parameter.branch, e.parameter.token));
@@ -85,6 +85,7 @@ function doGet(e) {
  * รองรับ POST Request:
  * - action: 'bind'
  * - action: 'checkin'
+ * - action: 'saveGeofence'
  * - action: 'submitLeave'
  * - action: 'updateLeaveStatus'
  * - action: 'verifyPin'
@@ -100,6 +101,9 @@ function doPost(e) {
     if (action === "checkin") {
       return jsonResponse(handleCheckin(body));
     }
+    if (action === "saveGeofence") {
+      return jsonResponse(handleSaveGeofence(body));
+    }
     if (action === "submitLeave") {
       return jsonResponse(handleSubmitLeave(body));
     }
@@ -114,6 +118,71 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({ status: "error", message: err.message });
   }
+}
+
+// ============================================================================
+// 📍 ระบบตั้งค่าและตรวจสอบพิกัด GPS (Geofencing)
+// ============================================================================
+
+function getBranchGeofence(branchName) {
+  const targetBranch = String(branchName || "Main_Branch").trim();
+  const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === targetBranch || i === 1) {
+      const enabled = rows[i][1] !== false && String(rows[i][1]).toLowerCase() !== "false";
+      const lat = parseFloat(rows[i][2]);
+      const lng = parseFloat(rows[i][3]);
+      const radius = parseInt(rows[i][4], 10) || 100;
+      if (!isNaN(lat) && !isNaN(lng)) {
+        return { branch: String(rows[i][0]).trim(), enabled: enabled, lat: lat, lng: lng, radius: radius };
+      }
+    }
+  }
+  return null;
+}
+
+function handleSaveGeofence(body) {
+  const branch = String(body.branch || "Main_Branch").trim();
+  const enabled = body.enabled !== false;
+  const lat = parseFloat(body.lat);
+  const lng = parseFloat(body.lng);
+  const radius = parseInt(body.radius, 10) || 100;
+
+  if (enabled && (isNaN(lat) || isNaN(lng))) {
+    return { status: "error", message: "กรุณาระบุพิกัด Latitude และ Longitude ให้ถูกต้อง" };
+  }
+
+  const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
+  const rows = sheet.getDataRange().getValues();
+  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === branch) {
+      sheet.getRange(i + 1, 2, 1, 5).setValues([[enabled, lat, lng, radius, nowStr]]);
+      return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
+    }
+  }
+
+  sheet.appendRow([branch, enabled, lat, lng, radius, nowStr]);
+  return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
+}
+
+/**
+ * คำนวณระยะห่างระหว่างพิกัด GPS 2 จุดด้วย Haversine Formula (หน่วยเป็นเมตร)
+ */
+function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = function(deg) { return (deg * Math.PI) / 180; };
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
 }
 
 // ============================================================================
@@ -142,10 +211,11 @@ function findEmployeeByUserId(userId) {
   return null;
 }
 
-function handleGetUserInfo(userId) {
+function handleGetUserInfo(userId, branch) {
+  const geofence = getBranchGeofence(branch);
   const emp = findEmployeeByUserId(userId);
   if (!emp) {
-    return { status: "unregistered" };
+    return { status: "unregistered", geofence: geofence };
   }
 
   const stats = getEmployeeMonthlyStats(emp.empId);
@@ -156,7 +226,8 @@ function handleGetUserInfo(userId) {
       name: emp.name,
       role: emp.role
     },
-    stats: stats
+    stats: stats,
+    geofence: geofence
   };
 }
 
@@ -198,7 +269,6 @@ function handleGenerateQR(branch, clientToken) {
   const now = new Date();
   const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
 
-  // ล้าง Token ที่หมดอายุแล้วเพื่อไม่ให้ชีตบวม
   const rows = sheet.getDataRange().getValues();
   for (let i = rows.length - 1; i >= 1; i--) {
     const exp = new Date(rows[i][1]);
@@ -217,7 +287,7 @@ function handleGenerateQR(branch, clientToken) {
 }
 
 function validateDynamicToken(token) {
-  if (!token) return true; // กรณีอนุญาตให้ลงเวลาผ่านเมนู Rich Menu โดยไม่มี token
+  if (!token) return true;
   const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch"]);
   const rows = sheet.getDataRange().getValues();
   const now = new Date();
@@ -244,7 +314,30 @@ function handleCheckin(body) {
   const branch = String(body.branch || "Main_Branch").trim();
   const token = body.token ? String(body.token).trim() : "";
 
-  // ตรวจสอบความถูกต้องของ Dynamic QR Token (ถ้าสแกนมาจากจุด QR)
+  // 1. บังคับต้องมีพิกัด GPS ส่งมาทุกครั้ง
+  const userLat = parseFloat(body.lat);
+  const userLng = parseFloat(body.lng);
+  if (isNaN(userLat) || isNaN(userLng)) {
+    return {
+      status: "error",
+      message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่ง (Location) ก่อนกด" + type
+    };
+  }
+
+  // 2. ตรวจสอบระยะห่างจากจุดเช็กอิน (Geofencing) หากแอดมินตั้งค่าพิกัดไว้
+  let distanceMeters = null;
+  const geofence = getBranchGeofence(branch);
+  if (geofence && geofence.enabled && geofence.lat && geofence.lng) {
+    distanceMeters = calculateDistanceMeters(userLat, userLng, geofence.lat, geofence.lng);
+    if (distanceMeters > geofence.radius) {
+      return {
+        status: "error",
+        message: "ไม่อนุญาตให้" + type + "นอกพื้นที่! คุณอยู่ห่างจากจุดเช็กอิน " + distanceMeters + " เมตร (กำหนดไม่เกิน " + geofence.radius + " เมตร)"
+      };
+    }
+  }
+
+  // 3. ตรวจสอบความถูกต้องของ Dynamic QR Token (ถ้าสแกนมาจากจุด QR)
   if (token && !validateDynamicToken(token)) {
     return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
   }
@@ -252,7 +345,7 @@ function handleCheckin(body) {
   const now = new Date();
   const dateStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
   const timeStr = Utilities.formatDate(now, TIMEZONE, "HH:mm:ss");
-  const gpsStr = (body.lat && body.lng) ? (body.lat + "," + body.lng) : "-";
+  const gpsStr = userLat.toFixed(6) + "," + userLng.toFixed(6);
 
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"]);
   logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, emp.name, type, branch, gpsStr]);
@@ -261,7 +354,8 @@ function handleCheckin(body) {
     status: "success",
     message: "บันทึก" + type + "สำเร็จ (" + emp.name + ")",
     date: dateStr,
-    time: timeStr
+    time: timeStr,
+    distance: distanceMeters
   };
 }
 
@@ -328,7 +422,6 @@ function handleGetLeaves(userId) {
     const endDate = formatSheetDateISO(rows[i][5]);
     const status = String(rows[i][6] || "Pending").trim();
 
-    // หักโควตาเฉพาะใบลาที่อนุมัติแล้ว (Approved)
     if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
       const days = countInclusiveDays(startDate, endDate);
       quota[leaveType] = Math.max(0, quota[leaveType] - days);
@@ -459,6 +552,7 @@ function handleGetAdminData() {
   return {
     status: "success",
     todayDate: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy"),
+    geofence: getBranchGeofence("Main_Branch"),
     employees: employees,
     logs: logs,
     leaves: leaves
@@ -478,9 +572,8 @@ function handleVerifyPin(body) {
 
   const stats = getEmployeeMonthlyStats(emp.empId);
   const leaveData = handleGetLeaves(body.userId);
-  const approvedLeaves = (leaveData.leaves || []).filter(l => l.status === "Approved" || l.status === "อนุมัติ").length;
+  const approvedLeaves = (leaveData.leaves || []).filter(function(l) { return l.status === "Approved" || l.status === "อนุมัติ"; }).length;
 
-  // คำนวณเงินเดือน (หากมีคอลัมน์ BaseSalary/Allowance ในชีต Employees จะนำมาใช้ทันที)
   const baseSalary = emp.baseSalary > 0 ? emp.baseSalary : 18000;
   const allowance = emp.allowance > 0 ? emp.allowance : (stats.totalDays * 100);
   const sso = Math.min(750, Math.round(baseSalary * 0.05));
