@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>ระบบลงเวลาพนักงาน</title>
+  <title>MESATI — Smart HR System</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
@@ -20,7 +20,7 @@
       <div class="flex items-center space-x-3">
         <img id="avatar" src="https://via.placeholder.com/50" class="w-12 h-12 rounded-full border-2 border-emerald-500 object-cover">
         <div>
-          <p class="text-xs text-slate-400">ยินดีต้อนรับ</p>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">MESATI • Smart HR</p>
           <h1 id="emp-name" class="text-base font-semibold text-slate-800">กำลังโหลดข้อมูล...</h1>
           <span id="emp-id-badge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full hidden"></span>
         </div>
@@ -31,15 +31,19 @@
       </div>
     </div>
 
-    <!-- การ์ดสรุปสถิติเดือนนี้ -->
-    <div id="stats-card" class="grid grid-cols-2 gap-3 mt-5 hidden">
-      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
-        <p class="text-xs text-slate-400">เข้างานเดือนนี้</p>
-        <p class="text-lg font-bold text-emerald-600 mt-0.5"><span id="stat-days">0</span> <span class="text-xs font-normal text-slate-500">วัน</span></p>
+    <!-- การ์ดสรุปสถิติเดือนนี้ (My Attendance - Section 04 & 07) -->
+    <div id="stats-card" class="grid grid-cols-3 gap-2 mt-5 hidden">
+      <div class="bg-slate-50 p-2.5 rounded-2xl border border-slate-100 text-center">
+        <p class="text-[11px] text-slate-400">เข้างานเดือนนี้</p>
+        <p class="text-base font-bold text-emerald-600 mt-0.5"><span id="stat-days">0</span> <span class="text-[10px] font-normal text-slate-500">วัน</span></p>
       </div>
-      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
-        <p class="text-xs text-slate-400">สถานะจุดสแกน</p>
-        <p id="scan-mode-text" class="text-sm font-semibold text-slate-700 mt-1">พร้อมลงเวลา</p>
+      <div class="bg-slate-50 p-2.5 rounded-2xl border border-slate-100 text-center">
+        <p class="text-[11px] text-slate-400">มาสายเดือนนี้</p>
+        <p class="text-base font-bold text-rose-500 mt-0.5"><span id="stat-late-count">0</span> <span class="text-[10px] font-normal text-slate-500">ครั้ง (<span id="stat-late-mins">0</span> น.)</span></p>
+      </div>
+      <div class="bg-slate-50 p-2.5 rounded-2xl border border-slate-100 text-center">
+        <p class="text-[11px] text-slate-400">Extra Effort</p>
+        <p class="text-base font-bold text-amber-500 mt-0.5"><span id="stat-extra">0</span> <span class="text-[10px] font-normal text-slate-500">ครั้ง 💛</span></p>
       </div>
     </div>
 
@@ -49,7 +53,7 @@
         <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
         <div>
           <p id="gps-status-title" class="text-xs font-semibold text-slate-700">กำลังตรวจสอบพิกัด GPS...</p>
-          <p id="gps-status-detail" class="text-[11px] text-slate-400">ระบบบังคับเปิด GPS เพื่อยืนยันตำแหน่ง</p>
+          <p id="gps-status-detail" class="text-[11px] text-slate-400">โหมดการทำงาน: <span id="work-mode-label">Office</span></p>
         </div>
       </div>
       <button onclick="checkUserLocation()" class="text-[11px] font-medium text-emerald-600 bg-white border border-slate-200 px-2.5 py-1 rounded-xl hover:bg-slate-100 transition">
@@ -61,41 +65,74 @@
   <!-- พื้นที่ทำงานหลัก -->
   <div class="p-6 flex-1 flex flex-col justify-center">
     
-    <!-- ฟอร์มผูกบัญชีครั้งแรก -->
+    <!-- ฟอร์มผูกบัญชีครั้งแรก (Section 02) -->
     <div id="bind-section" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 hidden">
-      <h2 class="text-lg font-semibold text-slate-800 mb-1">ลงทะเบียนพนักงาน</h2>
-      <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสพนักงานเพื่อผูกกับบัญชี LINE นี้ (ทำครั้งแรกครั้งเดียว)</p>
+      <h2 class="text-lg font-semibold text-slate-800 mb-1">ลงทะเบียนพนักงาน MESATI</h2>
+      <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสพนักงานเพื่อผูกกับบัญชี LINE นี้ (ระบบจดจำอัตโนมัติไม่ต้อง Login ใหม่)</p>
       <input type="text" id="input-emp-id" placeholder="เช่น EMP01" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500 text-center uppercase font-semibold mb-3">
       <button onclick="bindAccount()" id="btn-bind" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-medium py-3.5 rounded-xl transition">ยืนยันรหัสพนักงาน</button>
     </div>
 
-    <!-- ปุ่มกดเข้างาน / ออกงาน -->
+    <!-- กล่องแจ้งเตือนสถานะ / ข้อความ Smart Messaging -->
+    <div id="alert-box" class="mb-4 p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
+
+    <!-- กล่องแจ้งเตือนกรณีลืม Check-in (Missing Check-in Prompt - Section 5.1) -->
+    <div id="missing-checkin-box" class="mb-4 bg-amber-50 border border-amber-200 p-4 rounded-3xl space-y-2.5 hidden">
+      <p class="text-xs font-bold text-amber-800">⚠️ เช็กเอาต์สำเร็จ แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?</p>
+      <div class="grid grid-cols-1 gap-2 pt-1">
+        <a href="correction.html?mode=missing_in" class="bg-amber-600 text-white text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
+          ☀️ ลืมเช็กอิน — ระบุเวลาเข้างานจริง
+        </a>
+        <a href="correction.html" class="bg-white text-slate-700 border border-amber-200 text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
+          ✏️ ขอแก้ไขข้อมูล — ระบุรายละเอียดเพิ่มเติม
+        </a>
+        <a href="leave.html" class="bg-white text-slate-700 border border-amber-200 text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
+          📝 ฉันทำการลา — ระบุลากิจ / ลาป่วย
+        </a>
+      </div>
+    </div>
+
+    <!-- ปุ่มกดเข้างาน / ออกงาน และเมนูครบ 6 ปุ่มตาม Section 07 -->
     <div id="checkin-section" class="hidden space-y-4">
       <div class="grid grid-cols-2 gap-4">
-        <button id="btn-checkin" onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-2">
-          <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">☀️</div>
+        <button id="btn-checkin" onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-1.5">
+          <div class="w-11 h-11 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">☀️</div>
           <span class="font-semibold text-base">เข้างาน</span>
-          <span class="text-[11px] text-emerald-100">Check-In</span>
+          <span class="text-[10px] text-emerald-100">Check-In (10.00 น.)</span>
         </button>
 
-        <button id="btn-checkout" onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-2">
-          <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🌙</div>
+        <button id="btn-checkout" onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-1.5">
+          <div class="w-11 h-11 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🌙</div>
           <span class="font-semibold text-base">ออกงาน</span>
-          <span class="text-[11px] text-rose-100">Check-Out</span>
+          <span class="text-[10px] text-rose-100">Check-Out (18.00 น.)</span>
         </button>
       </div>
 
-      <!-- เมนูบริการพนักงาน (Mini-HR) -->
-      <div class="grid grid-cols-2 gap-3 pt-1">
-        <a href="leave.html" class="bg-white hover:bg-slate-50 active:scale-95 transition p-3.5 rounded-2xl border border-slate-100 flex items-center space-x-3 shadow-sm">
-          <div class="w-10 h-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center text-lg">📝</div>
+      <!-- เมนูหลักพนักงานครบตาม LINE Rich Menu (Section 07) -->
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <a href="wfh.html" class="bg-white hover:bg-slate-50 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 shadow-sm">
+          <div class="w-9 h-9 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center text-base">🏠</div>
           <div>
-            <p class="text-xs font-semibold text-slate-700">ระบบลางาน</p>
-            <p class="text-[10px] text-slate-400">ยื่นใบลา / เช็กโควตา</p>
+            <p class="text-xs font-semibold text-slate-700">WFH / นอกสถานที่</p>
+            <p class="text-[10px] text-slate-400">ลงเวลา & ขออนุญาต WFH</p>
           </div>
         </a>
-        <a href="slip.html" class="bg-white hover:bg-slate-50 active:scale-95 transition p-3.5 rounded-2xl border border-slate-100 flex items-center space-x-3 shadow-sm">
-          <div class="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center text-lg">💳</div>
+        <a href="leave.html" class="bg-white hover:bg-slate-50 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 shadow-sm">
+          <div class="w-9 h-9 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center text-base">📝</div>
+          <div>
+            <p class="text-xs font-semibold text-slate-700">แจ้งลา / วันลาคงเหลือ</p>
+            <p class="text-[10px] text-slate-400">ลากิจ ลาป่วย พักร้อน</p>
+          </div>
+        </a>
+        <a href="correction.html" class="bg-white hover:bg-slate-50 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 shadow-sm">
+          <div class="w-9 h-9 bg-rose-50 text-rose-600 rounded-xl flex items-center justify-center text-base">🛠️</div>
+          <div>
+            <p class="text-xs font-semibold text-slate-700">แจ้งแก้ไขข้อมูล</p>
+            <p class="text-[10px] text-slate-400">ลืมลงเวลา / แก้เวลาย้อนหลัง</p>
+          </div>
+        </a>
+        <a href="slip.html" class="bg-white hover:bg-slate-50 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 shadow-sm">
+          <div class="w-9 h-9 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center text-base">💳</div>
           <div>
             <p class="text-xs font-semibold text-slate-700">สลิปเงินเดือน</p>
             <p class="text-[10px] text-slate-400">e-Slip (รหัส PIN)</p>
@@ -103,43 +140,52 @@
         </a>
       </div>
 
-      <!-- ปุ่มสำหรับ HR / Admin (แสดงเฉพาะ Role Admin) -->
+      <!-- ปุ่มเปิด QR Code ออกกองถ่าย (สำหรับ Project Leader หรือ Admin - Section 3.3) -->
+      <a id="leader-qr-link" href="location-qr.html" class="hidden bg-amber-500 hover:bg-amber-600 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm transition">
+        <div class="flex items-center space-x-3">
+          <span class="text-lg">🎬</span>
+          <div>
+            <p class="text-xs font-semibold">เปิด QR Code สำหรับออกกองถ่าย (On Location)</p>
+            <p class="text-[10px] text-amber-100">สำหรับ Project Leader และ Admin เปิดให้ทีมงานสแกน</p>
+          </div>
+        </div>
+        <span class="text-xs">→</span>
+      </a>
+
+      <!-- ปุ่มสำหรับ HR / Admin (แสดงเฉพาะ Role Admin / Super Admin) -->
       <a id="admin-link" href="admin.html" class="hidden bg-slate-800 hover:bg-slate-900 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm transition">
         <div class="flex items-center space-x-3">
-          <span class="text-lg">🛠️</span>
+          <span class="text-lg">⚙️</span>
           <div>
-            <p class="text-xs font-semibold">HR Admin Dashboard</p>
-            <p class="text-[10px] text-slate-300">ตั้งค่าล็อกพิกัด GPS อนุมัติใบลา และดูสรุปเวลาทำงาน</p>
+            <p class="text-xs font-semibold">MESATI Admin Dashboard & Excel Report</p>
+            <p class="text-[10px] text-slate-300">จัดการพนักงาน อนุมัติใบลา/แก้ไขเวลา และ Export Excel</p>
           </div>
         </div>
         <span class="text-xs text-slate-300">→</span>
       </a>
 
-      <!-- ประวัติล่าสุด -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-100 mt-4">
-        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">ประวัติลงเวลาล่าสุด</h3>
+      <!-- ประวัติล่าสุด (My Attendance) -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-100 mt-3">
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">ประวัติการลงเวลาล่าสุดของคุณ</h3>
         <div id="recent-list" class="space-y-2.5 text-sm">
           <p class="text-xs text-slate-400 text-center py-2">ยังไม่มีประวัติการลงเวลา</p>
         </div>
       </div>
     </div>
-
-    <!-- กล่องแจ้งเตือนสถานะ -->
-    <div id="alert-box" class="mt-4 p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
   </div>
 
   <div class="text-center pb-4 text-[11px] text-slate-400">
-    Attendance System • Powered by LINE LIFF
+    MESATI — Smart HR System • Powered by LINE LIFF
   </div>
 
   <script>
-    // ดึงค่า LIFF_ID และ API_URL จาก js/config.js
     let currentUserId = "";
     const urlParams = new URLSearchParams(window.location.search);
     const qrToken = urlParams.get('token');
-    const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Main_Branch');
+    const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office');
+    const workTypeParam = urlParams.get('workType') || 'Office';
+    const autoTypeParam = urlParams.get('autoType'); // หากสแกนมาจาก QR จะบันทึกเวลาอัตโนมัติตาม Section 3.2
 
-    // ค่าตั้งต้นระบบล็อกพิกัด GPS (Geofencing)
     let geofenceConfig = {
       enabled: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.ENABLED : true,
       lat: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.LAT : null,
@@ -149,14 +195,12 @@
 
     let currentCoords = null;
 
-    // นาฬิกาเรียลไทม์
     setInterval(() => {
       const now = new Date();
       document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
       document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     }, 1000);
 
-    // โหลดค่าพิกัดร้านที่แอดมินตั้งไว้ใน Google Sheets หรือ LocalStorage
     function applyServerGeofence(serverGeo) {
       if (serverGeo && serverGeo.lat && serverGeo.lng) {
         geofenceConfig.enabled = serverGeo.enabled !== false;
@@ -166,7 +210,6 @@
         localStorage.setItem('cached_geofence', JSON.stringify(geofenceConfig));
         return;
       }
-      // Fallback กรณีเคยบันทึกไว้ในเครื่อง
       const cached = localStorage.getItem('cached_geofence');
       if (cached) {
         try {
@@ -176,22 +219,19 @@
       }
     }
 
-    // ฟังก์ชันดึงพิกัด GPS ปัจจุบันแบบบังคับความแม่นยำสูง (High Accuracy)
     function getCurrentGPSPosition() {
       return new Promise((resolve, reject) => {
         if (!navigator.geolocation) {
-          reject(new Error('อุปกรณ์หรือเบราว์เซอร์ของคุณไม่รองรับ GPS'));
+          reject(new Error('อุปกรณ์ของคุณไม่รองรับ GPS'));
           return;
         }
         navigator.geolocation.getCurrentPosition(
-          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
+          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
           err => {
             if (err.code === 1) {
               reject(new Error('กรุณากด "อนุญาต (Allow)" ให้แอปเข้าถึงตำแหน่งที่ตั้ง (Location/GPS) ก่อนลงเวลา'));
-            } else if (err.code === 2) {
-              reject(new Error('ไม่สามารถระบุพิกัด GPS ได้ กรุณาเปิด Location Services ในมือถือ'));
             } else {
-              reject(new Error('หมดเวลาค้นหาสัญญาณ GPS กรุณาลองใหม่อีกครั้งในที่โล่ง'));
+              reject(new Error('ไม่สามารถระบุพิกัด GPS ได้ กรุณาเปิด Location Services ในมือถือ'));
             }
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -199,7 +239,6 @@
       });
     }
 
-    // ตรวจสอบพิกัดและอัปเดตแถบสถานะบนหน้าจอ
     async function checkUserLocation() {
       const card = document.getElementById('gps-status-card');
       const dot = document.getElementById('gps-dot');
@@ -209,30 +248,30 @@
       card.classList.remove('hidden');
       dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
       title.innerText = 'กำลังดึงพิกัด GPS ปัจจุบัน...';
-      detail.innerText = 'กรุณาเปิดอนุญาตการเข้าถึงตำแหน่ง (Location)';
 
       try {
         const pos = await getCurrentGPSPosition();
         currentCoords = pos;
 
-        if (geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
+        // กรณีทำงาน Office และเปิดล็อกพิกัดไว้
+        if (workTypeParam === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
           const dist = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
           if (dist <= geofenceConfig.radius) {
             dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
             title.innerText = `อยู่ในพื้นที่เช็กอิน (ห่าง ${dist} เมตร)`;
             title.className = 'text-xs font-semibold text-emerald-700';
-            detail.innerText = `รัศมีที่อนุญาตไม่เกิน ${geofenceConfig.radius} เมตร`;
+            detail.innerText = `โหมด: ${workTypeParam} (${branchParam}) • รัศมีไม่เกิน ${geofenceConfig.radius} ม.`;
           } else {
             dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
             title.innerText = `อยู่นอกพื้นที่เช็กอิน! (ห่าง ${dist.toLocaleString()} เมตร)`;
             title.className = 'text-xs font-semibold text-rose-600';
-            detail.innerText = `ต้องอยู่ในรัศมีไม่เกิน ${geofenceConfig.radius} เมตรจากจุดเช็กอิน`;
+            detail.innerText = `ต้องอยู่ในรัศมีไม่เกิน ${geofenceConfig.radius} เมตรจากสำนักงาน`;
           }
         } else {
           dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-          title.innerText = 'สัญญาณ GPS พร้อมใช้งาน';
+          title.innerText = `สัญญาณ GPS พร้อมใช้งาน (${workTypeParam})`;
           title.className = 'text-xs font-semibold text-emerald-700';
-          detail.innerText = `พิกัด: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+          detail.innerText = `สถานที่: ${branchParam} (${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)})`;
         }
         return pos;
       } catch (err) {
@@ -254,15 +293,10 @@
         currentUserId = profile.userId;
         if (profile.pictureUrl) document.getElementById('avatar').src = profile.pictureUrl;
 
-        // เช็กข้อมูลพนักงานและค่าพิกัด Geofence จาก Google Sheets
         const res = await fetch(`${API_URL}?action=getUserInfo&userId=${currentUserId}&branch=${encodeURIComponent(branchParam)}`);
         const data = await res.json();
 
-        if (data.geofence) {
-          applyServerGeofence(data.geofence);
-        } else {
-          applyServerGeofence(null);
-        }
+        applyServerGeofence(data.geofence || null);
 
         if (data.status === 'unregistered') {
           document.getElementById('emp-name').innerText = profile.displayName;
@@ -270,22 +304,32 @@
         } else {
           document.getElementById('emp-name').innerText = data.emp.name;
           const badge = document.getElementById('emp-id-badge');
-          badge.innerText = data.emp.empId;
+          badge.innerText = `${data.emp.empId} • ${data.emp.role || 'Staff'}`;
           badge.classList.remove('hidden');
 
-          if (data.emp.role && data.emp.role.toLowerCase() === 'admin') {
+          const roleLower = String(data.emp.role || '').toLowerCase();
+          if (roleLower === 'admin' || roleLower === 'super admin') {
             document.getElementById('admin-link').classList.remove('hidden');
+            document.getElementById('leader-qr-link').classList.remove('hidden');
+          } else if (roleLower === 'project leader' || roleLower === 'leader') {
+            document.getElementById('leader-qr-link').classList.remove('hidden');
           }
-          
+
           document.getElementById('stats-card').classList.remove('hidden');
-          document.getElementById('stat-days').innerText = data.stats.totalDays;
-          document.getElementById('scan-mode-text').innerText = qrToken ? 'สแกนผ่าน QR หน้าร้าน' : 'ลงเวลาผ่านเมนู';
-          
+          document.getElementById('stat-days').innerText = data.stats.totalDays ?? 0;
+          document.getElementById('stat-late-count').innerText = data.stats.lateCount ?? 0;
+          document.getElementById('stat-late-mins').innerText = data.stats.lateMinutes ?? 0;
+          document.getElementById('stat-extra').innerText = data.stats.extraEffortCount ?? 0;
+
           renderRecentLogs(data.stats.recentLogs);
           document.getElementById('checkin-section').classList.remove('hidden');
 
-          // ตรวจสอบพิกัด GPS ทันทีที่เปิดหน้าลงเวลา
-          checkUserLocation();
+          // หากพนักงานสแกน QR Code ที่มี autoType แนบมา ให้บันทึกเวลาอัตโนมัติทันทีโดยไม่ต้องกดปุ่มซ้ำ (Section 3.2 ข้อ 69)
+          if (qrToken && autoTypeParam) {
+            await submitClock(autoTypeParam);
+          } else {
+            checkUserLocation();
+          }
         }
       } catch (err) {
         showAlert('เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
@@ -299,7 +343,8 @@
         <div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
           <div class="flex items-center space-x-2">
             <span class="w-2 h-2 rounded-full ${log.type === 'เข้างาน' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
-            <span class="font-medium text-slate-700">${log.type}</span>
+            <span class="font-medium text-slate-700 text-xs">${log.type}</span>
+            <span class="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">${log.workType || log.branch || 'Office'}</span>
           </div>
           <div class="text-xs text-slate-500">${log.date} • <span class="font-semibold text-slate-700">${log.time}</span></div>
         </div>
@@ -327,9 +372,9 @@
 
     async function submitClock(type) {
       document.getElementById('checkin-section').classList.add('hidden');
+      document.getElementById('missing-checkin-box').classList.add('hidden');
       showAlert('📍 กำลังตรวจสอบพิกัด GPS ก่อนลงเวลา...', 'loading');
 
-      // 1. บังคับดึงพิกัด GPS ทุกครั้ง (ทั้งสแกน QR และกดผ่านเมนู)
       let pos = null;
       try {
         pos = await getCurrentGPSPosition();
@@ -341,8 +386,8 @@
         return;
       }
 
-      // 2. ตรวจสอบระยะห่างฝั่ง Frontend (หากมีการตั้งค่าพิกัดจุดเช็กอินไว้)
-      if (geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
+      // ตรวจสอบระยะห่างกรณีทำงาน Office และเปิดล็อกพิกัดไว้
+      if (workTypeParam === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
         const distance = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
         if (distance > geofenceConfig.radius) {
           document.getElementById('checkin-section').classList.remove('hidden');
@@ -355,7 +400,7 @@
         }
       }
 
-      showAlert('⏳ พิกัดถูกต้อง กำลังบันทึกเวลา...', 'loading');
+      showAlert(`⏳ กำลังบันทึกเวลา${type} (${workTypeParam})...`, 'loading');
 
       try {
         const res = await fetch(API_URL, {
@@ -364,6 +409,7 @@
             action: 'checkin',
             userId: currentUserId,
             type: type,
+            workType: workTypeParam,
             token: qrToken,
             branch: branchParam,
             lat: pos.lat,
@@ -373,9 +419,23 @@
         const data = await res.json();
 
         if (data.status === 'success') {
-          const distMsg = (data.distance !== undefined && data.distance !== null) ? `\n(ระยะห่างจุดเช็กอิน ${data.distance} ม.)` : '';
-          showAlert(`✅ ${data.message}\nเวลา ${data.time} น.${distMsg}`, 'success');
-          setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2200);
+          const displayMsg = data.smartMessage || `✅ ${data.message}\nเวลา ${data.time} น.`;
+          showAlert(displayMsg, 'success');
+
+          // ส่งข้อความ Smart Message เข้าห้องแชท LINE OA ของพนักงานด้วย
+          if (liff.isInClient()) {
+            try {
+              await liff.sendMessages([{ type: 'text', text: displayMsg }]);
+            } catch (e) {}
+          }
+
+          // กรณีเช็กเอาต์แต่ลืมเช็กอินในวันนี้ (Section 5.1) ให้แสดงปุ่มตัวเลือกแก้ไขเวลา
+          if (data.missingCheckin) {
+            document.getElementById('missing-checkin-box').classList.remove('hidden');
+            document.getElementById('checkin-section').classList.remove('hidden');
+          } else {
+            setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2800);
+          }
         } else {
           document.getElementById('checkin-section').classList.remove('hidden');
           showAlert('❌ ' + data.message, 'error');

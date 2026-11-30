@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>MESATI — On Location QR (สำหรับออกกองถ่าย / นอกสถานที่)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="js/config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #0F172A; color: #F8FAFC; }
+    #qrcode img { margin: 0 auto; border-radius: 12px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto p-5">
+
+  <!-- Header -->
+  <div class="flex items-center justify-between bg-slate-800/80 px-5 py-4 rounded-3xl border border-slate-700">
+    <div>
+      <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">On Location • ออกกองถ่าย</span>
+      <h1 class="text-base font-bold text-white">🎬 Project Leader QR</h1>
+    </div>
+    <a href="index.html" class="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-full transition">
+      ← หน้าหลัก
+    </a>
+  </div>
+
+  <!-- Setup & QR Card -->
+  <div class="my-4 bg-white text-slate-800 p-6 rounded-3xl shadow-xl space-y-4">
+    <!-- ฟอร์มตั้งค่าชื่อโปรเจกต์/กองถ่าย และเวลาเข้า-เลิกงานเฉพาะโปรเจกต์ -->
+    <div class="space-y-3 border-b border-slate-100 pb-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อโปรเจกต์ / กองถ่าย (Project Name)</label>
+        <input type="text" id="project-name" value="กองถ่ายโฆษณา MESATI" onchange="refreshLocationQR()"
+          placeholder="ระบุชื่อโปรเจกต์หรือสถานที่ออกกอง..."
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 font-semibold text-slate-800 focus:outline-none focus:border-emerald-500">
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">โหมดการสแกน</label>
+          <select id="scan-mode" onchange="refreshLocationQR()" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 font-semibold">
+            <option value="เข้างาน">☀️ เข้างาน</option>
+            <option value="ออกงาน">🌙 ออกงาน</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">เวลานัดเข้ากอง</label>
+          <input type="time" id="proj-start" value="10:00" onchange="refreshLocationQR()" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50">
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">เวลาเลิกกอง</label>
+          <input type="time" id="proj-end" value="18:00" onchange="refreshLocationQR()" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50">
+        </div>
+      </div>
+    </div>
+
+    <!-- QR Display -->
+    <div class="text-center">
+      <span id="active-mode-badge" class="inline-block bg-emerald-50 text-emerald-700 text-xs font-semibold px-3 py-1 rounded-full mb-2">
+        🎬 On Location Check-in
+      </span>
+      <p id="active-project-title" class="text-sm font-bold text-slate-800 mb-3">กองถ่ายโฆษณา MESATI</p>
+
+      <div class="bg-slate-50 p-4 rounded-2xl inline-block border border-slate-200 mb-3">
+        <div id="qrcode" class="flex justify-center"></div>
+      </div>
+
+      <div class="flex items-center justify-between text-xs text-slate-500 px-2">
+        <span>รีเฟรชรหัสใน <strong id="countdown" class="text-rose-500 text-sm">30</strong> วินาที</span>
+        <span id="clock" class="font-bold text-slate-700 text-sm">00:00:00</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="text-center text-[11px] text-slate-400">
+    MESATI Smart HR • On Location Mode (Section 3.3)
+  </div>
+
+  <script>
+    let timeLeft = 30;
+    const qrObj = new QRCode(document.getElementById("qrcode"), { width: 210, height: 210 });
+
+    setInterval(() => {
+      document.getElementById('clock').innerText = new Date().toLocaleTimeString('th-TH', { hour12: false });
+    }, 1000);
+
+    async function refreshLocationQR() {
+      const project = document.getElementById('project-name').value.trim() || 'On_Location_Project';
+      const mode = document.getElementById('scan-mode').value;
+      const projStart = document.getElementById('proj-start').value || '10:00';
+      const projEnd = document.getElementById('proj-end').value || '18:00';
+
+      document.getElementById('active-project-title').innerText = `${project} (${projStart} - ${projEnd} น.)`;
+      const badge = document.getElementById('active-mode-badge');
+      if (mode === 'เข้างาน') {
+        badge.innerText = '☀️ On Location • สแกนเข้ากองถ่าย';
+        badge.className = 'inline-block bg-emerald-50 text-emerald-700 text-xs font-semibold px-3 py-1 rounded-full mb-2';
+      } else {
+        badge.innerText = '🌙 On Location • สแกนเลิกกองถ่าย';
+        badge.className = 'inline-block bg-rose-50 text-rose-700 text-xs font-semibold px-3 py-1 rounded-full mb-2';
+      }
+
+      try {
+        const res = await fetch(`${API_URL}?action=getToken&branch=${encodeURIComponent(project)}&workType=OnLocation`);
+        const data = await res.json();
+        const token = (data && data.token) ? data.token : ('LOC-' + Math.random().toString(36).substring(2, 8).toUpperCase());
+        const scanUrl = `https://liff.line.me/${LIFF_ID}?token=${encodeURIComponent(token)}&branch=${encodeURIComponent(project)}&workType=OnLocation&autoType=${encodeURIComponent(mode)}&projStart=${encodeURIComponent(projStart)}&projEnd=${encodeURIComponent(projEnd)}`;
+        qrObj.clear();
+        qrObj.makeCode(scanUrl);
+        timeLeft = 30;
+      } catch (err) {
+        console.error('QR generation error:', err);
+      }
+    }
+
+    refreshLocationQR();
+    setInterval(() => {
+      timeLeft--;
+      if (timeLeft <= 0) refreshLocationQR();
+      document.getElementById('countdown').innerText = timeLeft;
+    }, 1000);
+  </script>
+</body>
+</html>
