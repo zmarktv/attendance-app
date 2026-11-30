@@ -124,11 +124,6 @@
     document.getElementById('start-date').value = todayStr;
     document.getElementById('end-date').value = todayStr;
 
-    const urlType = new URLSearchParams(window.location.search).get('type');
-    if (urlType && ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน'].includes(urlType)) {
-      document.getElementById('leave-type').value = urlType;
-    }
-
     function calculateDays() {
       const duration = document.getElementById('leave-duration').value;
       if (duration === 'ครึ่งวันเช้า' || duration === 'ครึ่งวันบ่าย') {

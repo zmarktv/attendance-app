@@ -99,16 +99,11 @@
 
     document.getElementById('corr-date').value = new Date().toISOString().split('T')[0];
 
-    // รองรับ query param เช่น ?mode=missing_in, ?mode=missing_out, หรือ ?mode=retro
+    // รองรับ query param เช่น ?mode=missing_in หรือ ?mode=missing_out
     const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'missing_in') {
-      document.getElementById('corr-type').value = 'ลืมเช็กอิน (Missing Check-in)';
-      document.getElementById('corr-time').value = '10:00';
-    } else if (params.get('mode') === 'missing_out') {
+    if (params.get('mode') === 'missing_out') {
       document.getElementById('corr-type').value = 'ลืมเช็กเอาต์ (Missing Check-out)';
       document.getElementById('corr-time').value = '18:00';
-    } else if (params.get('mode') === 'retro') {
-      document.getElementById('corr-type').value = 'ขอแก้ไขเวลา (Time Correction)';
     }
 
     async function initCorrectionPage() {

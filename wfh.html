@@ -102,13 +102,6 @@
           currentEmp = data.emp;
           document.getElementById('emp-subtitle').innerText = `พนักงาน: ${data.emp.name} (${data.emp.empId})`;
         }
-
-        const autoMode = new URLSearchParams(window.location.search).get('auto');
-        if (autoMode === 'checkin') {
-          await submitWfhClock('เข้างาน');
-        } else if (autoMode === 'checkout') {
-          await submitWfhClock('ออกงาน');
-        }
       } catch (err) {
         showAlert('ไม่สามารถเชื่อมต่อ LINE LIFF: ' + err.message, 'error');
       }
