@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ระบบลงเวลาพนักงาน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+
+  <!-- Header โปรไฟล์พนักงาน -->
+  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <img id="avatar" src="https://via.placeholder.com/50" class="w-12 h-12 rounded-full border-2 border-emerald-500 object-cover">
+        <div>
+          <p class="text-xs text-slate-400">ยินดีต้อนรับ</p>
+          <h1 id="emp-name" class="text-base font-semibold text-slate-800">กำลังโหลดข้อมูล...</h1>
+          <span id="emp-id-badge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full hidden"></span>
+        </div>
+      </div>
+      <div class="text-right">
+        <div id="clock" class="text-xl font-bold text-slate-800 tracking-tight">00:00:00</div>
+        <div id="date-display" class="text-xs text-slate-400">-</div>
+      </div>
+    </div>
+
+    <!-- การ์ดสรุปสถิติเดือนนี้ -->
+    <div id="stats-card" class="grid grid-cols-2 gap-3 mt-5 hidden">
+      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+        <p class="text-xs text-slate-400">เข้างานเดือนนี้</p>
+        <p class="text-lg font-bold text-emerald-600 mt-0.5"><span id="stat-days">0</span> <span class="text-xs font-normal text-slate-500">วัน</span></p>
+      </div>
+      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+        <p class="text-xs text-slate-400">สถานะจุดสแกน</p>
+        <p id="scan-mode-text" class="text-sm font-semibold text-slate-700 mt-1">พร้อมลงเวลา</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- พื้นที่ทำงานหลัก -->
+  <div class="p-6 flex-1 flex flex-col justify-center">
+    
+    <!-- ฟอร์มผูกบัญชีครั้งแรก -->
+    <div id="bind-section" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 hidden">
+      <h2 class="text-lg font-semibold text-slate-800 mb-1">ลงทะเบียนพนักงาน</h2>
+      <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสพนักงานเพื่อผูกกับบัญชี LINE นี้ (ทำครั้งแรกครั้งเดียว)</p>
+      <input type="text" id="input-emp-id" placeholder="เช่น EMP01" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500 text-center uppercase font-semibold mb-3">
+      <button onclick="bindAccount()" id="btn-bind" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-medium py-3.5 rounded-xl transition">ยืนยันรหัสพนักงาน</button>
+    </div>
+
+    <!-- ปุ่มกดเข้างาน / ออกงาน -->
+    <div id="checkin-section" class="hidden space-y-4">
+      <div class="grid grid-cols-2 gap-4">
+        <button onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-2">
+          <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">☀️</div>
+          <span class="font-semibold text-base">เข้างาน</span>
+          <span class="text-[11px] text-emerald-100">Check-In</span>
+        </button>
+
+        <button onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-5 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-2">
+          <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🌙</div>
+          <span class="font-semibold text-base">ออกงาน</span>
+          <span class="text-[11px] text-rose-100">Check-Out</span>
+        </button>
+      </div>
+
+      <!-- ประวัติล่าสุด -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-100 mt-6">
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">ประวัติลงเวลาล่าสุด</h3>
+        <div id="recent-list" class="space-y-2.5 text-sm">
+          <p class="text-xs text-slate-400 text-center py-2">ยังไม่มีประวัติการลงเวลา</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- กล่องแจ้งเตือนสถานะ -->
+    <div id="alert-box" class="mt-4 p-4 rounded-2xl text-center text-sm font-medium hidden"></div>
+  </div>
+
+  <div class="text-center pb-4 text-[11px] text-slate-400">
+    Attendance System • Powered by LINE LIFF
+  </div>
+
+  <script>
+    // ================= ตั้งค่าตรงนี้ =================
+    const LIFF_ID = "2012876513-5YwLjsAl"; // ใส่ LIFF ID เดิมของคุณ
+    const API_URL = "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec"; // ใส่ลิงก์ /exec จาก Google Apps Script
+    // ===============================================
+
+    let currentUserId = "";
+    const urlParams = new URLSearchParams(window.location.search);
+    const qrToken = urlParams.get('token');
+    const branchParam = urlParams.get('branch') || 'Main_Branch';
+
+    // นาฬิกาเรียลไทม์
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
+      document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    }, 1000);
+
+    async function initApp() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) { liff.login(); return; }
+
+        const profile = await liff.getProfile();
+        currentUserId = profile.userId;
+        if (profile.pictureUrl) document.getElementById('avatar').src = profile.pictureUrl;
+
+        // เช็กข้อมูลพนักงานจาก Google Sheets
+        const res = await fetch(`${API_URL}?action=getUserInfo&userId=${currentUserId}`);
+        const data = await res.json();
+
+        if (data.status === 'unregistered') {
+          document.getElementById('emp-name').innerText = profile.displayName;
+          document.getElementById('bind-section').classList.remove('hidden');
+        } else {
+          document.getElementById('emp-name').innerText = data.emp.name;
+          const badge = document.getElementById('emp-id-badge');
+          badge.innerText = data.emp.empId;
+          badge.classList.remove('hidden');
+          
+          document.getElementById('stats-card').classList.remove('hidden');
+          document.getElementById('stat-days').innerText = data.stats.totalDays;
+          document.getElementById('scan-mode-text').innerText = qrToken ? 'สแกนผ่าน QR หน้าร้าน' : 'ลงเวลาผ่านเมนู';
+          
+          renderRecentLogs(data.stats.recentLogs);
+          document.getElementById('checkin-section').classList.remove('hidden');
+        }
+      } catch (err) {
+        showAlert('เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
+      }
+    }
+
+    function renderRecentLogs(logs) {
+      if (!logs || logs.length === 0) return;
+      const container = document.getElementById('recent-list');
+      container.innerHTML = logs.map(log => `
+        <div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
+          <div class="flex items-center space-x-2">
+            <span class="w-2 h-2 rounded-full ${log.type === 'เข้างาน' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+            <span class="font-medium text-slate-700">${log.type}</span>
+          </div>
+          <div class="text-xs text-slate-500">${log.date} • <span class="font-semibold text-slate-700">${log.time}</span></div>
+        </div>
+      `).join('');
+    }
+
+    async function bindAccount() {
+      const empId = document.getElementById('input-emp-id').value.trim();
+      if (!empId) return showAlert('กรุณากรอกรหัสพนักงาน', 'error');
+      
+      document.getElementById('btn-bind').innerText = 'กำลังตรวจสอบ...';
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'bind', userId: currentUserId, empId: empId })
+      });
+      const data = await res.json();
+      
+      if (data.status === 'success') {
+        location.reload();
+      } else {
+        document.getElementById('btn-bind').innerText = 'ยืนยันรหัสพนักงาน';
+        showAlert(data.message, 'error');
+      }
+    }
+
+    async function submitClock(type) {
+      document.getElementById('checkin-section').classList.add('hidden');
+      showAlert('⏳ กำลังบันทึกเวลา...', 'loading');
+
+      // ดึงพิกัด GPS (ถ้าพนักงานเปิดอนุญาต)
+      let lat = null, lng = null;
+      if (navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 }));
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+        } catch (e) {}
+      }
+
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'checkin',
+          userId: currentUserId,
+          type: type,
+          token: qrToken,
+          branch: branchParam,
+          lat: lat,
+          lng: lng
+        })
+      });
+      const data = await res.json();
+
+      if (data.status === 'success') {
+        showAlert(`✅ ${data.message}\nเวลา ${data.time} น.`, 'success');
+        setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2000);
+      } else {
+        document.getElementById('checkin-section').classList.remove('hidden');
+        showAlert('❌ ' + data.message, 'error');
+      }
+    }
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alert-box');
+      box.innerText = msg;
+      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
+      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
+      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
+      else box.classList.add('bg-slate-100', 'text-slate-600');
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
