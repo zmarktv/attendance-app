@@ -65,7 +65,7 @@ function doGet(e) {
     if (action === "getUserInfo") {
       return jsonResponse(handleGetUserInfo(e.parameter.userId));
     }
-    if (action === "generateQR") {
+    if (action === "getToken" || action === "generateQR") {
       return jsonResponse(handleGenerateQR(e.parameter.branch, e.parameter.token));
     }
     if (action === "getLeaves") {
