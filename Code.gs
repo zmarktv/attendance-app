@@ -36,7 +36,7 @@ function setupSheets() {
     "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
   };
 
-  Object.keys(schema).forEach(sheetName => {
+  Object.keys(schema).forEach(function(sheetName) {
     let sheet = ss.getSheetByName(sheetName);
     if (!sheet) {
       sheet = ss.insertSheet(sheetName);
@@ -86,6 +86,9 @@ function doGet(e) {
  * - action: 'bind'
  * - action: 'checkin'
  * - action: 'saveGeofence'
+ * - action: 'saveEmployee'
+ * - action: 'deleteEmployee'
+ * - action: 'unbindEmployee'
  * - action: 'submitLeave'
  * - action: 'updateLeaveStatus'
  * - action: 'verifyPin'
@@ -103,6 +106,15 @@ function doPost(e) {
     }
     if (action === "saveGeofence") {
       return jsonResponse(handleSaveGeofence(body));
+    }
+    if (action === "saveEmployee") {
+      return jsonResponse(handleSaveEmployee(body));
+    }
+    if (action === "deleteEmployee") {
+      return jsonResponse(handleDeleteEmployee(body));
+    }
+    if (action === "unbindEmployee") {
+      return jsonResponse(handleUnbindEmployee(body));
     }
     if (action === "submitLeave") {
       return jsonResponse(handleSubmitLeave(body));
@@ -169,9 +181,6 @@ function handleSaveGeofence(body) {
   return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
 }
 
-/**
- * คำนวณระยะห่างระหว่างพิกัด GPS 2 จุดด้วย Haversine Formula (หน่วยเป็นเมตร)
- */
 function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000;
   const toRad = function(deg) { return (deg * Math.PI) / 180; };
@@ -186,12 +195,12 @@ function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
 }
 
 // ============================================================================
-// 1. ข้อมูลพนักงาน & การผูกบัญชี LINE (Employees)
+// 1. ข้อมูลพนักงาน การจัดการหลังบ้าน & การผูกบัญชี LINE (Employees)
 // ============================================================================
 
 function findEmployeeByUserId(userId) {
   if (!userId) return null;
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN"]);
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
@@ -239,7 +248,7 @@ function handleBindAccount(body) {
     return { status: "error", message: "ข้อมูลไม่ครบถ้วน กรุณาลองใหม่อีกครั้ง" };
   }
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN"]);
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
@@ -256,6 +265,103 @@ function handleBindAccount(body) {
   }
 
   return { status: "error", message: "ไม่พบรหัสพนักงาน " + empIdInput + " ในฐานข้อมูล" };
+}
+
+/**
+ * เพิ่มหรือแก้ไขข้อมูลพนักงานจากหน้า Admin หลังบ้าน
+ */
+function handleSaveEmployee(body) {
+  const empId = String(body.empId || "").trim().toUpperCase();
+  const originalEmpId = String(body.originalEmpId || empId).trim().toUpperCase();
+  const name = String(body.name || "").trim();
+  const role = String(body.role || "Staff").trim();
+  const pin = String(body.pin || "1234").trim();
+  const baseSalary = Number(body.baseSalary || 0);
+  const allowance = Number(body.allowance || 0);
+
+  if (!empId || !name) {
+    return { status: "error", message: "กรุณากรอกรหัสพนักงานและชื่อ-นามสกุลให้ครบถ้วน" };
+  }
+
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
+  const rows = sheet.getDataRange().getValues();
+
+  // ตรวจสอบว่ามีรหัสพนักงานนี้อยู่แล้วหรือไม่ (เพื่ออัปเดตแถวเดิม)
+  let targetRowIndex = -1;
+  for (let i = 1; i < rows.length; i++) {
+    const currentId = String(rows[i][1]).trim().toUpperCase();
+    if (currentId === originalEmpId || currentId === empId) {
+      targetRowIndex = i + 1;
+      break;
+    }
+  }
+
+  if (targetRowIndex !== -1) {
+    const existingUserId = String(rows[targetRowIndex - 1][0] || "").trim();
+    sheet.getRange(targetRowIndex, 1, 1, 7).setValues([[
+      existingUserId,
+      empId,
+      name,
+      role,
+      "'" + pin,
+      baseSalary,
+      allowance
+    ]]);
+    return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+  }
+
+  // เพิ่มพนักงานใหม่
+  sheet.appendRow([
+    "",
+    empId,
+    name,
+    role,
+    "'" + pin,
+    baseSalary,
+    allowance
+  ]);
+
+  return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+}
+
+/**
+ * รีเซ็ตการผูกบัญชี LINE (กรณีพนักงานเปลี่ยนเครื่อง/เปลี่ยนบัญชี LINE)
+ */
+function handleUnbindEmployee(body) {
+  const empId = String(body.empId || "").trim().toUpperCase();
+  if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงาน" };
+
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim().toUpperCase() === empId) {
+      sheet.getRange(i + 1, 1).setValue("");
+      return { status: "success", message: "รีเซ็ตการผูก LINE ของรหัส " + empId + " เรียบร้อยแล้ว" };
+    }
+  }
+
+  return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
+}
+
+/**
+ * ลบข้อมูลพนักงานออกจากแท็บ Employees
+ */
+function handleDeleteEmployee(body) {
+  const empId = String(body.empId || "").trim().toUpperCase();
+  if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงานที่ต้องการลบ" };
+
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim().toUpperCase() === empId) {
+      sheet.deleteRow(i + 1);
+      return { status: "success", message: "ลบข้อมูลพนักงาน " + empId + " เรียบร้อยแล้ว" };
+    }
+  }
+
+  return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
 }
 
 // ============================================================================
@@ -314,7 +420,6 @@ function handleCheckin(body) {
   const branch = String(body.branch || "Main_Branch").trim();
   const token = body.token ? String(body.token).trim() : "";
 
-  // 1. บังคับต้องมีพิกัด GPS ส่งมาทุกครั้ง
   const userLat = parseFloat(body.lat);
   const userLng = parseFloat(body.lng);
   if (isNaN(userLat) || isNaN(userLng)) {
@@ -324,7 +429,6 @@ function handleCheckin(body) {
     };
   }
 
-  // 2. ตรวจสอบระยะห่างจากจุดเช็กอิน (Geofencing) หากแอดมินตั้งค่าพิกัดไว้
   let distanceMeters = null;
   const geofence = getBranchGeofence(branch);
   if (geofence && geofence.enabled && geofence.lat && geofence.lng) {
@@ -337,7 +441,6 @@ function handleCheckin(body) {
     }
   }
 
-  // 3. ตรวจสอบความถูกต้องของ Dynamic QR Token (ถ้าสแกนมาจากจุด QR)
   if (token && !validateDynamicToken(token)) {
     return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
   }
@@ -504,7 +607,7 @@ function handleUpdateLeaveStatus(body) {
 // ============================================================================
 
 function handleGetAdminData() {
-  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN"]);
+  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"]);
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
 
@@ -514,9 +617,13 @@ function handleGetAdminData() {
     if (!empRows[i][1]) continue;
     employees.push({
       bound: Boolean(String(empRows[i][0]).trim()),
+      userId: String(empRows[i][0] || "").trim(),
       empId: String(empRows[i][1]).trim(),
       name: String(empRows[i][2]).trim(),
-      role: String(empRows[i][3] || "Staff").trim()
+      role: String(empRows[i][3] || "Staff").trim(),
+      pin: String(empRows[i][4] || "1234").replace(/^'/, "").trim(),
+      baseSalary: Number(empRows[i][5] || 18000),
+      allowance: Number(empRows[i][6] || 0)
     });
   }
 
