@@ -336,16 +336,21 @@
     <!-- TAB 5: ตั้งค่าระบบ เวลาทำงาน แจ้งเตือน LINE OA & พิกัด GPS (Section 8.5) -->
     <!-- ====================================================================== -->
     <section id="tab-settings" class="space-y-5 hidden">
-      <!-- กล่องตั้งค่าเงื่อนไขเวลาทำงาน & สั่งแจ้งเตือนลืมเช็กเอาต์ 21.00 น. -->
+      <!-- กล่องตั้งค่าเงื่อนไขเวลาทำงาน & สั่งแจ้งเตือนลืมเช็กอิน 13.01 น. / ลืมเช็กเอาต์ 21.00 น. -->
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
-            <h2 class="text-base font-bold text-slate-800">🕒 ตั้งค่าเงื่อนไขเวลาทำงาน (Working Hours & Reminder)</h2>
-            <p class="text-xs text-slate-400">ค่าเริ่มต้นตามข้อกำหนด MESATI: เข้างาน 10.00 น. (ผ่อนผันถึง 10.15 น.) เลิกงาน 18.00 น. Extra Effort หลัง 19.00 น.</p>
+            <h2 class="text-base font-bold text-slate-800">🕒 เงื่อนไขเวลาทำงาน & แจ้งเตือนลืมลงเวลา (Section 03 & 06)</h2>
+            <p class="text-xs text-slate-400">เข้างาน 10.00 น. (ผ่อนผันถึง 10.15 น.) • เลิกงาน 18.00 น. • แจ้งเตือนลืมเช็กอิน 13.01 น. • แจ้งเตือนลืมเช็กเอาต์ 21.00 น.</p>
           </div>
-          <button onclick="triggerMissingCheckoutReminder()" id="btn-remind-21" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm transition">
-            🔔 ส่งแจ้งเตือนคนลืม Check-out วันนี้ทันที
-          </button>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="triggerMissingCheckinReminder()" id="btn-remind-1301" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition">
+              ☀️ แจ้งเตือนคนลืม Check-in (13.01 น.)
+            </button>
+            <button onclick="triggerMissingCheckoutReminder()" id="btn-remind-21" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition">
+              🌙 แจ้งเตือนคนลืม Check-out (21.00 น.)
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -960,6 +965,25 @@
     // ============================================================================
     // ⚙️ 5. ตั้งค่าระบบ, แจ้งเตือน 21.00 น., LINE Token และ GPS Geofencing
     // ============================================================================
+
+    async function triggerMissingCheckinReminder() {
+      const btn = document.getElementById('btn-remind-1301');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังตรวจสอบและส่ง LINE แจ้งเตือน...';
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'sendMissingCheckinReminders' })
+        });
+        const data = await res.json();
+        showAlert(`✅ ${data.message || 'ตรวจสอบและส่งแจ้งเตือนคนลืมเช็กอินเรียบร้อยแล้ว'}`, 'success');
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '☀️ แจ้งเตือนคนลืม Check-in (13.01 น.)';
+      }
+    }
 
     async function triggerMissingCheckoutReminder() {
       const btn = document.getElementById('btn-remind-21');

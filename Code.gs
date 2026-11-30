@@ -1,16 +1,18 @@
 /**
  * ============================================================================
  * 🕒 MESATI — Smart HR System - Google Apps Script Backend (Code.gs)
+ * Final Development Requirement Brief Edition (Simple, Friendly & Flexible)
  * ============================================================================
  * วิธีติดตั้ง:
  * 1. เปิดไฟล์ Google Sheets (`Attendance_System`)
  * 2. ไปที่เมนู Extensions (ส่วนขยาย) > Apps Script
  * 3. นำโค้ดทั้งหมดในไฟล์นี้ไปวางแทนที่ใน `Code.gs`
  * 4. (แนะนำ) กดรันฟังก์ชัน `setupSheets()` 1 ครั้งเพื่อสร้างแท็บและหัวคอลัมน์อัตโนมัติ
- * 5. กด Deploy > New deployment (หรือ Manage deployments > Edit > New version)
+ * 5. (แนะนำ) กดรันฟังก์ชัน `setupDailyTriggers()` 1 ครั้งเพื่อเปิดระบบแจ้งเตือน 13.01 น. และ 21.00 น.
+ * 6. กด Deploy > New deployment (หรือ Manage deployments > Edit > New version)
  *    - Execute as: Me
  *    - Who has access: Anyone
- * 6. คัดลอก Web App URL (/exec) ไปใส่ในไฟล์ `js/config.js`
+ * 7. คัดลอก Web App URL (/exec) ไปใส่ในไฟล์ `js/config.js`
  * ============================================================================
  */
 
@@ -18,7 +20,7 @@ const TIMEZONE = "Asia/Bangkok";
 const APP_BASE_URL_DEFAULT = "https://zmarktv.github.io/attendance-app";
 const QR_TOKEN_TTL_SECONDS = 90;
 
-// เงื่อนไขเวลาทำงานมาตรฐานตามข้อกำหนด MESATI (Section 3.1)
+// เงื่อนไขเวลาทำงานปกติของบริษัท (Section 03: Working Hours & Conditions)
 const SCHEDULE_RULES = {
   WORK_START: "10:00:00",
   EARLY_BIRD_BEFORE: "09:30:00",
@@ -27,11 +29,14 @@ const SCHEDULE_RULES = {
   EXTRA_EFFORT_FROM: "19:00:00"
 };
 
+// สิทธิ์วันลาเริ่มต้นตามตัวอย่าง Section 7.4
 const DEFAULT_QUOTA = {
+  "ลากิจ": 5,
   "ลาป่วย": 30,
-  "ลากิจ": 6,
-  "ลาพักร้อน": 6
+  "ลาพักร้อน": 10
 };
+
+const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
 /**
  * ฟังก์ชันช่วยสร้างแท็บและหัวตารางอัตโนมัติครบตามโครงสร้าง MESATI Smart HR
@@ -58,29 +63,44 @@ function setupSheets() {
       if (sheetName === "Employees") {
         sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "Super Admin", "1234", 25000, 1500, "Management"]);
         sheet.appendRow(["", "EMP02", "กานดา รักงาน", "Project Leader", "1234", 20000, 1000, "Production"]);
-        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "Staff", "1234", 18000, 500, "Creative"]);
+        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "Employee", "1234", 18000, 500, "Creative"]);
       }
     }
   });
 }
 
 /**
- * ตั้งเวลา Trigger แจ้งเตือนลืมเช็กเอาต์อัตโนมัติทุกวัน เวลา 21.00 น. (Section 5.2)
- * กดรันฟังก์ชันนี้ 1 ครั้งใน Apps Script เพื่อเปิดระบบแจ้งเตือน 21.00 น.
+ * ตั้งเวลา Trigger แจ้งเตือนลืมเช็กอิน (13.01 น.) และลืมเช็กเอาต์ (21.00 น.) อัตโนมัติทุกวัน (Section 6.1 & 6.3)
  */
-function setupDaily2100Trigger() {
+function setupDailyTriggers() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) {
-    if (t.getHandlerFunction() === "cronCheckMissingCheckouts2100") {
+    const fn = t.getHandlerFunction();
+    if (fn === "cronCheckMissingCheckins1301" || fn === "cronCheckMissingCheckouts2100") {
       ScriptApp.deleteTrigger(t);
     }
   });
+
+  // 13.01 น. แจ้งเตือนลืม Check-in
+  ScriptApp.newTrigger("cronCheckMissingCheckins1301")
+    .timeBased()
+    .atHour(13)
+    .nearMinute(1)
+    .everyDays(1)
+    .inTimezone(TIMEZONE)
+    .create();
+
+  // 21.00 น. แจ้งเตือนลืม Check-out
   ScriptApp.newTrigger("cronCheckMissingCheckouts2100")
     .timeBased()
     .atHour(21)
     .everyDays(1)
     .inTimezone(TIMEZONE)
     .create();
+}
+
+function cronCheckMissingCheckins1301() {
+  handleSendMissingCheckinReminders();
 }
 
 function cronCheckMissingCheckouts2100() {
@@ -133,7 +153,10 @@ function doPost(e) {
     if (action === "updateLeaveStatus") return jsonResponse(handleUpdateLeaveStatus(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
     if (action === "updateCorrectionStatus") return jsonResponse(handleUpdateCorrectionStatus(body));
+    if (action === "sendMissingCheckinReminders") return jsonResponse(handleSendMissingCheckinReminders());
     if (action === "sendMissingCheckoutReminders") return jsonResponse(handleSendMissingCheckoutReminders());
+    if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
+    if (action === "sendMyAttendanceMessage") return jsonResponse(handleSendMyAttendanceMessage(body));
     if (action === "verifyPin") return jsonResponse(handleVerifyPin(body));
 
     return jsonResponse({ status: "error", message: "Unknown action: " + action });
@@ -208,7 +231,7 @@ function handleSaveLineToken(body) {
   adminIds.forEach(function(uid) {
     const ok = sendLinePushMessage(uid, [{
       type: "text",
-      text: "✅ เชื่อมต่อระบบแจ้งเตือน MESATI — Smart HR System สำเร็จ!\nระบบพร้อมส่งข้อความ Smart Messaging, แจ้งเตือนใบลา และแจ้งเตือนลืมเช็กเอาต์อัตโนมัติครับ"
+      text: "✅ เชื่อมต่อระบบแจ้งเตือน MESATI — Smart HR System สำเร็จ!\nระบบพร้อมส่งข้อความ Smart Messaging, แจ้งเตือนใบลา และแจ้งเตือนลืมลงเวลา (13.01 น. / 21.00 น.) อัตโนมัติครับ"
     }]);
     if (ok) sentCount++;
   });
@@ -220,7 +243,135 @@ function handleSaveLineToken(body) {
 }
 
 /**
- * แจ้งเตือนลืมเช็กเอาต์เวลา 21.00 น. (Section 5.2)
+ * ตรวจสอบว่าพนักงานได้รับอนุมัติลาในวันนี้หรือไม่ (Section 6.6: Notification Exceptions)
+ */
+function isEmployeeOnApprovedLeaveToday(empId, todayIsoStr) {
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+  const rows = leaveSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim() !== empId) continue;
+    const status = String(rows[i][6]).trim();
+    if (status === "Approved" || status === "อนุมัติ") {
+      const s = formatSheetDateISO(rows[i][4]);
+      const e = formatSheetDateISO(rows[i][5]);
+      if (todayIsoStr >= s && todayIsoStr <= e) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * แจ้งเตือนลืมเช็กอิน เวลา 13.01 น. (Section 6.1 & 19)
+ * ตรวจสอบวันหยุดและวันลาที่ได้รับอนุมัติก่อนส่งข้อความแจ้งเตือน
+ */
+function handleSendMissingCheckinReminders() {
+  const now = new Date();
+  const dayOfWeek = now.getDay();
+  // ไม่ส่งแจ้งเตือนในวันหยุดเสาร์-อาทิตย์ (Section 6.6)
+  if (dayOfWeek === 0 || dayOfWeek === 6) {
+    return { status: "success", remindedCount: 0, message: "วันนี้เป็นวันหยุดสุดสัปดาห์ ระบบงดส่งแจ้งเตือนลืมเช็กอิน" };
+  }
+
+  const todayStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
+  const todayIso = Utilities.formatDate(now, TIMEZONE, "yyyy-MM-dd");
+
+  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+  const logRows = logSheet.getDataRange().getValues();
+  const checkedInToday = {};
+
+  for (let i = 1; i < logRows.length; i++) {
+    if (formatSheetDate(logRows[i][1]) === todayStr && String(logRows[i][5]).trim() === "เข้างาน") {
+      checkedInToday[String(logRows[i][3]).trim()] = true;
+    }
+  }
+
+  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const empRows = empSheet.getDataRange().getValues();
+  const baseUrl = getAppBaseUrl();
+  let remindedCount = 0;
+
+  for (let i = 1; i < empRows.length; i++) {
+    const userId = String(empRows[i][0] || "").trim();
+    const empId = String(empRows[i][1] || "").trim();
+    if (!userId || !empId) continue;
+    if (checkedInToday[empId]) continue;
+    if (isEmployeeOnApprovedLeaveToday(empId, todayIso)) continue;
+
+    const flexMsg = {
+      type: "flex",
+      altText: "วันนี้เรายังไม่พบข้อมูลการเช็กอินของคุณ ลืมลงเวลาเข้างานหรือเปล่า?",
+      contents: {
+        type: "bubble",
+        header: {
+          type: "box",
+          layout: "vertical",
+          backgroundColor: "#0284C7",
+          paddingAll: "16px",
+          contents: [
+            { type: "text", text: "MISSING CHECK-IN • 13.01 น.", color: "#E0F2FE", size: "xxs", weight: "bold" },
+            { type: "text", text: "ลืมลงเวลาเข้างานหรือเปล่า?", color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" }
+          ]
+        },
+        body: {
+          type: "box",
+          layout: "vertical",
+          paddingAll: "16px",
+          contents: [
+            {
+              type: "text",
+              text: "วันนี้เรายังไม่พบข้อมูลการเช็กอินของคุณ ลืมลงเวลาเข้างานหรือเปล่า?",
+              size: "xs",
+              color: "#334155",
+              wrap: true
+            }
+          ]
+        },
+        footer: {
+          type: "box",
+          layout: "vertical",
+          spacing: "sm",
+          paddingAll: "12px",
+          contents: [
+            {
+              type: "button",
+              style: "primary",
+              color: "#0284C7",
+              height: "sm",
+              action: { type: "uri", label: "ลืมเช็กอิน — ระบุเวลาเข้างานจริง", uri: baseUrl + "/correction.html?mode=missing_in" }
+            },
+            {
+              type: "button",
+              style: "secondary",
+              height: "sm",
+              action: { type: "uri", label: "วันนี้ฉันลา — เข้าสู่หน้าระบบแจ้งลา", uri: baseUrl + "/leave.html" }
+            },
+            {
+              type: "button",
+              style: "secondary",
+              height: "sm",
+              action: { type: "uri", label: "ขอแก้ไขข้อมูล — ระบุรายละเอียด", uri: baseUrl + "/correction.html" }
+            }
+          ]
+        }
+      }
+    };
+
+    if (sendLinePushMessage(userId, [flexMsg])) {
+      remindedCount++;
+    }
+  }
+
+  return {
+    status: "success",
+    remindedCount: remindedCount,
+    message: "ตรวจสอบและส่งแจ้งเตือนพนักงานที่ยังไม่เช็กอิน (13.01 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
+  };
+}
+
+/**
+ * แจ้งเตือนลืมเช็กเอาต์ เวลา 21.00 น. (Section 6.3 & 19)
  */
 function handleSendMissingCheckoutReminders() {
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
@@ -246,10 +397,60 @@ function handleSendMissingCheckoutReminders() {
     if (!checkedOutToday[empId]) {
       const emp = findEmployeeByEmpId(empId);
       if (emp && emp.userId) {
-        const msg = "🌙 วันนี้คุณยังไม่ได้เช็กเอาต์ ลืมลงเวลาออกงานหรือเปล่า?\n\n" +
-                    "• ใช่ ลืมเช็กเอาต์ (ระบุเวลาเลิกงานจริง): " + baseUrl + "/correction.html?mode=missing_out\n" +
-                    "• เช็กเอาต์ตอนนี้: " + baseUrl + "/index.html";
-        if (sendLinePushMessage(emp.userId, [{ type: "text", text: msg }])) {
+        const flexMsg = {
+          type: "flex",
+          altText: "วันนี้คุณยังไม่ได้เช็กเอาต์ ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?",
+          contents: {
+            type: "bubble",
+            header: {
+              type: "box",
+              layout: "vertical",
+              backgroundColor: "#D97706",
+              paddingAll: "16px",
+              contents: [
+                { type: "text", text: "MISSING CHECK-OUT • 21.00 น.", color: "#FEF3C7", size: "xxs", weight: "bold" },
+                { type: "text", text: "ลืมลงเวลาออกงานเอ่ย?", color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" }
+              ]
+            },
+            body: {
+              type: "box",
+              layout: "vertical",
+              paddingAll: "16px",
+              contents: [
+                {
+                  type: "text",
+                  text: "วันนี้คุณยังไม่ได้เช็กเอาต์ ยังทำงานอยู่หรือลืมลงเวลาออกงานเอ่ย?",
+                  size: "xs",
+                  color: "#334155",
+                  wrap: true
+                }
+              ]
+            },
+            footer: {
+              type: "box",
+              layout: "vertical",
+              spacing: "sm",
+              paddingAll: "12px",
+              contents: [
+                {
+                  type: "button",
+                  style: "primary",
+                  color: "#D97706",
+                  height: "sm",
+                  action: { type: "uri", label: "ลืมเช็กเอาต์ — ระบุเวลาเลิกงานจริง", uri: baseUrl + "/correction.html?mode=missing_out" }
+                },
+                {
+                  type: "button",
+                  style: "secondary",
+                  height: "sm",
+                  action: { type: "uri", label: "เช็กเอาต์ตอนนี้ — บันทึกเวลาปัจจุบัน", uri: baseUrl + "/wfh.html" }
+                }
+              ]
+            }
+          }
+        };
+
+        if (sendLinePushMessage(emp.userId, [flexMsg])) {
           remindedCount++;
         }
       }
@@ -259,7 +460,77 @@ function handleSendMissingCheckoutReminders() {
   return {
     status: "success",
     remindedCount: remindedCount,
-    message: "ตรวจสอบและส่งแจ้งเตือนพนักงานที่ลืม Check-out จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
+    message: "ตรวจสอบและส่งแจ้งเตือนพนักงานที่ลืม Check-out (21.00 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
+  };
+}
+
+// ============================================================================
+// 💬 Employee Self-Service via LINE Message (Section 7.4 & Section 08)
+// ============================================================================
+
+/**
+ * ส่งข้อความ My Leave Balance เข้าแชท LINE ของพนักงานโดยตรงตามรูปแบบ Section 7.4
+ */
+function handleSendLeaveBalanceMessage(body) {
+  const leaveData = handleGetLeaves(body.userId);
+  if (leaveData.status !== "success") {
+    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนตรวจสอบวันลา" };
+  }
+
+  const now = new Date();
+  const thaiYear = now.getFullYear() + 543;
+  const q = leaveData.quota;
+  const pendingDays = (leaveData.leaves || [])
+    .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
+    .reduce(function(sum, l) {
+      const isHalf = String(l.reason || "").indexOf("ครึ่งวัน") !== -1;
+      return sum + (isHalf ? 0.5 : countWorkingDays(l.startDate, l.endDate));
+    }, 0);
+
+  const textMsg =
+    "My Leave Balance\n\n" +
+    "สิทธิ์วันลาประจำปี " + thaiYear + "\n\n" +
+    "ลากิจ: เหลือ " + q["ลากิจ"] + " จาก " + DEFAULT_QUOTA["ลากิจ"] + " วัน\n\n" +
+    "ลาป่วยที่ได้รับค่าจ้าง: เหลือ " + q["ลาป่วย"] + " จาก " + DEFAULT_QUOTA["ลาป่วย"] + " วัน\n\n" +
+    "ลาพักร้อน: เหลือ " + q["ลาพักร้อน"] + " จาก " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน\n\n" +
+    "วันลาที่รออนุมัติ: " + pendingDays + " วัน\n\n" +
+    "อัปเดตข้อมูลล่าสุด ณ วันนี้";
+
+  sendLinePushMessage(body.userId, [{ type: "text", text: textMsg }]);
+
+  return {
+    status: "success",
+    textMessage: textMsg
+  };
+}
+
+/**
+ * ส่งข้อความ My Attendance เข้าแชท LINE ของพนักงานโดยตรงตามรูปแบบ Section 08
+ */
+function handleSendMyAttendanceMessage(body) {
+  const emp = findEmployeeByUserId(body.userId);
+  if (!emp) {
+    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนตรวจสอบสถิติ" };
+  }
+
+  const stats = getEmployeeMonthlyStats(emp.empId);
+  const now = new Date();
+  const monthLabel = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
+
+  const textMsg =
+    "My Attendance — " + monthLabel + "\n\n" +
+    "วันทำงานที่มีข้อมูลลงเวลา: " + stats.totalDays + " วัน\n\n" +
+    "Early Bird: " + stats.earlyBirdCount + " ครั้ง\n\n" +
+    "Late Check-in: " + stats.lateCount + " ครั้ง (รวม " + stats.lateMinutes + " นาที)\n\n" +
+    "Extra Effort: " + stats.extraEffortCount + " ครั้ง\n\n" +
+    "Missing Check-in: " + stats.missingCheckinCount + " ครั้ง\n\n" +
+    "Missing Check-out: " + stats.missingCheckoutCount + " ครั้ง";
+
+  sendLinePushMessage(body.userId, [{ type: "text", text: textMsg }]);
+
+  return {
+    status: "success",
+    textMessage: textMsg
   };
 }
 
@@ -341,7 +612,7 @@ function findEmployeeByUserId(userId) {
         userId: String(rows[i][0]).trim(),
         empId: String(rows[i][1]).trim(),
         name: String(rows[i][2]).trim(),
-        role: String(rows[i][3] || "Staff").trim(),
+        role: String(rows[i][3] || "Employee").trim(),
         pin: String(rows[i][4] || "1234").replace(/^'/, "").trim(),
         baseSalary: Number(rows[i][5] || 18000),
         allowance: Number(rows[i][6] || 0),
@@ -363,7 +634,7 @@ function findEmployeeByEmpId(empId) {
         userId: String(rows[i][0] || "").trim(),
         empId: String(rows[i][1]).trim(),
         name: String(rows[i][2]).trim(),
-        role: String(rows[i][3] || "Staff").trim(),
+        role: String(rows[i][3] || "Employee").trim(),
         department: String(rows[i][7] || "General").trim()
       };
     }
@@ -424,7 +695,7 @@ function handleSaveEmployee(body) {
   const originalEmpId = String(body.originalEmpId || empId).trim().toUpperCase();
   const name = String(body.name || "").trim();
   const department = String(body.department || "General").trim();
-  const role = String(body.role || "Staff").trim();
+  const role = String(body.role || "Employee").trim();
   const pin = String(body.pin || "1234").trim();
   const baseSalary = Number(body.baseSalary || 0);
   const allowance = Number(body.allowance || 0);
@@ -499,7 +770,7 @@ function handleDeleteEmployee(body) {
 }
 
 // ============================================================================
-// 2. ระบบลงเวลา 3 รูปแบบ (Office / On Location / WFH) & Smart Messaging (Section 03 & 04)
+// 2. ระบบลงเวลา 3 รูปแบบ (Office / On Location / WFH) & Smart Messaging (Section 04 & 05)
 // ============================================================================
 
 function handleGenerateQR(branch, clientToken) {
@@ -545,50 +816,59 @@ function validateDynamicToken(token) {
 }
 
 /**
- * คำนวณนาทีที่มาสายจากเวลาเริ่มงาน 10:00 น. (เมื่อเกินเวลาผ่อนผัน 10:15 น.) ตาม Section 4.3
+ * คำนวณนาทีที่มาสายจากเวลาเริ่มงาน (ปกติ 10:00 น. หรือตามเวลานัดของกองถ่าย) เมื่อเกินเวลาผ่อนผัน 15 นาที (Section 5.3)
  */
-function calcLateMinutes(timeStr) {
-  if (!timeStr || timeStr <= SCHEDULE_RULES.GRACE_UNTIL) return 0;
+function calcLateMinutes(timeStr, customStartStr) {
+  const startBase = (customStartStr && customStartStr.length >= 5) ? customStartStr.slice(0, 5) : "10:00";
+  const startParts = startBase.split(":");
+  const startTotalMins = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
+  const graceTotalMins = startTotalMins + 15; // ระยะเวลาผ่อนผัน 15 นาที
+
+  if (!timeStr) return 0;
   const parts = timeStr.split(":");
   if (parts.length < 2) return 0;
-  const mins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-  return Math.max(0, mins - 600); // 10:00 = 600 นาที
+  const currentMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+
+  if (currentMins <= graceTotalMins) return 0;
+  return Math.max(0, currentMins - startTotalMins);
 }
 
 /**
- * สร้างข้อความตอบกลับอัตโนมัติ (Smart Messaging System - Section 04)
+ * สร้างข้อความตอบกลับอัตโนมัติ (Smart Messaging System - Section 05)
+ * ตรงตามข้อความตัวอย่างใน MESATI_Smart_HR_Requirements.md ทุกตัวอักษร
  */
-function buildSmartAttendanceMessage(type, timeStr, statsAfterRecord, missingCheckin) {
+function buildSmartAttendanceMessage(type, timeStr, statsAfterRecord, missingCheckin, projStart) {
   const shortTime = timeStr.slice(0, 5).replace(":", ".");
+  const lateMins = calcLateMinutes(timeStr, projStart);
+
   if (type === "เข้างาน") {
-    if (timeStr < SCHEDULE_RULES.EARLY_BIRD_BEFORE) {
-      // 4.1 Early Bird — ก่อน 09.30 น.
-      return "เช็กอินสำเร็จ เวลา " + shortTime + " น. ☀️\nขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ";
+    if (lateMins === 0 && timeStr < SCHEDULE_RULES.EARLY_BIRD_BEFORE) {
+      // 5.1 Early Bird — ก่อน 09.30 น.
+      return "Early Bird! ☀️\n\nเช็กอินสำเร็จ เวลา " + shortTime + " น.\n\nขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ";
     }
-    if (timeStr <= SCHEDULE_RULES.GRACE_UNTIL) {
-      // 4.2 Normal Check-in — 09.30–10.15 น.
-      return "เช็กอินสำเร็จ เวลา " + shortTime + " น.\nGood Morning! ขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ 😊";
+    if (lateMins === 0) {
+      // 5.2 Normal Check-in — 09.30–10.15 น. (หรือภายในเวลาผ่อนผันของกองถ่าย)
+      return "Good Morning! 😊\n\nเช็กอินสำเร็จ เวลา " + shortTime + " น.\n\nขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ";
     }
-    // 4.3 Late Check-in — หลัง 10.15 น. (นับนาทีสายจาก 10.00 น.)
-    const lateMins = calcLateMinutes(timeStr);
-    return "เช็กอินสำเร็จ เวลา " + shortTime + " น.\nวันนี้คุณมาสาย " + lateMins + " นาที นับเป็นการมาสายครั้งที่ " + statsAfterRecord.lateCount + " ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ";
+    // 5.3 Late Check-in — หลัง 10.15 น.
+    return "เช็กอินสำเร็จ เวลา " + shortTime + " น.\n\nวันนี้คุณมาสาย " + lateMins + " นาที\n\nเป็นการมาสายครั้งที่ " + statsAfterRecord.lateCount + " ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ";
   }
 
-  // กรณีเช็กเอาต์แต่ลืมเช็กอิน (Section 5.1)
+  // 6.2 กรณีเช็กเอาต์แต่ลืมเช็กอิน
   if (missingCheckin) {
-    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n⚠️ แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?";
+    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nแต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?";
   }
 
   if (timeStr < SCHEDULE_RULES.EARLY_OUT_BEFORE && timeStr >= "03:00:00") {
-    // 4.4 Early Check-out — ก่อน 18.00 น.
-    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\nวันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกเวลาเรียบร้อยแล้ว";
+    // 5.4 Early Check-out — ก่อน 18.00 น.
+    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nวันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ";
   }
   if (timeStr >= SCHEDULE_RULES.EXTRA_EFFORT_FROM || timeStr < "03:00:00") {
-    // 4.6 Extra Effort — หลัง 19.00 น. หรือหลังเที่ยงคืนถึง 02.59 น.
-    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น. 💛\nขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา\nExtra Effort ครั้งที่ " + statsAfterRecord.extraEffortCount + " ของเดือนนี้";
+    // 5.6 Extra Effort — หลัง 19.00 น. หรือหลังเที่ยงคืนถึง 02.59 น.
+    return "Thank You for Going the Extra Mile! 💛\n\nเช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา\n\nExtra Effort ครั้งที่ " + statsAfterRecord.extraEffortCount + " ของเดือนนี้";
   }
-  // 4.5 Normal Check-out — 18.00–19.00 น.
-  return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\nขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ 👋";
+  // 5.5 Normal Check-out — 18.00–19.00 น.
+  return "Great Work Today! 👋\n\nเช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ";
 }
 
 function handleCheckin(body) {
@@ -601,6 +881,7 @@ function handleCheckin(body) {
   const workType = String(body.workType || "Office").trim();
   const branch = String(body.branch || "Office").trim();
   const token = body.token ? String(body.token).trim() : "";
+  const projStart = body.projStart ? String(body.projStart).trim() : "";
 
   const userLat = parseFloat(body.lat);
   const userLng = parseFloat(body.lng);
@@ -611,7 +892,6 @@ function handleCheckin(body) {
     };
   }
 
-  // ตรวจสอบระยะห่างจากจุดเช็กอินเฉพาะกรณีทำงาน Office
   let distanceMeters = null;
   if (workType === "Office") {
     const geofence = getBranchGeofence(branch);
@@ -634,7 +914,7 @@ function handleCheckin(body) {
   let effectiveDate = new Date(now.getTime());
   const hourNow = parseInt(Utilities.formatDate(now, TIMEZONE, "HH"), 10);
 
-  // ข้อกำหนด Section 3.2: การเช็กเอาต์หลังเที่ยงคืนจนถึง 02.59 น. ให้นับเป็นวันทำงานก่อนหน้า
+  // ข้อกำหนด Section 4.1 & 26.3: การเช็กเอาต์หลังเที่ยงคืนจนถึง 02.59 น. ให้นับเป็นวันทำงานก่อนหน้า
   if (type === "ออกงาน" && hourNow >= 0 && hourNow < 3) {
     effectiveDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   }
@@ -646,7 +926,6 @@ function handleCheckin(body) {
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
   const rows = logSheet.getDataRange().getValues();
 
-  // ตรวจสอบการลงเวลาซ้ำในวันเดียวกัน และตรวจว่ามี Check-in ของวันนี้หรือยัง (Section 5.1)
   let hasCheckinToday = false;
   for (let i = rows.length - 1; i >= 1; i--) {
     if (String(rows[i][3]).trim() === emp.empId && formatSheetDate(rows[i][1]) === dateStr) {
@@ -663,9 +942,8 @@ function handleCheckin(body) {
   logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, emp.name, type, branch, gpsStr, workType]);
 
   const updatedStats = getEmployeeMonthlyStats(emp.empId);
-  const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin);
+  const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin, projStart);
 
-  // ส่งข้อความ Smart Messaging ยืนยันเข้า LINE ของพนักงาน
   if (emp.userId) {
     sendLinePushMessage(emp.userId, [{ type: "text", text: smartMessage }]);
   }
@@ -686,9 +964,13 @@ function getEmployeeMonthlyStats(empId) {
   const rows = logSheet.getDataRange().getValues();
   const now = new Date();
   const currentMonthYear = Utilities.formatDate(now, TIMEZONE, "MM/yyyy");
+  const todayStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
 
   const uniqueDays = new Set();
+  const checkinDates = {};
+  const checkoutDates = {};
   const empLogs = [];
+  let earlyBirdCount = 0;
   let lateCount = 0;
   let lateMinutes = 0;
   let extraEffortCount = 0;
@@ -703,13 +985,18 @@ function getEmployeeMonthlyStats(empId) {
     const workTypeVal = String(rows[i][8] || "Office").trim();
 
     if (dateVal.endsWith(currentMonthYear)) {
+      uniqueDays.add(dateVal);
       if (typeVal === "เข้างาน") {
-        uniqueDays.add(dateVal);
+        checkinDates[dateVal] = true;
+        if (timeVal < SCHEDULE_RULES.EARLY_BIRD_BEFORE) {
+          earlyBirdCount++;
+        }
         if (timeVal > SCHEDULE_RULES.GRACE_UNTIL) {
           lateCount++;
           lateMinutes += calcLateMinutes(timeVal);
         }
       } else if (typeVal === "ออกงาน") {
+        checkoutDates[dateVal] = true;
         if (timeVal >= SCHEDULE_RULES.EXTRA_EFFORT_FROM || timeVal < "03:00:00") {
           extraEffortCount++;
         }
@@ -727,17 +1014,27 @@ function getEmployeeMonthlyStats(empId) {
     }
   }
 
+  let missingCheckinCount = 0;
+  let missingCheckoutCount = 0;
+  uniqueDays.forEach(function(d) {
+    if (checkoutDates[d] && !checkinDates[d]) missingCheckinCount++;
+    if (checkinDates[d] && !checkoutDates[d] && d !== todayStr) missingCheckoutCount++;
+  });
+
   return {
     totalDays: uniqueDays.size,
+    earlyBirdCount: earlyBirdCount,
     lateCount: lateCount,
     lateMinutes: lateMinutes,
     extraEffortCount: extraEffortCount,
+    missingCheckinCount: missingCheckinCount,
+    missingCheckoutCount: missingCheckoutCount,
     recentLogs: empLogs
   };
 }
 
 // ============================================================================
-// 3. ระบบแจ้งแก้ไขเวลาทำงาน / ลืมลงเวลา / ขออนุญาต WFH (Section 05)
+// 3. ระบบแจ้งแก้ไขเวลาทำงาน / ลืมลงเวลา / ขออนุญาต WFH (Section 06)
 // ============================================================================
 
 function handleGetCorrections(userId) {
@@ -784,7 +1081,6 @@ function handleSubmitCorrection(body) {
 
   sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
 
-  // ส่ง LINE Push แจ้งเตือน Admin
   const baseUrl = getAppBaseUrl();
   const approveUrl = baseUrl + "/admin.html?quickAction=approve&reqId=" + encodeURIComponent(reqId);
   const adminIds = getAdminLineUserIds();
@@ -821,7 +1117,6 @@ function handleUpdateCorrectionStatus(body) {
       const targetTime = formatSheetTime(rows[i][5]);
       const workType = String(rows[i][6] || "Office").trim();
 
-      // หากอนุมัติคำร้องลืมเช็กอิน/ลืมเช็กเอาต์/แก้ไขเวลา ให้บันทึกลงแท็บ Logs อัตโนมัติ (Section 5.4)
       if (newStatus === "Approved" && reqType.indexOf("WFH") === -1) {
         const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
         const parts = isoDate.split("-");
@@ -847,7 +1142,7 @@ function handleUpdateCorrectionStatus(body) {
 }
 
 // ============================================================================
-// 4. ระบบลางาน & แจ้งเตือนหัวหน้าทาง LINE OA (Section 06)
+// 4. ระบบลางาน & แจ้งเตือนหัวหน้าทาง LINE OA (Section 07 & 21)
 // ============================================================================
 
 function notifyAdminsNewLeaveRequest(leaveInfo) {
@@ -858,6 +1153,7 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
   const approveUrl = baseUrl + "/admin.html?quickAction=approve&leaveId=" + encodeURIComponent(leaveInfo.leaveId);
   const rejectUrl = baseUrl + "/admin.html?quickAction=reject&leaveId=" + encodeURIComponent(leaveInfo.leaveId);
 
+  // แสดงข้อมูลครบตาม Section 21: ชื่อพนักงาน, แผนก, ประเภทการลา, วันที่ลา, จำนวนวัน, เหตุผล, วันลาคงเหลือ
   const flexMsg = {
     type: "flex",
     altText: "📝 คำขออนุมัติ" + leaveInfo.leaveType + " จาก " + leaveInfo.name + " (" + leaveInfo.empId + ")",
@@ -869,7 +1165,7 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
         backgroundColor: "#0F172A",
         paddingAll: "16px",
         contents: [
-          { type: "text", text: "MESATI LEAVE REQUEST • แจ้งเตือนหัวหน้า", color: "#34D399", size: "xxs", weight: "bold" },
+          { type: "text", text: "MESATI LEAVE APPROVAL • แจ้งเตือนหัวหน้า", color: "#34D399", size: "xxs", weight: "bold" },
           { type: "text", text: leaveInfo.leaveType + " (" + leaveInfo.days + " วัน)", color: "#FFFFFF", size: "lg", weight: "bold", margin: "xs" }
         ]
       },
@@ -891,8 +1187,24 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
             type: "box",
             layout: "baseline",
             contents: [
+              { type: "text", text: "แผนก", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.department || "General", color: "#475569", size: "xs", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
               { type: "text", text: "วันที่ลา", color: "#94A3B8", size: "xs", flex: 2 },
               { type: "text", text: leaveInfo.startDate + " ถึง " + leaveInfo.endDate, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "คงเหลือ", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.remainingBalance + " วัน", color: "#059669", size: "xs", weight: "bold", flex: 5 }
             ]
           },
           {
@@ -975,7 +1287,7 @@ function handleGetLeaves(userId) {
 
   return {
     status: "success",
-    emp: { empId: emp.empId, name: emp.name, role: emp.role },
+    emp: { empId: emp.empId, name: emp.name, role: emp.role, department: emp.department },
     quota: quota,
     leaves: myLeaves
   };
@@ -998,7 +1310,6 @@ function handleSubmitLeave(body) {
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const rows = leaveSheet.getDataRange().getValues();
 
-  // ป้องกันการยื่นวันลาซ้ำซ้อน (Section 6.6)
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][1]).trim() === emp.empId) {
       const st = String(rows[i][6]).trim();
@@ -1012,6 +1323,11 @@ function handleSubmitLeave(body) {
     }
   }
 
+  const currentLeavesInfo = handleGetLeaves(body.userId);
+  const remainingBalance = (currentLeavesInfo.quota && currentLeavesInfo.quota[leaveType] !== undefined)
+    ? currentLeavesInfo.quota[leaveType]
+    : "-";
+
   const leaveId = "LV" + Utilities.formatDate(new Date(), TIMEZONE, "yyMMddHHmmss");
   leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
 
@@ -1019,10 +1335,12 @@ function handleSubmitLeave(body) {
     leaveId: leaveId,
     empId: emp.empId,
     name: emp.name,
+    department: emp.department,
     leaveType: leaveType,
     startDate: startDate,
     endDate: endDate,
     days: days,
+    remainingBalance: remainingBalance,
     reason: reason
   });
 
@@ -1084,7 +1402,7 @@ function handleUpdateLeaveStatus(body) {
 }
 
 // ============================================================================
-// 5. ระบบ HR Admin Dashboard & สลิปเงินเดือน e-Slip (Section 08 & 09)
+// 5. ระบบ HR Admin Dashboard & สลิปเงินเดือน e-Slip (Section 10 & 11)
 // ============================================================================
 
 function handleGetAdminData() {
@@ -1102,7 +1420,7 @@ function handleGetAdminData() {
       userId: String(empRows[i][0] || "").trim(),
       empId: String(empRows[i][1]).trim(),
       name: String(empRows[i][2]).trim(),
-      role: String(empRows[i][3] || "Staff").trim(),
+      role: String(empRows[i][3] || "Employee").trim(),
       pin: String(empRows[i][4] || "1234").replace(/^'/, "").trim(),
       baseSalary: Number(empRows[i][5] || 18000),
       allowance: Number(empRows[i][6] || 0),
@@ -1189,9 +1507,8 @@ function handleVerifyPin(body) {
   const tax = 0;
   const netPay = baseSalary + allowance - sso - tax;
 
-  const thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
   const now = new Date();
-  const periodStr = thaiMonths[now.getMonth()] + " " + (now.getFullYear() + 543);
+  const periodStr = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
 
   const adminIds = getAdminLineUserIds();
   adminIds.forEach(function(uid) {

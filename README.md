@@ -1,62 +1,66 @@
 # 🕒 MESATI — Smart HR System
+## Final Development Requirement Brief Edition (`Simple, Friendly & Flexible`)
 
-ระบบบริหารจัดการการลงเวลาทำงานและการลาของพนักงานผ่าน **LINE Official Account (LINE LIFF & LINE Messaging API)** เชื่อมต่อฐานข้อมูล **Google Sheets** แบบเรียลไทม์ (โฮสต์ฟรี 100% บน GitHub Pages)
+ระบบบริหารจัดการการลงเวลาทำงานและการลาของพนักงาน โดยใช้ **LINE Official Account** เป็นช่องทางหลักสำหรับการลงเวลา ตรวจสอบข้อมูล (ผ่าน LINE Message โดยตรง) และรับการแจ้งเตือน ส่วนงานที่ต้องกรอกข้อมูลหลายขั้นตอน เช่น การยื่นใบลา หรือการขอแก้ไขเวลา ให้ดำเนินการผ่าน **Employee Web Application** และบริหารจัดการผ่าน **Admin Web Dashboard**
 
 ---
 
-## 📁 โครงสร้างไฟล์ในโปรเจกต์ (`attendance-app`)
+## 📁 โครงสร้างระบบ 3 ส่วนหลัก (Section 01 & 24)
 
 ```text
 attendance-app/
-├── index.html          # [พนักงาน] หน้าหลัก สแกน QR อัตโนมัติ / เช็กอิน-เช็กเอาต์ / สถิติส่วนตัว & เมนู 6 ปุ่ม
-├── qr.html             # [สำนักงาน - iPad] หน้าจอแสดง Dynamic QR Code (03.00–13.00 Check-in / 13.01–02.59 Check-out)
-├── location-qr.html    # [ออกกองถ่าย] หน้าเปิด Mobile QR Code สำหรับ Project Leader กำหนดชื่อกองและเวลาเฉพาะโปรเจกต์
-├── wfh.html            # [WFH] หน้าลงเวลาทำงานจากบ้าน (พร้อมส่ง Location) และส่งคำร้องขออนุญาต WFH
-├── leave.html          # [ระบบวันลา] หน้าแจ้งลา (เต็มวัน / ครึ่งวันเช้า-บ่าย), ตรวจสอบโควตา และขอยกเลิกวันลา
-├── correction.html     # [แจ้งแก้ไขเวลา] หน้าแจ้งลืม Check-in, ลืม Check-out หรือขอแก้ไขเวลาย้อนหลัง
-├── slip.html           # [e-Slip] หน้าเปิดดูสลิปเงินเดือนดิจิทัลแบบใส่รหัส PIN พร้อมส่งการ์ดเข้าแชท LINE OA
-├── admin.html          # [HR Admin] ระบบบริหารจัดการพนักงาน อนุมัติคำร้อง ตั้งค่าระบบ และดาวน์โหลดรายงาน Excel (.xlsx)
+├── index.html          # [LINE / Employee Hub] หน้าหลัก สแกน QR อัตโนมัติ, ส่ง Leave Balance & My Attendance เข้าแชท LINE
+├── qr.html             # [Office QR Display] หน้าจอ iPad กลางสำนักงาน (03.00–13.00 Check-in / 13.01–02.59 Check-out)
+├── location-qr.html    # [On Location QR] หน้าเปิด Mobile QR สำหรับ Project Leader กำหนดชื่อโปรเจกต์และเวลานัดกองถ่าย
+├── wfh.html            # [WFH Portal] หน้าลงเวลานอกสถานที่ (Check-in พร้อมส่ง Location / Check-out) และส่งคำร้องขอ WFH
+├── leave.html          # [Employee Web App] หน้ายื่นใบลา (เต็มวัน / ครึ่งวันเช้า-บ่าย), คำนวณวันทำงาน และขอยกเลิกวันลา
+├── correction.html     # [Employee Web App] หน้าแจ้งลืมลงเวลา (13.01 / 21.00) และขอแก้ไขเวลาย้อนหลัง
+├── slip.html           # [Employee Web App] หน้าเปิดดูสลิปเงินเดือนดิจิทัล (e-Slip) แบบใส่รหัส PIN
+├── admin.html          # [Admin Web Dashboard] Daily Overview, จัดการพนักงาน, อนุมัติคำร้อง, ตั้งค่าระบบ & Export Excel (.xlsx)
 ├── js/
-│   └── config.js       # ไฟล์ตั้งค่าส่วนกลาง (LIFF_ID, API_URL, เงื่อนไขเวลาทำงาน 10.00-18.00 น., ข้อความ Smart Messaging)
-├── Code.gs             # โค้ด Google Apps Script (Backend API & LINE Messaging API Push Notification)
-└── README.md           # คู่มือโครงสร้างระบบและการตั้งค่าครบทุกส่วน
+│   └── config.js       # ไฟล์ตั้งค่าส่วนกลาง (LIFF_ID, API_URL, เงื่อนไขเวลาทำงาน Section 03, ข้อความ Smart Messaging Section 05)
+├── Code.gs             # โค้ด Google Apps Script (Central Backend & API, LINE Messaging API Push Notification, 13.01 & 21.00 Triggers)
+└── README.md           # คู่มือสถาปัตยกรรมระบบและการตั้งค่าครบทุกส่วน
 ```
 
 ---
 
-## 🕒 เงื่อนไขเวลาทำงาน & Smart Messaging (Section 03 & 04)
+## 🕒 เงื่อนไขเวลาทำงาน & Smart Messaging (Section 03, 05 & 06)
 
-| รายการ | เงื่อนไขเวลา | การทำงานของระบบ & ข้อความตอบกลับอัตโนมัติ |
+| รายการ | เงื่อนไขเวลา | ข้อความตอบกลับ & การแจ้งเตือนอัตโนมัติผ่าน LINE |
 | :--- | :--- | :--- |
-| **เวลาทำงานมาตรฐาน** | `10.00 – 18.00 น.` | เวลาเริ่มงาน 10.00 น. / เลิกงาน 18.00 น. |
-| **Early Bird (เข้าเช้า)** | ก่อน `09.30 น.` | ตอบกลับให้กำลังใจยามเช้า ☀️ และเก็บสถิติ Early Bird |
-| **Normal Check-in** | `09.30 – 10.15 น.` | ตอบกลับ Good Morning! 😊 |
-| **Late Check-in (มาสาย)** | หลัง `10.15 น.` | คำนวณนาทีที่สายโดยนับจาก `10.00 น.` พร้อมแจ้งจำนวนครั้งที่สายของเดือนนี้ |
-| **Early Check-out** | ก่อน `18.00 น.` | แจ้งบันทึกการออกงานก่อนเวลาปกติ |
-| **Normal Check-out** | `18.00 – 19.00 น.` | ตอบกลับขอบคุณสำหรับความตั้งใจในวันนี้ 👋 |
-| **Extra Effort 💛** | หลัง `19.00 น.` | ตอบกลับขอบคุณสำหรับความทุ่มเทพิเศษ และสะสมจำนวนครั้ง Extra Effort รายเดือน |
-| **ทำงานข้ามคืน** | `00.00 – 02.59 น.` | การเช็กเอาต์หลังเที่ยงคืนจนถึง 02.59 น. ระบบนับเป็นวันทำงานของวันก่อนหน้าอัตโนมัติ |
-| **แจ้งเตือนลืมเช็กเอาต์** | `21.00 น.` | ส่ง LINE แจ้งเตือนพนักงานที่เช็กอินแล้วแต่ยังไม่ได้เช็กเอาต์ พร้อมลิงก์แจ้งเวลาเลิกงานจริง |
+| **เวลาเริ่มงาน – เลิกงาน** | `10.00 – 18.00 น.` | เวลาทำงานมาตรฐานของบริษัท (แก้ไขได้ผ่านระบบหลังบ้าน) |
+| **Early Bird** | ก่อน `09.30 น.` | *"Early Bird! ☀️ เช็กอินสำเร็จ เวลา ... ขอบคุณที่เริ่มต้นวันแต่เช้า..."* |
+| **Normal Check-in** | `09.30 – 10.15 น.` | *"Good Morning! 😊 เช็กอินสำเร็จ เวลา ... ขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ"* |
+| **Late Check-in** | หลัง `10.15 น.` | คำนวณนาทีสายจาก `10.00 น.` พร้อมแจ้งจำนวนครั้งที่สายของเดือนนี้ |
+| **แจ้งเตือนลืม Check-in** | `13.01 น.` | ส่งการ์ดแจ้งเตือนพนักงานที่ยังไม่มี Check-in (ยกเว้นวันหยุดและผู้ที่ได้รับอนุมัติลา) |
+| **Early Check-out** | ก่อน `18.00 น.` | *"เช็กเอาต์สำเร็จ เวลา ... วันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ"* |
+| **Normal Check-out** | `18.00 – 19.00 น.` | *"Great Work Today! 👋 เช็กเอาต์สำเร็จ เวลา ... ขอบคุณสำหรับความตั้งใจในวันนี้..."* |
+| **Extra Effort** | หลัง `19.00 น.` | *"Thank You for Going the Extra Mile! 💛 ... Extra Effort ครั้งที่ X ของเดือนนี้"* |
+| **แจ้งเตือนลืม Check-out** | `21.00 น.` | ส่งการ์ดแจ้งเตือนพนักงานที่เช็กอินแล้วแต่ยังไม่มีข้อมูลเช็กเอาต์ พร้อมปุ่มแก้ไขเวลา/เช็กเอาต์ทันที |
+| **Cross-midnight** | `00.00 – 02.59 น.` | การเช็กเอาต์หลังเที่ยงคืนถึง 02.59 น. นับเป็นวันทำงานก่อนหน้าอัตโนมัติ |
 
 ---
 
-## 📱 การตั้งค่าปุ่ม LINE Rich Menu 6 ปุ่ม (Section 07)
+## 📱 การตั้งค่า LINE Rich Menu 6 ปุ่ม (Section 09, 17 & 25: LINE vs Web)
 
-สามารถนำลิงก์ด้านล่างไปผูกกับปุ่มทั้ง 6 ช่องใน LINE Official Account Manager ได้ทันที:
+เพื่อให้สอดคล้องกับหลักการ **"ให้พนักงานเปิด Web Application น้อยที่สุด ใช้ LINE Message ให้มากที่สุด"** สามารถตั้งค่าปุ่ม Rich Menu ทั้ง 6 ปุ่มดังนี้:
 
-1. **Check-in / Check-out (หน้าหลัก / สแกน QR):** `https://liff.line.me/2012876513-5YwLjsAl`
-2. **WFH / นอกสถานที่:** `https://zmarktv.github.io/attendance-app/wfh.html`
-3. **แจ้งลา (ลากิจ / ลาป่วย / พักร้อน):** `https://zmarktv.github.io/attendance-app/leave.html`
-4. **วันลาคงเหลือ & ประวัติการลา:** `https://zmarktv.github.io/attendance-app/leave.html`
-5. **My Attendance (สถิติ & ประวัติลงเวลา):** `https://zmarktv.github.io/attendance-app/index.html`
-6. **แจ้งแก้ไขข้อมูล (ลืมลงเวลา / แก้เวลาย้อนหลัง):** `https://zmarktv.github.io/attendance-app/correction.html`
+| ปุ่มเมนู | การทำงาน (LINE vs Web) | ลิงก์สำหรับตั้งค่าใน LINE Official Account Manager |
+| :--- | :--- | :--- |
+| **1. Check-in / Out** | เปิดกล้องสแกน QR Code / หน้าหลัก | `https://liff.line.me/2012876513-5YwLjsAl` |
+| **2. WFH** | ลงเวลานอกสถานที่และขออนุญาต WFH | `https://zmarktv.github.io/attendance-app/wfh.html` |
+| **3. Leave Request** | เปิด Employee Web App สำหรับยื่นใบลา | `https://zmarktv.github.io/attendance-app/leave.html` |
+| **4. Leave Balance** | ส่งวันลาคงเหลือกลับเป็น **LINE Message** ทันที | `https://zmarktv.github.io/attendance-app/index.html?quickView=leaveBalance` |
+| **5. My Attendance** | ส่งสถิติรายเดือนกลับเป็น **LINE Message** ทันที | `https://zmarktv.github.io/attendance-app/index.html?quickView=myAttendance` |
+| **6. Correction** | เปิดหน้าแจ้งลืมลงเวลาหรือขอแก้ไขข้อมูล | `https://zmarktv.github.io/attendance-app/correction.html` |
 
 ---
 
-## ⚙️ ขั้นตอนการอัปเดต Google Apps Script (`Code.gs`)
+## ⚙️ ขั้นตอนการติดตั้งและอัปเดต Backend (`Code.gs`)
 
 1. เปิดไฟล์ Google Sheets ไปที่เมนู **Extensions > Apps Script**
 2. คัดลอกโค้ดทั้งหมดจากไฟล์ [`Code.gs`](Code.gs) ไปวางทับแล้วกดบันทึก
-3. *(แนะนำ)* เลือกฟังก์ชัน `setupSheets` แล้วกด **Run** 1 ครั้งเพื่อให้ระบบสร้างแท็บ `Employees`, `QR_Tokens`, `Logs`, `Leaves`, `Corrections`, และ `Settings` พร้อมหัวตารางครบอัตโนมัติ
-4. *(แนะนำ)* เลือกฟังก์ชัน `setupDaily2100Trigger` แล้วกด **Run** 1 ครั้งเพื่อเปิดระบบส่ง LINE แจ้งเตือนคนลืมเช็กเอาต์ตอน 21.00 น. ทุกวัน
+3. เลือกฟังก์ชัน `setupSheets` แล้วกด **Run** 1 ครั้งเพื่อสร้างแท็บฐานข้อมูลทั้งหมดอัตโนมัติ
+4. เลือกฟังก์ชัน `setupDailyTriggers` แล้วกด **Run** 1 ครั้งเพื่อเปิดระบบแจ้งเตือนอัตโนมัติเวลา **13.01 น. (ลืม Check-in)** และ **21.00 น. (ลืม Check-out)**
 5. กด **Deploy > Manage deployments > แก้ไข (รูปดินสอ) > Version: New version > Deploy**
