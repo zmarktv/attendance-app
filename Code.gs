@@ -675,11 +675,18 @@ function buildCorrectionSmartCard() {
 // ============================================================================
 
 function parsePostbackData(dataStr) {
-  const result = {};
-  String(dataStr || "").split("&").forEach(function(pair) {
-    const kv = pair.split("=");
-    if (kv.length === 2) {
-      result[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1]);
+  const raw = String(dataStr || "").trim();
+  const result = { _raw: raw };
+  if (raw.indexOf("=") === -1) {
+    result.action = raw;
+    return result;
+  }
+  raw.split("&").forEach(function(pair) {
+    const idx = pair.indexOf("=");
+    if (idx !== -1) {
+      const k = decodeURIComponent(pair.substring(0, idx)).trim();
+      const v = decodeURIComponent(pair.substring(idx + 1)).trim();
+      result[k] = v;
     }
   });
   return result;
@@ -696,30 +703,32 @@ function handleLineWebhookEvents(events) {
     // ------------------------------------------------------------------------
     if (ev.type === "postback" && ev.postback && ev.postback.data) {
       const pb = parsePostbackData(ev.postback.data);
-      const act = pb.action || pb.menu || "";
+      const rawAct = String(pb.action || pb.menu || pb.menuKey || pb.type || pb._raw || "").trim();
+      const act = rawAct.toLowerCase();
+      const actNorm = act.replace(/[\s_-]+/g, "");
 
       // ปุ่ม Rich Menu หลัก (2 - 6)
-      if (act === "wfh" || act.indexOf("wfh") === 0) {
+      if (actNorm === "wfh" || act === "ทำงานนอกสถานที่") {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
         return;
       }
-      if (act === "leave_request" || act === "leave-request" || act === "leaverequest" || act === "leave request") {
+      if (actNorm === "leaverequest" || act.indexOf("leave_request") !== -1 || act.indexOf("leave-request") !== -1 || act.indexOf("แจ้งลา") !== -1) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
         return;
       }
-      if (act === "leave_balance" || act === "leave-balance" || act === "leavebalance" || act === "leave balance") {
+      if (actNorm === "leavebalance" || act.indexOf("leave_balance") !== -1 || act.indexOf("leave-balance") !== -1 || act.indexOf("วันลาคงเหลือ") !== -1) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
         return;
       }
-      if (act === "my_attendance" || act === "my-attendance" || act === "myattendance" || act === "my attendance") {
+      if (actNorm === "myattendance" || act.indexOf("my_attendance") !== -1 || act.indexOf("my-attendance") !== -1 || act.indexOf("สถิติ") !== -1) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
         return;
       }
-      if (act === "correction") {
+      if (actNorm === "correction" || actNorm === "attendancecorrection" || act.indexOf("แก้ไข") !== -1) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
         return;
@@ -1410,7 +1419,7 @@ function handleSendMyAttendanceMessage(body) {
  */
 function handleSendRichMenuCard(body) {
   const userId = String(body.userId || "").trim();
-  const menuKey = String(body.menuKey || "").trim().toLowerCase();
+  const menuKey = String(body.menuKey || body.menu || body.type || "").trim().toLowerCase();
   let flexCard = null;
 
   if (menuKey === "wfh" || menuKey.indexOf("นอกสถานที่") !== -1) {
