@@ -26,7 +26,7 @@
             <h1 class="text-lg font-bold tracking-tight">HR Admin Dashboard</h1>
             <span class="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-semibold uppercase">Live</span>
           </div>
-          <p id="admin-welcome" class="text-xs text-slate-400">ระบบจัดการข้อมูลพนักงาน ตั้งค่าล็อกพิกัด GPS และอนุมัติใบลา</p>
+          <p id="admin-welcome" class="text-xs text-slate-400">ระบบจัดการข้อมูลพนักงาน แจ้งเตือน LINE OA ตั้งค่าล็อกพิกัด GPS และอนุมัติใบลา</p>
         </div>
       </div>
 
@@ -67,21 +67,30 @@
   <!-- Main Content -->
   <main class="p-6 flex-1 space-y-6 w-full">
 
-    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden"></div>
+    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
+
+    <!-- กล่องแสดงสถานะเมื่อหัวหน้ากดปุ่มอนุมัติ/ไม่อนุมัติใบลาด่วนมาจากในแชท LINE -->
+    <div id="quick-action-banner" class="hidden bg-emerald-600 text-white p-5 rounded-3xl shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-wider font-semibold text-emerald-100">LINE Quick Approval • อนุมัติด่วนจากแชท LINE</p>
+        <h2 id="quick-action-title" class="text-base font-bold mt-0.5">กำลังประมวลผลคำสั่งอนุมัติใบลา...</h2>
+      </div>
+      <span class="text-2xl">⚡</span>
+    </div>
 
     <!-- Tab Switcher -->
     <div class="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm">
       <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
-        👥 จัดการข้อมูลพนักงาน
-      </button>
-      <button onclick="switchTab('geofence')" id="tab-btn-geofence" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        📍 ตั้งค่าล็อกพิกัด GPS
+        👥 จัดการพนักงาน
       </button>
       <button onclick="switchTab('leaves')" id="tab-btn-leaves" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
         📝 อนุมัติใบลา (<span id="tab-count-leaves">0</span>)
       </button>
+      <button onclick="switchTab('geofence')" id="tab-btn-geofence" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        📍 ล็อกพิกัด GPS & LINE OA
+      </button>
       <button onclick="switchTab('late')" id="tab-btn-late" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        ⏰ คนมาสาย / ประวัติวันนี้
+        ⏰ คนมาสาย / ประวัติ
       </button>
     </div>
 
@@ -92,7 +101,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 id="emp-form-title" class="text-base font-bold text-slate-800">➕ เพิ่มพนักงานใหม่เข้าระบบ</h2>
-            <p class="text-xs text-slate-400">ข้อมูลจะถูกบันทึกลงแท็บ `Employees` ใน Google Sheets โดยตรง</p>
+            <p class="text-xs text-slate-400">หากตั้ง Role เป็น <strong>Admin</strong> และผูก LINE แล้ว จะได้รับแจ้งเตือนใบลาและสลิปเงินเดือนเข้าแชททันที</p>
           </div>
           <button onclick="resetEmployeeForm()" id="btn-cancel-edit" class="hidden text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium px-3 py-1.5 rounded-xl transition">
             ✖ ยกเลิกการแก้ไข (สร้างใหม่)
@@ -117,7 +126,7 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">สิทธิ์การใช้งาน (Role)</label>
             <select id="emp-role-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
               <option value="Staff">Staff (พนักงานทั่วไป)</option>
-              <option value="Admin">Admin (ผู้ดูแล / HR)</option>
+              <option value="Admin">Admin (หัวหน้า / รับแจ้งเตือน LINE)</option>
             </select>
           </div>
           <div>
@@ -175,8 +184,51 @@
       </div>
     </section>
 
-    <!-- Section 2: ตั้งค่าล็อกพิกัด GPS (Geofencing Settings) -->
-    <section id="tab-geofence" class="space-y-4 hidden">
+    <!-- Section 2: อนุมัติใบลา (Leave Approvals) -->
+    <section id="tab-leaves" class="space-y-4 hidden">
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">รายการคำขอลาของพนักงาน</h2>
+            <p class="text-xs text-slate-400">เมื่อกดอนุมัติหรือไม่อนุมัติ ระบบจะอัปเดตชีตและส่งข้อความ LINE แจ้งผลกลับไปหาพนักงานอัตโนมัติ</p>
+          </div>
+        </div>
+        <div id="admin-leaves-list" class="space-y-3">
+          <p class="text-xs text-slate-400 text-center py-6">กำลังโหลดรายการใบลา...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: ตั้งค่าล็อกพิกัด GPS & ตั้งค่าแจ้งเตือน LINE OA -->
+    <section id="tab-geofence" class="space-y-5 hidden">
+      <!-- กล่องตั้งค่า LINE OA Messaging API Token -->
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+        <div class="border-b border-slate-100 pb-3">
+          <h2 class="text-base font-bold text-slate-800 flex items-center space-x-2">
+            <span>💬 ตั้งค่าการส่งแจ้งเตือนเข้าแชท LINE OA ของหัวหน้า (LINE Messaging API)</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            ใส่ <strong>Channel Access Token (Long-lived)</strong> จาก LINE Developers Console เพื่อให้ระบบส่งการ์ดแจ้งเตือนใบลา (พร้อมปุ่มกดอนุมัติทันทีในแชท) ไปหาทุกคนที่มีตำแหน่ง <code>Admin</code> และแจ้งผลกลับหาพนักงานอัตโนมัติ
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">LINE OA Channel Access Token</label>
+          <input type="password" id="line-oa-token" placeholder="วาง Channel Access Token ของ LINE Official Account ที่นี่..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono">
+          <p class="text-[11px] text-slate-400 mt-1.5">
+            💡 วิธีเอา Token: เข้า <a href="https://developers.line.biz/console/" target="_blank" class="text-indigo-600 underline">LINE Developers Console</a> &gt; เลือก Messaging API Channel ของ LINE OA &gt; แท็บ <strong>Messaging API</strong> &gt; เลื่อนลงล่างสุดหัวข้อ <strong>Channel access token (long-lived)</strong> กด Issue แล้วคัดลอกมาวาง
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <span id="token-status-badge" class="text-xs text-slate-500">สถานะ: รอตรวจสอบ...</span>
+          <button onclick="saveLineTokenSettings()" id="btn-save-token" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-6 py-3 rounded-2xl shadow-md">
+            💾 บันทึก LINE Token & ทดสอบแจ้งเตือน
+          </button>
+        </div>
+      </div>
+
+      <!-- กล่องตั้งค่าล็อกพิกัด GPS -->
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
@@ -191,7 +243,6 @@
           </label>
         </div>
 
-        <!-- ปุ่มดึงพิกัดปัจจุบันอัตโนมัติ -->
         <div class="bg-emerald-50/70 border border-emerald-200/80 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
           <div>
             <p class="text-xs font-bold text-emerald-800">ยืนอยู่ที่ร้านหรือออฟฟิศตอนนี้ใช่ไหม?</p>
@@ -202,7 +253,6 @@
           </button>
         </div>
 
-        <!-- ฟอร์มกรอกพิกัดและรัศมี -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">ละติจูด (Latitude)</label>
@@ -229,24 +279,8 @@
       </div>
     </section>
 
-    <!-- Section 3: อนุมัติใบลา (Leave Approvals) -->
-    <section id="tab-leaves" class="space-y-4 hidden">
-      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="text-base font-bold text-slate-800">รายการคำขอลาของพนักงาน</h2>
-            <p class="text-xs text-slate-400">กดอนุมัติ (Approve) หรือไม่อนุมัติ (Reject) เพื่ออัปเดตสถานะลง Google Sheets ทันที</p>
-          </div>
-        </div>
-        <div id="admin-leaves-list" class="space-y-3">
-          <p class="text-xs text-slate-400 text-center py-6">กำลังโหลดรายการใบลา...</p>
-        </div>
-      </div>
-    </section>
-
     <!-- Section 4: คนมาสาย และประวัติลงเวลาวันนี้ -->
     <section id="tab-late" class="space-y-4 hidden">
-      <!-- รายชื่อคนมาสาย -->
       <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-base font-bold text-rose-600 flex items-center space-x-2">
@@ -259,7 +293,6 @@
         </div>
       </div>
 
-      <!-- ประวัติการลงเวลาทั้งหมดล่าสุด -->
       <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
         <h2 class="text-base font-bold text-slate-800 mb-3">🕒 ประวัติการลงเวลาล่าสุดทั้งหมด (พร้อมพิกัด GPS)</h2>
         <div class="overflow-x-auto">
@@ -296,7 +329,7 @@
     let allEmployeesCache = [];
 
     function switchTab(tabName) {
-      ['employees', 'geofence', 'leaves', 'late'].forEach(name => {
+      ['employees', 'leaves', 'geofence', 'late'].forEach(name => {
         const section = document.getElementById(`tab-${name}`);
         const btn = document.getElementById(`tab-btn-${name}`);
         if (name === tabName) {
@@ -307,6 +340,32 @@
           btn.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100';
         }
       });
+    }
+
+    // ============================================================================
+    // ⚡ รองรับปุ่มกด "อนุมัติทันที / ไม่อนุมัติ" จากการ์ดในแชท LINE OA
+    // ============================================================================
+    async function checkUrlQuickApproval() {
+      const params = new URLSearchParams(window.location.search);
+      const quickAction = params.get('quickAction');
+      const leaveId = params.get('leaveId');
+
+      if (!quickAction || !leaveId) return;
+
+      switchTab('leaves');
+      const banner = document.getElementById('quick-action-banner');
+      const title = document.getElementById('quick-action-title');
+      banner.classList.remove('hidden');
+
+      const targetStatus = quickAction === 'approve' ? 'Approved' : 'Rejected';
+      const labelThai = quickAction === 'approve' ? 'อนุมัติ (Approved)' : 'ไม่อนุมัติ (Rejected)';
+      title.innerText = `⏳ กำลังบันทึกคำสั่ง "${labelThai}" สำหรับใบลา #${leaveId}...`;
+
+      await updateLeaveStatus(leaveId, targetStatus);
+      title.innerText = `✅ ดำเนินการ "${labelThai}" ใบลา #${leaveId} และแจ้งผลกลับพนักงานทาง LINE เรียบร้อยแล้ว!`;
+
+      // ล้างพารามิเตอร์บน URL เพื่อไม่ให้รันซ้ำตอนรีเฟรช
+      window.history.replaceState({}, document.title, window.location.pathname);
     }
 
     // ============================================================================
@@ -506,8 +565,43 @@
     }
 
     // ============================================================================
-    // 📍 ระบบตั้งค่าพิกัดจุดเช็กอิน (GPS Geofencing)
+    // 💬 ตั้งค่า LINE OA Channel Access Token & 📍 พิกัด GPS Geofencing
     // ============================================================================
+
+    async function saveLineTokenSettings() {
+      const token = document.getElementById('line-oa-token').value.trim();
+      if (!token) {
+        return showAlert('❌ กรุณาวาง Channel Access Token ของ LINE OA ก่อนกดบันทึก', 'error');
+      }
+
+      const btn = document.getElementById('btn-save-token');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังบันทึกและส่งข้อความทดสอบ...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'saveLineToken',
+            lineToken: token,
+            appBaseUrl: (window.APP_CONFIG && window.APP_CONFIG.APP_BASE_URL) || "https://zmarktv.github.io/attendance-app"
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          document.getElementById('line-oa-token').value = '';
+          document.getElementById('token-status-badge').innerHTML = '<strong class="text-emerald-600">✅ เชื่อมต่อ LINE OA Messaging API เรียบร้อยแล้ว</strong>';
+          showAlert(`✅ ${data.message}`, 'success');
+        } else {
+          showAlert('❌ ' + (data.message || 'ไม่สามารถบันทึก LINE Token ได้'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '💾 บันทึก LINE Token & ทดสอบแจ้งเตือน';
+      }
+    }
 
     function updateMapPreviewLink() {
       const lat = document.getElementById('geo-lat').value.trim();
@@ -576,7 +670,7 @@
         if (data.status === 'success') {
           showAlert(`✅ บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว (รัศมี ${radius} เมตร)`, 'success');
         } else {
-          showAlert(`✅ บันทึกพิกัดในเครื่องแล้ว (กรุณาอัปเดต Code.gs บน Google Sheets เพื่อซิงก์ทุกเครื่อง)`, 'success');
+          showAlert(`✅ บันทึกพิกัดในเครื่องแล้ว`, 'success');
         }
       } catch (err) {
         showAlert(`✅ บันทึกพิกัดลงเครื่องแล้ว (${lat}, ${lng} รัศมี ${radius} ม.)`, 'success');
@@ -612,6 +706,8 @@
       } catch (e) {
         console.warn('LIFF init warning on Admin dashboard:', e.message);
       }
+
+      await checkUrlQuickApproval();
       await loadDashboardData();
     }
 
@@ -622,6 +718,12 @@
 
         if (data.status !== 'success') {
           return;
+        }
+
+        if (data.lineTokenConfigured) {
+          document.getElementById('token-status-badge').innerHTML = '<strong class="text-emerald-600">✅ ตั้งค่า LINE OA Channel Access Token แล้ว (พร้อมส่งแจ้งเตือนหา Admin)</strong>';
+        } else {
+          document.getElementById('token-status-badge').innerHTML = '<span class="text-amber-600">⚠️ ยังไม่ได้ใส่ LINE OA Channel Access Token</span>';
         }
 
         if (data.geofence && data.geofence.lat && data.geofence.lng) {
@@ -762,7 +864,7 @@
 
     async function updateLeaveStatus(leaveId, newStatus) {
       try {
-        showAlert('⏳ กำลังอัปเดตสถานะใบลา...', 'loading');
+        showAlert('⏳ กำลังอัปเดตสถานะใบลาและส่งแจ้งเตือน LINE...', 'loading');
         const res = await fetch(API_URL, {
           method: 'POST',
           body: JSON.stringify({
@@ -773,7 +875,7 @@
         });
         const data = await res.json();
         if (data.status === 'success') {
-          showAlert(`✅ อัปเดตใบลา #${leaveId} เรียบร้อยแล้ว`, 'success');
+          showAlert(`✅ ${data.message || `อัปเดตใบลา #${leaveId} เรียบร้อยแล้ว`}`, 'success');
           await loadDashboardData();
         } else {
           showAlert('❌ ' + (data.message || 'ไม่สามารถอัปเดตสถานะได้'), 'error');

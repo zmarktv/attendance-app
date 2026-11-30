@@ -26,7 +26,7 @@
     </div>
     <div>
       <h1 class="text-lg font-bold text-slate-800">📝 ระบบลางานและเช็กโควตา</h1>
-      <p id="emp-name-sub" class="text-xs text-slate-400 mt-0.5">ตรวจสอบสิทธิ์วันลาคงเหลือและส่งคำขออนุมัติลา</p>
+      <p id="emp-name-sub" class="text-xs text-slate-400 mt-0.5">ส่งใบลาพร้อมแจ้งเตือนเข้าแชท LINE OA ให้หัวหน้าอนุมัติทันที</p>
     </div>
 
     <!-- การ์ดโควตาวันลาคงเหลือ -->
@@ -50,7 +50,7 @@
   <div class="p-6 flex-1 space-y-5">
 
     <!-- กล่องแจ้งเตือนสถานะ -->
-    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden"></div>
+    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
 
     <!-- ฟอร์มยื่นใบลา -->
     <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
@@ -84,8 +84,8 @@
         <textarea id="leave-reason" rows="2" placeholder="ระบุรายละเอียด เช่น พบแพทย์ตามนัด, ติดธุระราชการ..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500"></textarea>
       </div>
 
-      <button id="btn-submit-leave" onclick="submitLeaveRequest()" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-emerald-100 text-sm">
-        ส่งใบลาให้ HR อนุมัติ
+      <button id="btn-submit-leave" onclick="submitLeaveRequest()" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-emerald-100 text-sm flex items-center justify-center space-x-2">
+        <span>💬 ส่งใบลา & แจ้งเตือนหัวหน้าทาง LINE</span>
       </button>
     </div>
 
@@ -169,7 +169,6 @@
 
         renderLeaveHistory(data.leaves || []);
       } catch (err) {
-        // กรณี Backend ยังเป็นเวอร์ชันเก่า ดึงข้อมูลพนักงานจาก getUserInfo แทน
         try {
           const fallbackRes = await fetch(`${API_URL}?action=getUserInfo&userId=${encodeURIComponent(currentUserId)}`);
           const fallbackData = await fallbackRes.json();
@@ -215,11 +214,127 @@
       }).join('');
     }
 
+    // สร้าง Flex Message การ์ดใบลาพร้อมปุ่มกดอนุมัติทันทีส่งเข้าห้องแชท LINE OA
+    async function sendLeaveFlexToChat(leaveInfo) {
+      if (!liff.isInClient()) return;
+
+      const baseUrl = (window.APP_CONFIG && window.APP_CONFIG.APP_BASE_URL) || "https://zmarktv.github.io/attendance-app";
+      const approveUrl = `${baseUrl}/admin.html?quickAction=approve&leaveId=${encodeURIComponent(leaveInfo.leaveId)}`;
+      const rejectUrl = `${baseUrl}/admin.html?quickAction=reject&leaveId=${encodeURIComponent(leaveInfo.leaveId)}`;
+
+      const flexMsg = {
+        type: "flex",
+        altText: `📝 คำขออนุมัติ${leaveInfo.leaveType} จาก ${leaveInfo.name} (${leaveInfo.empId})`,
+        contents: {
+          type: "bubble",
+          header: {
+            type: "box",
+            layout: "vertical",
+            backgroundColor: "#0F172A",
+            paddingAll: "16px",
+            contents: [
+              {
+                type: "text",
+                text: "LEAVE REQUEST • คำขออนุมัติลา",
+                color: "#34D399",
+                size: "xxs",
+                weight: "bold"
+              },
+              {
+                type: "text",
+                text: `${leaveInfo.leaveType} (${leaveInfo.days} วัน)`,
+                color: "#FFFFFF",
+                size: "lg",
+                weight: "bold",
+                margin: "xs"
+              }
+            ]
+          },
+          body: {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            paddingAll: "16px",
+            contents: [
+              {
+                type: "box",
+                layout: "baseline",
+                contents: [
+                  { type: "text", text: "พนักงาน", color: "#94A3B8", size: "xs", flex: 2 },
+                  { type: "text", text: `${leaveInfo.name} (${leaveInfo.empId})`, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+                ]
+              },
+              {
+                type: "box",
+                layout: "baseline",
+                contents: [
+                  { type: "text", text: "วันที่ลา", color: "#94A3B8", size: "xs", flex: 2 },
+                  { type: "text", text: `${leaveInfo.startDate} ถึง ${leaveInfo.endDate}`, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+                ]
+              },
+              {
+                type: "box",
+                layout: "baseline",
+                contents: [
+                  { type: "text", text: "เหตุผล", color: "#94A3B8", size: "xs", flex: 2 },
+                  { type: "text", text: leaveInfo.reason || "-", color: "#475569", size: "xs", flex: 5, wrap: true }
+                ]
+              },
+              {
+                type: "box",
+                layout: "baseline",
+                contents: [
+                  { type: "text", text: "รหัสใบลา", color: "#94A3B8", size: "xs", flex: 2 },
+                  { type: "text", text: `#${leaveInfo.leaveId}`, color: "#64748B", size: "xs", flex: 5 }
+                ]
+              }
+            ]
+          },
+          footer: {
+            type: "box",
+            layout: "horizontal",
+            spacing: "sm",
+            paddingAll: "12px",
+            contents: [
+              {
+                type: "button",
+                style: "primary",
+                color: "#10B981",
+                height: "sm",
+                action: {
+                  type: "uri",
+                  label: "✅ อนุมัติทันที",
+                  uri: approveUrl
+                }
+              },
+              {
+                type: "button",
+                style: "secondary",
+                height: "sm",
+                action: {
+                  type: "uri",
+                  label: "❌ ไม่อนุมัติ",
+                  uri: rejectUrl
+                }
+              }
+            ]
+          }
+        }
+      };
+
+      try {
+        await liff.sendMessages([flexMsg]);
+      } catch (err) {
+        console.warn("liff.sendMessages notice:", err.message);
+      }
+    }
+
     async function submitLeaveRequest() {
       const leaveType = document.getElementById('leave-type').value;
       const startDate = document.getElementById('start-date').value;
       const endDate = document.getElementById('end-date').value;
       const reason = document.getElementById('leave-reason').value.trim();
+      const days = calculateDays();
 
       if (!startDate || !endDate) {
         return showAlert('กรุณาเลือกวันที่เริ่มลาและวันที่สิ้นสุด', 'error');
@@ -227,7 +342,7 @@
 
       const btn = document.getElementById('btn-submit-leave');
       btn.disabled = true;
-      btn.innerText = '⏳ กำลังส่งใบลา...';
+      btn.innerText = '⏳ กำลังส่งใบลาและแจ้งเตือนหัวหน้า...';
 
       try {
         const res = await fetch(API_URL, {
@@ -240,13 +355,30 @@
             leaveType: leaveType,
             startDate: startDate,
             endDate: endDate,
+            days: days,
             reason: reason
           })
         });
         const data = await res.json();
 
         if (data.status === 'success') {
-          showAlert(`✅ ${data.message || 'ส่งใบลาเรียบร้อยแล้ว'}`, 'success');
+          // 1. ส่งการ์ด Flex Message เข้าห้องแชท LINE OA ทันที
+          await sendLeaveFlexToChat({
+            leaveId: data.leaveId || 'LV-NEW',
+            empId: currentEmp.empId,
+            name: currentEmp.name,
+            leaveType: leaveType,
+            startDate: startDate,
+            endDate: endDate,
+            days: days,
+            reason: reason
+          });
+
+          const notifyNote = data.notifiedAdmins
+            ? `\n📲 ส่งแจ้งเตือนเข้า LINE หัวหน้า (${data.notifiedAdmins} ท่าน) เรียบร้อยแล้ว`
+            : `\n💬 ส่งการ์ดใบลาเข้าแชท LINE OA เรียบร้อยแล้ว`;
+
+          showAlert(`✅ ${data.message || 'ส่งใบลาเรียบร้อยแล้ว'}${notifyNote}`, 'success');
           document.getElementById('leave-reason').value = '';
           await loadLeaveData();
         } else {
@@ -256,7 +388,7 @@
         showAlert('❌ เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.innerText = 'ส่งใบลาให้ HR อนุมัติ';
+        btn.innerText = '💬 ส่งใบลา & แจ้งเตือนหัวหน้าทาง LINE';
       }
     }
 

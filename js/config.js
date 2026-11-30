@@ -10,6 +10,9 @@ const CONFIG = {
   // Web App URL (/exec) จากการ Deploy Google Apps Script
   API_URL: "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec",
 
+  // URL ของเว็บไซต์บน GitHub Pages (ใช้สร้างลิงก์ปุ่มกดอนุมัติในการ์ด LINE Flex Message)
+  APP_BASE_URL: "https://zmarktv.github.io/attendance-app",
+
   // ชื่อสาขาเริ่มต้น (สามารถ override ผ่าน URL parameter ?branch=... ได้)
   DEFAULT_BRANCH: "Main_Branch",
 
@@ -20,13 +23,17 @@ const CONFIG = {
   QR_REFRESH_INTERVAL: 30,
 
   // 📍 ตั้งค่าระบบล็อกพิกัด GPS (Geofencing)
-  // สามารถตั้งค่าพิกัดและรัศมีแบบเรียลไทม์ผ่านหน้า Admin Dashboard (admin.html)
-  // หรือระบุพิกัดเริ่มต้นที่นี่ (หาก LAT/LNG เป็น null จะดึงค่าที่แอดมินตั้งไว้จาก Google Sheets)
   GEOFENCE: {
     ENABLED: true,             // บังคับเปิด GPS และตรวจระยะห่างทุกครั้งก่อนเช็กอิน-เช็กเอาท์
     LAT: null,                 // พิกัดละติจูดจุดเช็กอินเริ่มต้น (เช่น 13.7563)
     LNG: null,                 // พิกัดลองจิจูดจุดเช็กอินเริ่มต้น (เช่น 100.5018)
     RADIUS_METERS: 100         // รัศมีที่อนุญาตให้เช็กอินได้ (เมตร)
+  },
+
+  // 💬 ตั้งค่าระบบแจ้งเตือนเข้าแชท LINE OA
+  LINE_NOTIFY: {
+    SEND_CHAT_MESSAGE: true,   // ส่งการ์ด Flex Message เข้าห้องแชท LINE OA อัตโนมัติผ่าน liff.sendMessages()
+    PUSH_TO_ADMINS: true       // ส่ง Push Message แจ้งเตือนหัวหน้า (Role = Admin) ทุกคนพร้อมปุ่มกดอนุมัติทันที
   },
 
   // โควตาวันลาเริ่มต้นต่อปี (วัน)
@@ -57,3 +64,4 @@ window.calculateDistanceMeters = calculateDistanceMeters;
 const LIFF_ID = CONFIG.LIFF_ID;
 const API_URL = CONFIG.API_URL;
 const DEFAULT_BRANCH = CONFIG.DEFAULT_BRANCH;
+const APP_BASE_URL = CONFIG.APP_BASE_URL;
