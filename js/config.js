@@ -1,6 +1,6 @@
 // ============================================================================
 // ⚙️ MESATI — Smart HR System (Central Configuration)
-// แก้ไขค่าที่ไฟล์นี้จุดเดียว มีผลกับทุกหน้าในระบบ
+// Final Development Requirement Brief Edition (Simple, Friendly & Flexible)
 // ============================================================================
 
 const CONFIG = {
@@ -18,17 +18,19 @@ const CONFIG = {
   // ชื่อสาขา/สถานที่เริ่มต้น
   DEFAULT_BRANCH: "Office",
 
-  // 🕒 เงื่อนไขเวลาทำงานตามข้อกำหนด MESATI (Section 3.1)
+  // 🕒 เงื่อนไขเวลาทำงานปกติของบริษัท (Section 03: Working Hours & Conditions)
   SCHEDULE: {
-    WORK_START_TIME: "10:00:00",        // เวลาเริ่มงานมาตรฐาน 10.00 น.
-    WORK_END_TIME: "18:00:00",          // เวลาเลิกงานมาตรฐาน 18.00 น.
-    EARLY_BIRD_BEFORE: "09:30:00",      // เข้างานเช้า (Early Bird) ก่อน 09.30 น.
-    GRACE_PERIOD_UNTIL: "10:15:00",     // เข้างานปกติ 09.30 - 10.15 น. (หลัง 10.15 น. นับว่าสาย โดยคิดนาทีสายจาก 10.00 น.)
-    EARLY_CHECKOUT_BEFORE: "18:00:00",  // ออกงานก่อนเวลา ก่อน 18.00 น.
-    EXTRA_EFFORT_AFTER: "19:00:00",     // ความทุ่มเทพิเศษ (Extra Effort) หลัง 19.00 น.
-    REMINDER_CHECKOUT_TIME: "21:00:00", // แจ้งเตือนลืมเช็กเอาต์ 21.00 น.
-    CHECKIN_QR_START: "03:00:00",       // 03.00 - 13.00 น. แสดง QR สำหรับ Check-in
-    CHECKIN_QR_END: "13:00:59"          // 13.01 - 02.59 น. แสดง QR สำหรับ Check-out (หลังเที่ยงคืนถึง 02.59 นับเป็นวันทำงานก่อนหน้า)
+    WORK_START_TIME: "10:00:00",        // เวลาเริ่มงาน 10.00 น.
+    WORK_END_TIME: "18:00:00",          // เวลาเลิกงาน 18.00 น.
+    EARLY_BIRD_BEFORE: "09:30:00",      // Early Bird ก่อน 09.30 น.
+    GRACE_PERIOD_UNTIL: "10:15:00",     // Normal Check-in 09.30–10.15 น. / Late Check-in หลัง 10.15 น. (นับนาทีสายจาก 10.00 น.)
+    EARLY_CHECKOUT_BEFORE: "18:00:00",  // Early Check-out ก่อน 18.00 น.
+    NORMAL_CHECKOUT_UNTIL: "19:00:00",  // Normal Check-out 18.00–19.00 น.
+    EXTRA_EFFORT_AFTER: "19:00:00",     // Extra Effort หลัง 19.00 น.
+    REMINDER_CHECKIN_TIME: "13:01:00",  // แจ้งเตือนลืมเช็กอิน 13.01 น. (Section 6.1)
+    REMINDER_CHECKOUT_TIME: "21:00:00", // แจ้งเตือนลืมเช็กเอาต์ 21.00 น. (Section 6.3)
+    CHECKIN_QR_START: "03:00:00",       // 03.00–13.00 น. แสดง QR Code สำหรับ Check-in
+    CHECKIN_QR_END: "13:00:59"          // 13.01–02.59 น. แสดง QR Code สำหรับ Check-out
   },
 
   WORK_START_TIME: "10:00:00",
@@ -50,35 +52,32 @@ const CONFIG = {
     PUSH_TO_ADMINS: true
   },
 
-  // โควตาวันลาเริ่มต้นต่อปี (วัน)
+  // โควตาวันลาเริ่มต้นต่อปี (วัน) ตามตัวอย่าง Section 7.4
   LEAVE_QUOTA: {
+    "ลากิจ": 5,
     "ลาป่วย": 30,
-    "ลากิจ": 6,
-    "ลาพักร้อน": 6
+    "ลาพักร้อน": 10
   },
 
-  // 💬 ชุดข้อความตอบกลับอัตโนมัติ (Smart Messaging System - Section 04)
+  // 💬 ชุดข้อความตอบกลับอัตโนมัติ (Section 05 & 18: Smart Messaging)
   SMART_MESSAGES: {
     EARLY_BIRD: [
-      "ขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ ☀️",
-      "เริ่มต้นวันใหม่ได้อย่างยอดเยี่ยม! ขอให้เป็นวันที่เต็มไปด้วยพลังบวกนะ ☀️"
+      "Early Bird! ☀️\n\nเช็กอินสำเร็จ เวลา {time} น.\n\nขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ"
     ],
     NORMAL_IN: [
-      "Good Morning! ขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ 😊",
-      "สวัสดีตอนเช้า! พร้อมลุยงานวันนี้ไปด้วยกันนะ 😊"
+      "Good Morning! 😊\n\nเช็กอินสำเร็จ เวลา {time} น.\n\nขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ"
     ],
     LATE_IN: [
-      "วันนี้คุณมาสาย {lateMinutes} นาที นับเป็นการมาสายครั้งที่ {lateCount} ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ"
+      "เช็กอินสำเร็จ เวลา {time} น.\n\nวันนี้คุณมาสาย {lateMinutes} นาที\n\nเป็นการมาสายครั้งที่ {lateCount} ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ"
     ],
     EARLY_OUT: [
-      "วันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกเวลาเรียบร้อยแล้ว"
+      "เช็กเอาต์สำเร็จ เวลา {time} น.\n\nวันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ"
     ],
     NORMAL_OUT: [
-      "ขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ 👋",
-      "เลิกงานแล้ว! ขอบคุณสำหรับงานวันนี้ เดินทางกลับปลอดภัยและพักผ่อนให้เต็มที่นะ 👋"
+      "Great Work Today! 👋\n\nเช็กเอาต์สำเร็จ เวลา {time} น.\n\nขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ"
     ],
     EXTRA_EFFORT: [
-      "ขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา 💛\nExtra Effort ครั้งที่ {extraCount} ของเดือนนี้"
+      "Thank You for Going the Extra Mile! 💛\n\nเช็กเอาต์สำเร็จ เวลา {time} น.\n\nขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา\n\nExtra Effort ครั้งที่ {extraCount} ของเดือนนี้"
     ]
   }
 };
@@ -97,13 +96,10 @@ function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   return Math.round(R * c);
 }
 
-// ฟังก์ชันตรวจสอบช่วงเวลาแสดง QR Code (03:00 - 13:00 = เข้างาน, 13:01 - 02:59 = ออกงาน)
+// ฟังก์ชันตรวจสอบช่วงเวลาแสดง QR Code (03:00–13:00 = Check-in, 13:01–02:59 = Check-out)
 function getAutoQrModeByTime(dateObj) {
   const d = dateObj || new Date();
-  const hours = d.getHours();
-  const minutes = d.getMinutes();
-  const totalMinutes = hours * 60 + minutes;
-  // 03:00 (180 นาที) ถึง 13:00 (780 นาที)
+  const totalMinutes = d.getHours() * 60 + d.getMinutes();
   if (totalMinutes >= 180 && totalMinutes <= 780) {
     return { type: "เข้างาน", label: "Check-in (เข้างาน)", badgeColor: "emerald" };
   }
