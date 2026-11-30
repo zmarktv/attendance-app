@@ -188,6 +188,9 @@
         });
         const data = await res.json();
         if (data.status === 'success') {
+          if (liff.isInClient() && data.flexMessage) {
+            try { await liff.sendMessages([data.flexMessage]); } catch (e) {}
+          }
           showAlert(`✅ ส่งคำร้องขอ WFH วันที่ ${targetDate} ให้ Admin อนุมัติเรียบร้อยแล้ว`, 'success');
           document.getElementById('wfh-reason').value = '';
         } else {

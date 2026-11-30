@@ -792,7 +792,7 @@ function handleLineWebhookEvents(events) {
         return;
       }
 
-      // กรณีหัวหน้า (Admin) กดอนุมัติใบลาหรือคำร้องแก้ไขเวลาจากในแชท
+      // กรณีหัวหน้า (Admin) กดอนุมัติ/ไม่อนุมัติ ใบลา, คำขอยกเลิกวันลา, หรือคำร้องแก้ไขเวลา/WFH จากในแชท LINE โดยตรง
       if (act === "admin_approve_leave" && pb.leaveId) {
         const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved" });
         sendLineReplyMessage(replyToken, [{ type: "text", text: "✅ " + (r.message || "อนุมัติใบลาเรียบร้อยแล้ว") }]);
@@ -801,6 +801,21 @@ function handleLineWebhookEvents(events) {
       if (act === "admin_reject_leave" && pb.leaveId) {
         const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected" });
         sendLineReplyMessage(replyToken, [{ type: "text", text: "❌ " + (r.message || "ปฏิเสธใบลาเรียบร้อยแล้ว") }]);
+        return;
+      }
+      if (act === "admin_cancel_leave" && pb.leaveId) {
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled" });
+        sendLineReplyMessage(replyToken, [{ type: "text", text: "🚫 " + (r.message || "อนุมัติการยกเลิกใบลาและคืนสิทธิ์วันลาเรียบร้อยแล้ว") }]);
+        return;
+      }
+      if (act === "admin_approve_corr" && pb.reqId) {
+        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved" });
+        sendLineReplyMessage(replyToken, [{ type: "text", text: "✅ " + (r.message || "อนุมัติคำร้องเรียบร้อยแล้ว") }]);
+        return;
+      }
+      if (act === "admin_reject_corr" && pb.reqId) {
+        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected" });
+        sendLineReplyMessage(replyToken, [{ type: "text", text: "❌ " + (r.message || "ไม่อนุมัติคำร้องเรียบร้อยแล้ว") }]);
         return;
       }
     }
@@ -1875,6 +1890,122 @@ function handleGetCorrections(userId) {
   };
 }
 
+/**
+ * สร้างการ์ด Flex Message สำหรับทุกคำร้อง (ขออนุญาต WFH, แจ้งลืมเช็กอิน, แจ้งลืมเช็กเอาต์, ขอแก้ไขข้อมูลย้อนหลัง)
+ * ให้เด้งในแชท LINE ของหัวหน้า (Admin) พร้อมปุ่ม "✅ อนุมัติทันที" และ "❌ ไม่อนุมัติ" เหมือนกับการยื่นใบลา
+ */
+function buildCorrectionApprovalFlexCard(reqInfo) {
+  const isWfh = String(reqInfo.reqType || "").indexOf("WFH") !== -1;
+  const headerBg = isWfh ? "#4F46E5" : "#0F172A";
+  const badgeColor = isWfh ? "#C7D2FE" : "#FBBF24";
+  const badgeText = isWfh ? "MESATI WFH REQUEST • คำร้องขอ WFH" : "MESATI ATTENDANCE CORRECTION • คำร้องแก้ไขเวลา";
+
+  return {
+    type: "flex",
+    altText: "🛠️ คำร้องขออนุมัติ: " + reqInfo.reqType + " จาก " + reqInfo.name + " (" + reqInfo.empId + ")",
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: headerBg,
+        paddingAll: "16px",
+        contents: [
+          { type: "text", text: badgeText, color: badgeColor, size: "xxs", weight: "bold" },
+          { type: "text", text: reqInfo.reqType, color: "#FFFFFF", size: "lg", weight: "bold", margin: "xs", wrap: true }
+        ]
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        paddingAll: "16px",
+        contents: [
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "พนักงาน", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: reqInfo.name + " (" + reqInfo.empId + ")", color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "แผนก", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: reqInfo.department || "General", color: "#475569", size: "xs", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "วันที่", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: reqInfo.targetDate, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "เวลาจริง", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: reqInfo.targetTime + " น. (" + (reqInfo.workType || "Office") + ")", color: "#059669", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "เหตุผล", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: reqInfo.reason || "-", color: "#475569", size: "xs", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "รหัสคำร้อง", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: "#" + reqInfo.reqId, color: "#64748B", size: "xs", flex: 5 }
+            ]
+          }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "horizontal",
+        spacing: "sm",
+        paddingAll: "12px",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#10B981",
+            height: "sm",
+            action: {
+              type: "postback",
+              label: "✅ อนุมัติทันที",
+              data: "action=admin_approve_corr&reqId=" + encodeURIComponent(reqInfo.reqId),
+              displayText: "✅ อนุมัติคำร้อง #" + reqInfo.reqId
+            }
+          },
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: {
+              type: "postback",
+              label: "❌ ไม่อนุมัติ",
+              data: "action=admin_reject_corr&reqId=" + encodeURIComponent(reqInfo.reqId),
+              displayText: "❌ ไม่อนุมัติคำร้อง #" + reqInfo.reqId
+            }
+          }
+        ]
+      }
+    }
+  };
+}
+
 function handleSubmitCorrection(body) {
   const emp = findEmployeeByUserId(body.userId);
   if (!emp) return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนส่งคำร้อง" };
@@ -1891,19 +2022,30 @@ function handleSubmitCorrection(body) {
 
   sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
 
-  const baseUrl = getAppBaseUrl();
-  const approveUrl = baseUrl + "/admin.html?quickAction=approve&reqId=" + encodeURIComponent(reqId);
+  const flexCard = buildCorrectionApprovalFlexCard({
+    reqId: reqId,
+    empId: emp.empId,
+    name: emp.name,
+    department: emp.department,
+    reqType: reqType,
+    targetDate: targetDate,
+    targetTime: targetTime,
+    workType: workType,
+    reason: reason
+  });
+
+  // ส่งการ์ดคำร้องพร้อมปุ่ม "✅ อนุมัติทันที / ❌ ไม่อนุมัติ" เข้าแชท LINE ของหัวหน้า (Admin) ทุกคน
   const adminIds = getAdminLineUserIds();
+  let notifiedAdmins = 0;
   adminIds.forEach(function(uid) {
-    sendLinePushMessage(uid, [{
-      type: "text",
-      text: "🛠️ มีคำร้องใหม่ (#" + reqId + ")\nพนักงาน: " + emp.name + " (" + emp.empId + ")\nประเภท: " + reqType + "\nวันที่: " + targetDate + " เวลา: " + targetTime + "\nเหตุผล: " + reason + "\n\nกดอนุมัติทันที: " + approveUrl
-    }]);
+    if (sendLinePushMessage(uid, [flexCard])) notifiedAdmins++;
   });
 
   return {
     status: "success",
     reqId: reqId,
+    notifiedAdmins: notifiedAdmins,
+    flexMessage: flexCard,
     message: "ส่งคำร้อง " + reqType + " ให้ Admin ตรวจสอบเรียบร้อยแล้ว"
   };
 }
@@ -1940,11 +2082,15 @@ function handleUpdateCorrectionStatus(body) {
       if (targetEmp && targetEmp.userId) {
         sendLinePushMessage(targetEmp.userId, [{
           type: "text",
-          text: "📢 แจ้งผลการพิจารณาคำร้อง (#" + reqId + ")\nประเภท: " + reqType + "\nวันที่: " + isoDate + " เวลา: " + targetTime + "\nสถานะ: " + (newStatus === "Approved" ? "✅ อนุมัติแล้ว" : "❌ ไม่อนุมัติ")
+          text: "📢 แจ้งผลการพิจารณาคำร้อง (#" + reqId + ")\n" +
+                "พนักงาน: " + empName + " (" + empId + ")\n" +
+                "ประเภท: " + reqType + "\n" +
+                "วันที่: " + isoDate + " เวลา: " + targetTime + "\n" +
+                "สถานะ: " + (newStatus === "Approved" ? "✅ อนุมัติแล้ว (Approved)" : "❌ ไม่อนุมัติ (Rejected)")
         }]);
       }
 
-      return { status: "success", message: "อัปเดตคำร้อง #" + reqId + " เป็น " + newStatus + " เรียบร้อยแล้ว" };
+      return { status: "success", message: "อัปเดตคำร้อง #" + reqId + " (" + reqType + ") เป็น " + (newStatus === "Approved" ? "อนุมัติ" : "ไม่อนุมัติ") + " เรียบร้อยแล้ว" };
     }
   }
 
@@ -1959,11 +2105,7 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
   const adminIds = getAdminLineUserIds();
   if (adminIds.length === 0 || !getLineAccessToken()) return 0;
 
-  const baseUrl = getAppBaseUrl();
-  const approveUrl = baseUrl + "/admin.html?quickAction=approve&leaveId=" + encodeURIComponent(leaveInfo.leaveId);
-  const rejectUrl = baseUrl + "/admin.html?quickAction=reject&leaveId=" + encodeURIComponent(leaveInfo.leaveId);
-
-  // แสดงข้อมูลครบตาม Section 21: ชื่อพนักงาน, แผนก, ประเภทการลา, วันที่ลา, จำนวนวัน, เหตุผล, วันลาคงเหลือ
+  // ใช้ Postback Action เพื่อให้หัวหน้ากด "✅ อนุมัติทันที / ❌ ไม่อนุมัติ" ในแชท LINE ได้เลยโดยไม่เด้งเปิดหน้าเว็บ
   const flexMsg = {
     type: "flex",
     altText: "📝 คำขออนุมัติ" + leaveInfo.leaveType + " จาก " + leaveInfo.name + " (" + leaveInfo.empId + ")",
@@ -2038,13 +2180,118 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
             style: "primary",
             color: "#10B981",
             height: "sm",
-            action: { type: "uri", label: "✅ อนุมัติทันที", uri: approveUrl }
+            action: {
+              type: "postback",
+              label: "✅ อนุมัติทันที",
+              data: "action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
+              displayText: "✅ อนุมัติใบลา #" + leaveInfo.leaveId
+            }
           },
           {
             type: "button",
             style: "secondary",
             height: "sm",
-            action: { type: "uri", label: "❌ ไม่อนุมัติ", uri: rejectUrl }
+            action: {
+              type: "postback",
+              label: "❌ ไม่อนุมัติ",
+              data: "action=admin_reject_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
+              displayText: "❌ ไม่อนุมัติใบลา #" + leaveInfo.leaveId
+            }
+          }
+        ]
+      }
+    }
+  };
+
+  let sentCount = 0;
+  adminIds.forEach(function(uid) {
+    if (sendLinePushMessage(uid, [flexMsg])) sentCount++;
+  });
+  return sentCount;
+}
+
+/**
+ * แจ้งเตือนหัวหน้าเมื่อพนักงานขอยกเลิกวันลาที่อนุมัติไปแล้ว (Section 7.5) พร้อมปุ่มอนุมัติการยกเลิกในแชท
+ */
+function notifyAdminsCancelLeaveRequest(leaveInfo) {
+  const adminIds = getAdminLineUserIds();
+  if (adminIds.length === 0 || !getLineAccessToken()) return 0;
+
+  const flexMsg = {
+    type: "flex",
+    altText: "🚫 คำขอยกเลิกวันลา #" + leaveInfo.leaveId + " จาก " + leaveInfo.name,
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#B45309",
+        paddingAll: "16px",
+        contents: [
+          { type: "text", text: "LEAVE CANCELLATION • ขอยกเลิกวันลา", color: "#FEF3C7", size: "xxs", weight: "bold" },
+          { type: "text", text: "ขอยกเลิก" + leaveInfo.leaveType, color: "#FFFFFF", size: "lg", weight: "bold", margin: "xs" }
+        ]
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        paddingAll: "16px",
+        contents: [
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "พนักงาน", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.name + " (" + leaveInfo.empId + ")", color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "วันที่ลา", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.startDate + " ถึง " + leaveInfo.endDate, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "รหัสใบลา", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: "#" + leaveInfo.leaveId, color: "#64748B", size: "xs", flex: 5 }
+            ]
+          }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "horizontal",
+        spacing: "sm",
+        paddingAll: "12px",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#D97706",
+            height: "sm",
+            action: {
+              type: "postback",
+              label: "✅ อนุมัติยกเลิก (คืนวันลา)",
+              data: "action=admin_cancel_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
+              displayText: "✅ อนุมัติยกเลิกใบลา #" + leaveInfo.leaveId
+            }
+          },
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: {
+              type: "postback",
+              label: "❌ ปฏิเสธการยกเลิก",
+              data: "action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
+              displayText: "❌ ปฏิเสธการยกเลิกใบลา #" + leaveInfo.leaveId
+            }
           }
         ]
       }
@@ -2181,6 +2428,22 @@ function handleUpdateLeaveStatus(body) {
       const leaveType = String(rows[i][3]).trim();
       const startDate = formatSheetDateISO(rows[i][4]);
       const endDate = formatSheetDateISO(rows[i][5]);
+
+      // กรณีพนักงานกดขอยกเลิกวันลาที่อนุมัติไปแล้ว ให้ส่งการ์ดไปให้หัวหน้ากดอนุมัติการยกเลิกในแชท
+      if (newStatus === "CancelRequested") {
+        notifyAdminsCancelLeaveRequest({
+          leaveId: leaveId,
+          empId: empId,
+          name: empName,
+          leaveType: leaveType,
+          startDate: startDate,
+          endDate: endDate
+        });
+        return {
+          status: "success",
+          message: "ส่งคำขอยกเลิกใบลา #" + leaveId + " ให้หัวหน้าอนุมัติทาง LINE เรียบร้อยแล้ว"
+        };
+      }
 
       const targetEmp = findEmployeeByEmpId(empId);
       let employeeNotified = false;
