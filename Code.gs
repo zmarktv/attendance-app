@@ -469,7 +469,7 @@ function handleSendMissingCheckoutReminders() {
 // ============================================================================
 
 /**
- * ส่งข้อความ My Leave Balance เข้าแชท LINE ของพนักงานโดยตรงตามรูปแบบ Section 7.4
+ * ส่งการ์ด Flex Message "My Leave Balance" เข้าแชท LINE ของพนักงานโดยตรง (ตรงตามภาพบรีฟที่ 4)
  */
 function handleSendLeaveBalanceMessage(body) {
   const leaveData = handleGetLeaves(body.userId);
@@ -487,25 +487,83 @@ function handleSendLeaveBalanceMessage(body) {
       return sum + (isHalf ? 0.5 : countWorkingDays(l.startDate, l.endDate));
     }, 0);
 
-  const textMsg =
-    "My Leave Balance\n\n" +
-    "สิทธิ์วันลาประจำปี " + thaiYear + "\n\n" +
-    "ลากิจ: เหลือ " + q["ลากิจ"] + " จาก " + DEFAULT_QUOTA["ลากิจ"] + " วัน\n\n" +
-    "ลาป่วยที่ได้รับค่าจ้าง: เหลือ " + q["ลาป่วย"] + " จาก " + DEFAULT_QUOTA["ลาป่วย"] + " วัน\n\n" +
-    "ลาพักร้อน: เหลือ " + q["ลาพักร้อน"] + " จาก " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน\n\n" +
-    "วันลาที่รออนุมัติ: " + pendingDays + " วัน\n\n" +
-    "อัปเดตข้อมูลล่าสุด ณ วันนี้";
+  const flexMsg = {
+    type: "flex",
+    altText: "My Leave Balance — สิทธิ์วันลาประจำปี " + thaiYear,
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xs",
+            contents: [
+              { type: "text", text: "My Leave Balance", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: "สิทธิ์วันลาประจำปี " + thaiYear, size: "xs", color: "#64748B" }
+            ]
+          },
+          { type: "separator", color: "#F1F5F9" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "ลากิจ", size: "sm", color: "#1E293B", flex: 3 },
+                  { type: "text", text: q["ลากิจ"] + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "sm", color: "#1E293B", flex: 3 },
+                  { type: "text", text: q["ลาป่วย"] + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "ลาพักร้อน", size: "sm", color: "#1E293B", flex: 3 },
+                  { type: "text", text: q["ลาพักร้อน"] + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                ]
+              }
+            ]
+          },
+          { type: "separator", color: "#F1F5F9" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xxs",
+            contents: [
+              { type: "text", text: "รออนุมัติ", size: "xs", color: "#94A3B8" },
+              { type: "text", text: pendingDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
+            ]
+          }
+        ]
+      }
+    }
+  };
 
-  sendLinePushMessage(body.userId, [{ type: "text", text: textMsg }]);
+  sendLinePushMessage(body.userId, [flexMsg]);
 
   return {
     status: "success",
-    textMessage: textMsg
+    flexMessage: flexMsg
   };
 }
 
 /**
- * ส่งข้อความ My Attendance เข้าแชท LINE ของพนักงานโดยตรงตามรูปแบบ Section 08
+ * ส่งการ์ด Flex Message "My Attendance" เข้าแชท LINE ของพนักงานโดยตรง (ตรงตามภาพบรีฟที่ 5)
  */
 function handleSendMyAttendanceMessage(body) {
   const emp = findEmployeeByUserId(body.userId);
@@ -517,20 +575,92 @@ function handleSendMyAttendanceMessage(body) {
   const now = new Date();
   const monthLabel = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
 
-  const textMsg =
-    "My Attendance — " + monthLabel + "\n\n" +
-    "วันทำงานที่มีข้อมูลลงเวลา: " + stats.totalDays + " วัน\n\n" +
-    "Early Bird: " + stats.earlyBirdCount + " ครั้ง\n\n" +
-    "Late Check-in: " + stats.lateCount + " ครั้ง (รวม " + stats.lateMinutes + " นาที)\n\n" +
-    "Extra Effort: " + stats.extraEffortCount + " ครั้ง\n\n" +
-    "Missing Check-in: " + stats.missingCheckinCount + " ครั้ง\n\n" +
-    "Missing Check-out: " + stats.missingCheckoutCount + " ครั้ง";
+  const flexMsg = {
+    type: "flex",
+    altText: "My Attendance — " + monthLabel,
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xs",
+            contents: [
+              { type: "text", text: "My Attendance", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: monthLabel, size: "xs", color: "#64748B" }
+            ]
+          },
+          { type: "separator", color: "#F1F5F9" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "md",
+            contents: [
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "วันทำงานที่มีข้อมูลลงเวลา", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.totalDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Early Bird", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.earlyBirdCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Late Check-in", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.lateCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Extra Effort", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.extraEffortCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Missing Check-in", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.missingCheckinCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Missing Check-out", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.missingCheckoutCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
 
-  sendLinePushMessage(body.userId, [{ type: "text", text: textMsg }]);
+  sendLinePushMessage(body.userId, [flexMsg]);
 
   return {
     status: "success",
-    textMessage: textMsg
+    flexMessage: flexMsg
   };
 }
 

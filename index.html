@@ -3,216 +3,398 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>MESATI — Smart HR System</title>
+  <title>MESATI Smart HR</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
+    body { font-family: 'Prompt', sans-serif; background-color: #E2E8F0; color: #1E293B; }
+    .menu-btn {
+      background-color: #262626;
+      border-radius: 14px;
+      transition: all 0.15s ease;
+    }
+    .menu-btn:hover { background-color: #333333; }
+    .menu-btn.active {
+      background-color: #525252;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15);
+    }
+    .option-row {
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      background-color: #FFFFFF;
+      transition: all 0.15s ease;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .option-row:hover {
+      background-color: #F8FAFC;
+      border-color: #CBD5E1;
+    }
+    .option-row:active {
+      transform: scale(0.99);
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-[#E8EEF3] shadow-lg select-none">
 
-  <!-- Header โปรไฟล์พนักงาน -->
-  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <img id="avatar" src="https://via.placeholder.com/50" class="w-12 h-12 rounded-full border-2 border-emerald-500 object-cover">
-        <div>
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">MESATI • Smart HR</p>
-          <h1 id="emp-name" class="text-base font-semibold text-slate-800">กำลังโหลดข้อมูล...</h1>
-          <span id="emp-id-badge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full hidden"></span>
-        </div>
+  <!-- 1. Top LINE Official Account Bar -->
+  <header class="bg-white px-4 py-3 flex items-center justify-between border-b border-slate-200 sticky top-0 z-20">
+    <div class="flex items-center space-x-3">
+      <div class="w-9 h-9 rounded-full bg-neutral-900 text-white flex items-center justify-center font-bold text-base">
+        M
       </div>
-      <div class="text-right">
-        <div id="clock" class="text-xl font-bold text-slate-800 tracking-tight">00:00:00</div>
-        <div id="date-display" class="text-xs text-slate-400">-</div>
+      <div>
+        <div class="flex items-center space-x-2">
+          <h1 class="text-sm font-bold text-slate-900 leading-tight">MESATI Smart HR</h1>
+          <span id="emp-id-badge" class="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium hidden"></span>
+        </div>
+        <p id="emp-name" class="text-[11px] text-slate-400">Official Account</p>
       </div>
     </div>
 
-    <!-- การ์ดสรุปสถิติเดือนนี้ (Section 08: My Attendance) -->
-    <div id="stats-card" class="grid grid-cols-4 gap-2 mt-5 hidden">
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">วันทำงาน</p>
-        <p class="text-sm font-bold text-slate-800 mt-0.5"><span id="stat-days">0</span> <span class="text-[10px] font-normal text-slate-500">วัน</span></p>
-      </div>
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">Early Bird</p>
-        <p class="text-sm font-bold text-emerald-600 mt-0.5"><span id="stat-early">0</span> <span class="text-[10px] font-normal text-slate-500">ครั้ง ☀️</span></p>
-      </div>
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">Late</p>
-        <p class="text-sm font-bold text-rose-500 mt-0.5"><span id="stat-late-count">0</span> <span class="text-[9px] font-normal text-slate-500">(<span id="stat-late-mins">0</span>น.)</span></p>
-      </div>
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">Extra Effort</p>
-        <p class="text-sm font-bold text-amber-500 mt-0.5"><span id="stat-extra">0</span> <span class="text-[10px] font-normal text-slate-500">ครั้ง 💛</span></p>
+    <div class="flex items-center space-x-2">
+      <!-- ปุ่มลัดสำหรับ Project Leader & Admin -->
+      <a id="leader-qr-link" href="location-qr.html" class="hidden text-[11px] bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full font-semibold">
+        🎬 QR กองถ่าย
+      </a>
+      <a id="admin-link" href="admin.html" class="hidden text-[11px] bg-slate-900 text-white px-2.5 py-1 rounded-full font-semibold">
+        ⚙️ Admin
+      </a>
+      <div class="text-right pl-1">
+        <div id="clock" class="text-xs font-bold text-slate-700">00:00:00</div>
       </div>
     </div>
+  </header>
 
-    <!-- แถบแสดงสถานะพิกัด GPS (Geofencing Status) -->
-    <div id="gps-status-card" class="mt-3 p-3 rounded-2xl border border-slate-100 bg-slate-50 flex items-center justify-between hidden">
-      <div class="flex items-center space-x-2.5">
-        <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
-        <div>
-          <p id="gps-status-title" class="text-xs font-semibold text-slate-700">กำลังตรวจสอบพิกัด GPS...</p>
-          <p id="gps-status-detail" class="text-[11px] text-slate-400">โหมดการทำงาน: <span id="work-mode-label">Office</span></p>
-        </div>
-      </div>
-      <button onclick="checkUserLocation()" class="text-[11px] font-medium text-emerald-600 bg-white border border-slate-200 px-2.5 py-1 rounded-xl hover:bg-slate-100 transition">
-        📍 เช็กพิกัด
+  <!-- 2. Conversation / Card Preview Area (พื้นที่แสดงการ์ดตามหัวข้อที่กดใน Rich Menu) -->
+  <main class="flex-1 p-4 flex flex-col justify-start overflow-y-auto space-y-3">
+
+    <div class="text-center text-[11px] text-slate-500 py-0.5" id="status-subbar">
+      ตัวอย่างบทสนทนา
+    </div>
+
+    <!-- ฟอร์มลงทะเบียนพนักงานครั้งแรก (แสดงเฉพาะกรณีที่ยังไม่ผูก LINE) -->
+    <div id="bind-section" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hidden">
+      <h2 class="text-base font-bold text-slate-800 mb-1">ลงทะเบียนพนักงาน MESATI</h2>
+      <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสพนักงานเพื่อเชื่อมบัญชี LINE กับระบบ (ทำครั้งแรกครั้งเดียว)</p>
+      <input type="text" id="input-emp-id" placeholder="เช่น EMP01" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-slate-800 text-center uppercase font-semibold mb-3 text-sm">
+      <button onclick="bindAccount()" id="btn-bind" class="w-full bg-neutral-900 hover:bg-neutral-800 text-white font-semibold py-3 rounded-xl text-sm transition">
+        ยืนยันรหัสพนักงาน
       </button>
     </div>
-  </div>
 
-  <!-- พื้นที่ทำงานหลัก -->
-  <div class="p-6 flex-1 flex flex-col justify-center">
-    
-    <!-- ฟอร์มผูกบัญชีครั้งแรก (Section 02) -->
-    <div id="bind-section" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 hidden">
-      <h2 class="text-lg font-semibold text-slate-800 mb-1">ลงทะเบียนพนักงาน MESATI</h2>
-      <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสพนักงานเพื่อเชื่อมบัญชี LINE กับข้อมูลพนักงาน (ไม่ต้อง Login ใหม่ในครั้งถัดไป)</p>
-      <input type="text" id="input-emp-id" placeholder="เช่น EMP01" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500 text-center uppercase font-semibold mb-3">
-      <button onclick="bindAccount()" id="btn-bind" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-medium py-3.5 rounded-xl transition">ยืนยันรหัสพนักงาน</button>
-    </div>
-
-    <!-- กล่องแจ้งเตือนสถานะ / ข้อความ Smart Messaging -->
-    <div id="alert-box" class="mb-4 p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
+    <!-- กล่องแจ้งเตือนผลการลงเวลา / Smart Messaging -->
+    <div id="alert-box" class="p-4 rounded-2xl text-sm font-medium hidden whitespace-pre-line shadow-sm"></div>
 
     <!-- กล่องแจ้งเตือนกรณีลืม Check-in แต่สแกน Check-out (Section 6.2) -->
-    <div id="missing-checkin-box" class="mb-4 bg-amber-50 border border-amber-200 p-4 rounded-3xl space-y-2.5 hidden">
+    <div id="missing-checkin-box" class="bg-white p-5 rounded-2xl shadow-sm border border-amber-200 space-y-2.5 hidden">
       <p class="text-xs font-bold text-amber-800">⚠️ เช็กเอาต์สำเร็จ แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?</p>
-      <div class="grid grid-cols-1 gap-2 pt-1">
-        <a href="correction.html?mode=missing_in" class="bg-amber-600 text-white text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
-          ☀️ ลืมเช็กอิน — ระบุเวลาเข้างานจริง
+      <div class="space-y-2 pt-1 text-xs">
+        <a href="correction.html?mode=missing_in" class="option-row font-medium text-slate-800">
+          <span>ลืมเช็กอิน — ระบุเวลาเข้างานจริง</span>
+          <span class="text-slate-400">→</span>
         </a>
-        <a href="leave.html" class="bg-white text-slate-700 border border-amber-200 text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
-          📝 วันนี้ฉันลา — เข้าสู่หน้าระบบแจ้งลา
+        <a href="leave.html" class="option-row font-medium text-slate-800">
+          <span>วันนี้ฉันลา — เข้าสู่หน้าระบบแจ้งลา</span>
+          <span class="text-slate-400">→</span>
         </a>
-        <a href="correction.html" class="bg-white text-slate-700 border border-amber-200 text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
-          ✏️ ขอแก้ไขข้อมูล — ระบุรายละเอียดเพิ่มเติม
+        <a href="correction.html" class="option-row font-medium text-slate-800">
+          <span>ขอแก้ไขข้อมูล — ระบุรายละเอียดเพิ่มเติม</span>
+          <span class="text-slate-400">→</span>
         </a>
       </div>
     </div>
 
-    <!-- เมนูหลักพนักงานครบ 6 ปุ่มตาม Section 09 & 17 (LINE Rich Menu & Functional Boundaries) -->
-    <div id="checkin-section" class="hidden space-y-4">
-      <div class="grid grid-cols-2 gap-3.5">
-        <button id="btn-checkin" onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-4 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-1">
-          <div class="w-10 h-10 bg-white/20 rounded-2xl flex items-center justify-center text-xl">☀️</div>
-          <span class="font-semibold text-sm">Check-in (เข้างาน)</span>
-          <span class="text-[10px] text-emerald-100">เวลาเริ่มงาน 10.00 น.</span>
-        </button>
-
-        <button id="btn-checkout" onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-4 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-1">
-          <div class="w-10 h-10 bg-white/20 rounded-2xl flex items-center justify-center text-xl">🌙</div>
-          <span class="font-semibold text-sm">Check-out (เลิกงาน)</span>
-          <span class="text-[10px] text-rose-100">เวลาเลิกงาน 18.00 น.</span>
+    <!-- ================================================================== -->
+    <!-- CARD 1: CHECK-IN / OUT (QR Code Scanner) - ตรงตามภาพที่ 1 -->
+    <!-- ================================================================== -->
+    <section id="card-checkin" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-5">
+      <div class="flex flex-col items-center justify-center py-2">
+        <!-- QR Scan Icon -->
+        <button onclick="openLineQrScanner()" class="w-14 h-14 rounded-2xl hover:bg-slate-50 flex items-center justify-center text-slate-800 transition" title="แตะเพื่อเปิดกล้องสแกน QR">
+          <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+            <line x1="7" y1="12" x2="17" y2="12"></line>
+          </svg>
         </button>
       </div>
 
-      <!-- 6 ปุ่มหลักตามตาราง Section 09: LINE Rich Menu & Section 25: LINE vs Web -->
-      <div class="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm space-y-2.5">
+      <div class="space-y-1">
+        <h2 class="text-base font-bold text-slate-900">QR Code Scanner</h2>
+        <p class="text-sm text-slate-600">สแกน QR Code ที่หน้าจอสำนักงานหรือมือถือ Project Leader</p>
+      </div>
+
+      <!-- ปุ่มเปิดกล้องสแกน QR หรือกดลงเวลาตรง -->
+      <div class="pt-1 space-y-2.5">
+        <button onclick="openLineQrScanner()" class="w-full bg-neutral-900 hover:bg-neutral-800 active:scale-98 text-white font-semibold py-3 rounded-xl text-xs transition flex items-center justify-center space-x-2">
+          <span>📷 เปิดกล้องสแกน QR Code</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button onclick="submitClock('เข้างาน', 'Office')" class="option-row justify-center text-xs font-semibold text-emerald-700 bg-emerald-50/60 border-emerald-200 hover:bg-emerald-50">
+            ☀️ Check-in เข้างาน
+          </button>
+          <button onclick="submitClock('ออกงาน', 'Office')" class="option-row justify-center text-xs font-semibold text-rose-700 bg-rose-50/60 border-rose-200 hover:bg-rose-50">
+            🌙 Check-out เลิกงาน
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- CARD 2: WFH (Work From Home) - ตรงตามภาพที่ 2 -->
+    <!-- ================================================================== -->
+    <section id="card-wfh" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3.5 hidden">
+      <h2 class="text-base font-bold text-slate-900">Work From Home</h2>
+
+      <div class="space-y-2.5 text-sm">
+        <button onclick="submitClock('เข้างาน', 'WFH')" class="w-full option-row text-left font-medium text-slate-800">
+          <div class="flex items-center space-x-2.5">
+            <svg class="w-4 h-4 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+              <polyline points="10 17 15 12 10 7"></polyline>
+              <line x1="15" y1="12" x2="3" y2="12"></line>
+            </svg>
+            <span>WFH Check-in + Location</span>
+          </div>
+        </button>
+
+        <button onclick="submitClock('ออกงาน', 'WFH')" class="w-full option-row text-left font-medium text-slate-800">
+          <div class="flex items-center space-x-2.5">
+            <svg class="w-4 h-4 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span>WFH Check-out</span>
+          </div>
+        </button>
+
+        <a href="wfh.html" class="w-full option-row text-left font-medium text-slate-800">
+          <span>ขออนุญาต WFH</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- CARD 3: LEAVE REQUEST (เลือกประเภทการลา) - ตรงตามภาพที่ 3 -->
+    <!-- ================================================================== -->
+    <section id="card-leave-request" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3.5 hidden">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Leave Request</h2>
+        <p class="text-sm text-slate-700 mt-0.5">เลือกประเภทการลาที่ต้องการยื่นคำร้อง</p>
+      </div>
+
+      <div class="space-y-2.5 text-sm">
+        <a href="leave.html?type=ลากิจ" class="w-full option-row font-medium text-slate-800">
+          <span>ลากิจ — Personal Leave</span>
+        </a>
+        <a href="leave.html?type=ลาป่วย" class="w-full option-row font-medium text-slate-800">
+          <span>ลาป่วย — Sick Leave</span>
+        </a>
+        <a href="leave.html?type=ลาพักร้อน" class="w-full option-row font-medium text-slate-800">
+          <span>ลาพักร้อน — Annual Leave</span>
+        </a>
+      </div>
+
+      <p class="text-xs text-slate-400 pt-1">ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด</p>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- CARD 4: LEAVE BALANCE (My Leave Balance) - ตรงตามภาพที่ 4 -->
+    <!-- ================================================================== -->
+    <section id="card-leave-balance" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-4 hidden">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">My Leave Balance</h2>
+        <p class="text-xs text-slate-500 mt-1">สิทธิ์วันลาประจำปี <span id="lb-year">2569</span></p>
+      </div>
+
+      <div class="border-t border-b border-slate-100 py-3.5 space-y-3 text-sm">
         <div class="flex items-center justify-between">
-          <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">บริการพนักงาน (LINE & Web Self-Service)</h3>
-          <button onclick="openLineQrScanner()" class="text-[11px] font-semibold text-emerald-600 hover:underline">📷 สแกน QR Code</button>
+          <span class="text-slate-800">ลากิจ</span>
+          <span class="font-bold text-emerald-700"><span id="lb-personal">5</span> / 5 วัน</span>
         </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <!-- ปุ่ม 2: WFH -->
-          <a href="wfh.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-emerald-100 text-emerald-700 rounded-xl flex items-center justify-center text-base">🏠</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">WFH</p>
-              <p class="text-[10px] text-slate-400">ลงเวลา / ขออนุญาต WFH</p>
-            </div>
-          </a>
-
-          <!-- ปุ่ม 3: Leave Request (Web App) -->
-          <a href="leave.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center text-base">📝</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">Leave Request</p>
-              <p class="text-[10px] text-slate-400">ยื่นใบลาผ่าน Web App</p>
-            </div>
-          </a>
-
-          <!-- ปุ่ม 4: Leave Balance (ส่งผลกลับเป็น LINE Message โดยตรง ตาม Section 7.4) -->
-          <button onclick="sendLeaveBalanceToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
-            <div class="w-9 h-9 bg-sky-100 text-sky-700 rounded-xl flex items-center justify-center text-base">💬</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">Leave Balance</p>
-              <p class="text-[10px] text-slate-400">ส่งวันลาคงเหลือเข้า LINE</p>
-            </div>
-          </button>
-
-          <!-- ปุ่ม 5: My Attendance (ส่งสถิติรายเดือนเข้า LINE Message โดยตรง ตาม Section 08) -->
-          <button onclick="sendMyAttendanceToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
-            <div class="w-9 h-9 bg-indigo-100 text-indigo-700 rounded-xl flex items-center justify-center text-base">📊</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">My Attendance</p>
-              <p class="text-[10px] text-slate-400">ส่งสถิติเดือนนี้เข้า LINE</p>
-            </div>
-          </button>
-
-          <!-- ปุ่ม 6: Correction (Web App แจ้งลืมลงเวลา/ขอแก้ไขข้อมูล ตาม Section 6.5) -->
-          <a href="correction.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-rose-100 text-rose-700 rounded-xl flex items-center justify-center text-base">🛠️</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">Correction</p>
-              <p class="text-[10px] text-slate-400">แจ้งลืมลงเวลา / แก้เวลา</p>
-            </div>
-          </a>
-
-          <!-- ปุ่มเสริม: e-Slip สลิปเงินเดือนดิจิทัล -->
-          <a href="slip.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-purple-100 text-purple-700 rounded-xl flex items-center justify-center text-base">💳</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">e-Slip</p>
-              <p class="text-[10px] text-slate-400">ดูสลิปเงินเดือน (PIN)</p>
-            </div>
-          </a>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-800">ลาป่วยที่ได้รับค่าจ้าง</span>
+          <span class="font-bold text-emerald-700"><span id="lb-sick">30</span> / 30 วัน</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-800">ลาพักร้อน</span>
+          <span class="font-bold text-emerald-700"><span id="lb-annual">10</span> / 10 วัน</span>
         </div>
       </div>
 
-      <!-- ปุ่มเปิด QR Code ออกกองถ่าย (สำหรับ Project Leader หรือ Admin - Section 4.2) -->
-      <a id="leader-qr-link" href="location-qr.html" class="hidden bg-amber-500 hover:bg-amber-600 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm transition">
-        <div class="flex items-center space-x-3">
-          <span class="text-lg">🎬</span>
-          <div>
-            <p class="text-xs font-semibold">On Location QR — สำหรับออกกองถ่าย</p>
-            <p class="text-[10px] text-amber-100">เปิด QR Code มือถือกำหนดชื่อโปรเจกต์และเวลานัดหมายเฉพาะกอง</p>
-          </div>
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs text-slate-400">รออนุมัติ</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="lb-pending">0</span> วัน</p>
         </div>
-        <span class="text-xs">→</span>
-      </a>
+        <button onclick="sendLeaveBalanceToLine()" class="text-xs text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl font-medium transition">
+          💬 ส่งเข้าแชท LINE
+        </button>
+      </div>
+    </section>
 
-      <!-- ปุ่มสำหรับ HR / Admin (แสดงเฉพาะ Role Admin / Super Admin) -->
-      <a id="admin-link" href="admin.html" class="hidden bg-slate-800 hover:bg-slate-900 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm transition">
-        <div class="flex items-center space-x-3">
-          <span class="text-lg">⚙️</span>
-          <div>
-            <p class="text-xs font-semibold">MESATI Admin Web Dashboard</p>
-            <p class="text-[10px] text-slate-300">Daily Overview, จัดการพนักงาน, อนุมัติคำร้อง & Export Excel</p>
-          </div>
+    <!-- ================================================================== -->
+    <!-- CARD 5: MY ATTENDANCE (สถิติการทำงาน) - ตรงตามภาพที่ 5 -->
+    <!-- ================================================================== -->
+    <section id="card-my-attendance" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-4 hidden">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">My Attendance</h2>
+          <p id="att-month-label" class="text-xs text-slate-500 mt-1">พฤศจิกายน 2569</p>
         </div>
-        <span class="text-xs text-slate-300">→</span>
-      </a>
+        <button onclick="sendMyAttendanceToLine()" class="text-xs text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl font-medium transition">
+          💬 ส่งเข้าแชท LINE
+        </button>
+      </div>
 
-      <!-- ประวัติล่าสุด -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-100">
-        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">ประวัติการลงเวลาล่าสุดของคุณ</h3>
-        <div id="recent-list" class="space-y-2.5 text-sm">
-          <p class="text-xs text-slate-400 text-center py-2">ยังไม่มีประวัติการลงเวลา</p>
+      <div class="border-t border-slate-100 pt-3.5 space-y-3 text-xs">
+        <div>
+          <p class="text-slate-500">วันทำงานที่มีข้อมูลลงเวลา</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="stat-days">0</span> วัน</p>
+        </div>
+        <div>
+          <p class="text-slate-500">Early Bird</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="stat-early">0</span> ครั้ง</p>
+        </div>
+        <div>
+          <p class="text-slate-500">Late Check-in</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="stat-late-count">0</span> ครั้ง</p>
+        </div>
+        <div>
+          <p class="text-slate-500">Extra Effort</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="stat-extra">0</span> ครั้ง</p>
+        </div>
+        <div>
+          <p class="text-slate-500">Missing Check-in</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="stat-missing-in">0</span> ครั้ง</p>
+        </div>
+        <div>
+          <p class="text-slate-500">Missing Check-out</p>
+          <p class="text-sm font-bold text-slate-900 mt-0.5"><span id="stat-missing-out">0</span> ครั้ง</p>
         </div>
       </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- CARD 6: CORRECTION (Attendance Correction) - ตรงตามภาพที่ 6 -->
+    <!-- ================================================================== -->
+    <section id="card-correction" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-3.5 hidden">
+      <h2 class="text-base font-bold text-slate-900">Attendance Correction</h2>
+
+      <div class="space-y-2.5 text-sm">
+        <a href="correction.html?mode=missing_in" class="w-full option-row font-medium text-slate-800">
+          <span>แจ้งลืมเช็กอิน</span>
+        </a>
+        <a href="correction.html?mode=missing_out" class="w-full option-row font-medium text-slate-800">
+          <span>แจ้งลืมเช็กเอาต์</span>
+        </a>
+        <a href="correction.html?mode=retro" class="w-full option-row font-medium text-slate-800">
+          <span>ขอแก้ไขข้อมูลย้อนหลัง</span>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 3. Bottom 6-Button LINE Rich Menu (ตรงตามภาพบรีฟทั้ง 6 รูป) -->
+  <footer class="sticky bottom-0 z-20">
+    <div class="bg-[#141414] p-2.5 grid grid-cols-3 gap-2">
+
+      <!-- ปุ่ม 1: CHECK-IN / OUT -->
+      <button onclick="selectRichMenuTab('checkin')" id="rm-btn-checkin" class="menu-btn active py-3.5 px-2 flex flex-col items-center justify-center text-white space-y-1">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <line x1="7" y1="12" x2="17" y2="12"></line>
+        </svg>
+        <span class="text-[11px] font-bold tracking-wide uppercase">CHECK-IN / OUT</span>
+        <span class="text-[10px] text-neutral-400">ลงเวลาทำงาน</span>
+      </button>
+
+      <!-- ปุ่ม 2: WFH -->
+      <button onclick="selectRichMenuTab('wfh')" id="rm-btn-wfh" class="menu-btn py-3.5 px-2 flex flex-col items-center justify-center text-white space-y-1">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+        <span class="text-[11px] font-bold tracking-wide uppercase">WFH</span>
+        <span class="text-[10px] text-neutral-400">ทำงานนอกสถานที่</span>
+      </button>
+
+      <!-- ปุ่ม 3: LEAVE REQUEST -->
+      <button onclick="selectRichMenuTab('leave-request')" id="rm-btn-leave-request" class="menu-btn py-3.5 px-2 flex flex-col items-center justify-center text-white space-y-1">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+          <line x1="12" y1="14" x2="12" y2="18"></line>
+          <line x1="10" y1="16" x2="14" y2="16"></line>
+        </svg>
+        <span class="text-[11px] font-bold tracking-wide uppercase">LEAVE REQUEST</span>
+        <span class="text-[10px] text-neutral-400">แจ้งลา</span>
+      </button>
+
+      <!-- ปุ่ม 4: LEAVE BALANCE -->
+      <button onclick="selectRichMenuTab('leave-balance')" id="rm-btn-leave-balance" class="menu-btn py-3.5 px-2 flex flex-col items-center justify-center text-white space-y-1">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+          <circle cx="8" cy="14" r="1"></circle>
+          <circle cx="12" cy="14" r="1"></circle>
+          <circle cx="16" cy="14" r="1"></circle>
+          <circle cx="8" cy="18" r="1"></circle>
+          <circle cx="12" cy="18" r="1"></circle>
+        </svg>
+        <span class="text-[11px] font-bold tracking-wide uppercase">LEAVE BALANCE</span>
+        <span class="text-[10px] text-neutral-400">วันลาคงเหลือ</span>
+      </button>
+
+      <!-- ปุ่ม 5: MY ATTENDANCE -->
+      <button onclick="selectRichMenuTab('my-attendance')" id="rm-btn-my-attendance" class="menu-btn py-3.5 px-2 flex flex-col items-center justify-center text-white space-y-1">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="20" x2="18" y2="10"></line>
+          <line x1="12" y1="20" x2="12" y2="4"></line>
+          <line x1="6" y1="20" x2="6" y2="14"></line>
+        </svg>
+        <span class="text-[11px] font-bold tracking-wide uppercase">MY ATTENDANCE</span>
+        <span class="text-[10px] text-neutral-400">สถิติการทำงาน</span>
+      </button>
+
+      <!-- ปุ่ม 6: CORRECTION -->
+      <button onclick="selectRichMenuTab('correction')" id="rm-btn-correction" class="menu-btn py-3.5 px-2 flex flex-col items-center justify-center text-white space-y-1">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+        </svg>
+        <span class="text-[11px] font-bold tracking-wide uppercase">CORRECTION</span>
+        <span class="text-[10px] text-neutral-400">แจ้งแก้ไขข้อมูล</span>
+      </button>
+
     </div>
-  </div>
 
-  <div class="text-center pb-4 text-[11px] text-slate-400">
-    MESATI — Smart HR System • Simple, Friendly & Flexible
-  </div>
+    <!-- Employee Menu Footer Bar -->
+    <div class="bg-white py-2 text-center text-xs font-medium text-slate-700 border-t border-slate-200 flex items-center justify-center space-x-1">
+      <span>Employee Menu</span>
+      <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    </div>
+  </footer>
 
   <script>
     let currentUserId = "";
@@ -221,7 +403,7 @@
     const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office');
     const workTypeParam = urlParams.get('workType') || 'Office';
     const autoTypeParam = urlParams.get('autoType');
-    const quickViewParam = urlParams.get('quickView'); // รองรับ ?quickView=leaveBalance หรือ ?quickView=myAttendance จาก Rich Menu
+    const tabParam = urlParams.get('tab') || urlParams.get('quickView');
     const projStartParam = urlParams.get('projStart') || '';
     const projEndParam = urlParams.get('projEnd') || '';
 
@@ -232,13 +414,37 @@
       radius: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.RADIUS_METERS : 100
     };
 
-    let currentCoords = null;
+    const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+    const nowInit = new Date();
+    document.getElementById('att-month-label').innerText = `${THAI_MONTHS[nowInit.getMonth()]} ${nowInit.getFullYear() + 543}`;
+    document.getElementById('lb-year').innerText = nowInit.getFullYear() + 543;
 
     setInterval(() => {
-      const now = new Date();
-      document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
-      document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      document.getElementById('clock').innerText = new Date().toLocaleTimeString('th-TH', { hour12: false });
     }, 1000);
+
+    // สลับการ์ดแสดงผลตามปุ่มที่กดใน LINE Rich Menu ทั้ง 6 หัวข้อ
+    function selectRichMenuTab(tabKey) {
+      const tabs = ['checkin', 'wfh', 'leave-request', 'leave-balance', 'my-attendance', 'correction'];
+      tabs.forEach(k => {
+        const card = document.getElementById(`card-${k}`);
+        const btn = document.getElementById(`rm-btn-${k}`);
+        if (k === tabKey) {
+          if (card) card.classList.remove('hidden');
+          if (btn) btn.classList.add('active');
+        } else {
+          if (card) card.classList.add('hidden');
+          if (btn) btn.classList.remove('active');
+        }
+      });
+
+      // ซ่อนกล่องแจ้งเตือนชั่วคราวเมื่อสลับแท็บ
+      document.getElementById('alert-box').classList.add('hidden');
+
+      if (tabKey === 'leave-balance') {
+        loadLeaveBalanceCard();
+      }
+    }
 
     function applyServerGeofence(serverGeo) {
       if (serverGeo && serverGeo.lat && serverGeo.lng) {
@@ -278,51 +484,6 @@
       });
     }
 
-    async function checkUserLocation() {
-      const card = document.getElementById('gps-status-card');
-      const dot = document.getElementById('gps-dot');
-      const title = document.getElementById('gps-status-title');
-      const detail = document.getElementById('gps-status-detail');
-
-      card.classList.remove('hidden');
-      dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-      title.innerText = 'กำลังดึงพิกัด GPS ปัจจุบัน...';
-
-      try {
-        const pos = await getCurrentGPSPosition();
-        currentCoords = pos;
-
-        if (workTypeParam === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
-          const dist = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
-          if (dist <= geofenceConfig.radius) {
-            dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-            title.innerText = `อยู่ในพื้นที่เช็กอิน (ห่าง ${dist} เมตร)`;
-            title.className = 'text-xs font-semibold text-emerald-700';
-            detail.innerText = `โหมด: ${workTypeParam} (${branchParam}) • รัศมีไม่เกิน ${geofenceConfig.radius} ม.`;
-          } else {
-            dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-            title.innerText = `อยู่นอกพื้นที่เช็กอิน! (ห่าง ${dist.toLocaleString()} เมตร)`;
-            title.className = 'text-xs font-semibold text-rose-600';
-            detail.innerText = `ต้องอยู่ในรัศมีไม่เกิน ${geofenceConfig.radius} เมตรจากสำนักงาน`;
-          }
-        } else {
-          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-          title.innerText = `สัญญาณ GPS พร้อมใช้งาน (${workTypeParam})`;
-          title.className = 'text-xs font-semibold text-emerald-700';
-          detail.innerText = `สถานที่: ${branchParam} (${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)})`;
-        }
-        return pos;
-      } catch (err) {
-        currentCoords = null;
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-        title.innerText = 'ยังไม่ได้เปิด GPS หรือไม่อนุญาตตำแหน่ง';
-        title.className = 'text-xs font-semibold text-rose-600';
-        detail.innerText = err.message;
-        return null;
-      }
-    }
-
-    // เปิดกล้องสแกน QR Code ผ่าน LINE LIFF (Section 09: Check-in / Out)
     async function openLineQrScanner() {
       if (liff.isInClient() && liff.scanCodeV2) {
         try {
@@ -334,13 +495,30 @@
           showAlert('ไม่สามารถเปิดกล้องสแกน QR ได้: ' + err.message, 'error');
         }
       } else {
-        showAlert('💡 กรุณาเปิดกล้องสแกน QR Code จากแอป LINE บนมือถือเพื่อสแกนหน้าจอ Office หรือมือถือของ Project Leader', 'loading');
+        showAlert('💡 กรุณาเปิดผ่านแอป LINE บนมือถือเพื่อใช้กล้องสแกน QR Code หรือกดปุ่ม Check-in / Check-out ด้านล่าง', 'loading');
       }
     }
 
-    // ส่งข้อความ Leave Balance เข้าแชท LINE ทันทีตามรูปแบบ Section 7.4
+    async function loadLeaveBalanceCard() {
+      if (!currentUserId) return;
+      try {
+        const res = await fetch(`${API_URL}?action=getLeaves&userId=${encodeURIComponent(currentUserId)}`);
+        const data = await res.json();
+        if (data.status === 'success' && data.quota) {
+          document.getElementById('lb-personal').innerText = data.quota['ลากิจ'] ?? 5;
+          document.getElementById('lb-sick').innerText = data.quota['ลาป่วย'] ?? 30;
+          document.getElementById('lb-annual').innerText = data.quota['ลาพักร้อน'] ?? 10;
+
+          const pendingCount = (data.leaves || [])
+            .filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ')
+            .length;
+          document.getElementById('lb-pending').innerText = pendingCount;
+        }
+      } catch (e) {}
+    }
+
     async function sendLeaveBalanceToLine() {
-      showAlert('💬 กำลังจัดส่งข้อมูล My Leave Balance เข้าแชท LINE ของคุณ...', 'loading');
+      showAlert('💬 กำลังส่งการ์ด My Leave Balance เข้าแชท LINE...', 'loading');
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
@@ -348,24 +526,20 @@
         });
         const data = await res.json();
         if (data.status === 'success') {
-          if (liff.isInClient() && data.textMessage) {
-            try { await liff.sendMessages([{ type: 'text', text: data.textMessage }]); } catch (e) {}
+          if (liff.isInClient() && data.flexMessage) {
+            try { await liff.sendMessages([data.flexMessage]); } catch (e) {}
           }
-          showAlert(data.textMessage || '✅ ส่งข้อมูลวันลาคงเหลือเข้าแชท LINE เรียบร้อยแล้ว', 'success');
-          if (quickViewParam === 'leaveBalance' && liff.isInClient()) {
-            setTimeout(() => liff.closeWindow(), 1800);
-          }
+          showAlert('✅ ส่งการ์ด My Leave Balance เข้าแชท LINE เรียบร้อยแล้ว', 'success');
         } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถดึงข้อมูลวันลาได้'), 'error');
+          showAlert('❌ ' + (data.message || 'ไม่สามารถส่งข้อมูลได้'), 'error');
         }
       } catch (err) {
         showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
       }
     }
 
-    // ส่งข้อความ My Attendance เข้าแชท LINE ทันทีตามรูปแบบ Section 08
     async function sendMyAttendanceToLine() {
-      showAlert('📊 กำลังจัดส่งสรุปสถิติ My Attendance เข้าแชท LINE ของคุณ...', 'loading');
+      showAlert('📊 กำลังส่งการ์ด My Attendance เข้าแชท LINE...', 'loading');
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
@@ -373,15 +547,12 @@
         });
         const data = await res.json();
         if (data.status === 'success') {
-          if (liff.isInClient() && data.textMessage) {
-            try { await liff.sendMessages([{ type: 'text', text: data.textMessage }]); } catch (e) {}
+          if (liff.isInClient() && data.flexMessage) {
+            try { await liff.sendMessages([data.flexMessage]); } catch (e) {}
           }
-          showAlert(data.textMessage || '✅ ส่งข้อมูลสถิติการทำงานเข้าแชท LINE เรียบร้อยแล้ว', 'success');
-          if (quickViewParam === 'myAttendance' && liff.isInClient()) {
-            setTimeout(() => liff.closeWindow(), 1800);
-          }
+          showAlert('✅ ส่งการ์ด My Attendance เข้าแชท LINE เรียบร้อยแล้ว', 'success');
         } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถดึงสถิติได้'), 'error');
+          showAlert('❌ ' + (data.message || 'ไม่สามารถส่งข้อมูลได้'), 'error');
         }
       } catch (err) {
         showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
@@ -389,13 +560,20 @@
     }
 
     async function initApp() {
+      // ตรวจสอบพารามิเตอร์ tab หรือ quickView เพื่อเปิดการ์ดตามปุ่ม Rich Menu ที่กด
+      if (tabParam === 'wfh') selectRichMenuTab('wfh');
+      else if (tabParam === 'leaveRequest' || tabParam === 'leave-request') selectRichMenuTab('leave-request');
+      else if (tabParam === 'leaveBalance' || tabParam === 'leave-balance') selectRichMenuTab('leave-balance');
+      else if (tabParam === 'myAttendance' || tabParam === 'my-attendance') selectRichMenuTab('my-attendance');
+      else if (tabParam === 'correction') selectRichMenuTab('correction');
+      else selectRichMenuTab('checkin');
+
       try {
         await liff.init({ liffId: LIFF_ID });
         if (!liff.isLoggedIn()) { liff.login(); return; }
 
         const profile = await liff.getProfile();
         currentUserId = profile.userId;
-        if (profile.pictureUrl) document.getElementById('avatar').src = profile.pictureUrl;
 
         const res = await fetch(`${API_URL}?action=getUserInfo&userId=${currentUserId}&branch=${encodeURIComponent(branchParam)}`);
         const data = await res.json();
@@ -408,7 +586,7 @@
         } else {
           document.getElementById('emp-name').innerText = data.emp.name;
           const badge = document.getElementById('emp-id-badge');
-          badge.innerText = `${data.emp.empId} • ${data.emp.role || 'Employee'}`;
+          badge.innerText = `${data.emp.empId}`;
           badge.classList.remove('hidden');
 
           const roleLower = String(data.emp.role || '').toLowerCase();
@@ -419,51 +597,25 @@
             document.getElementById('leader-qr-link').classList.remove('hidden');
           }
 
-          document.getElementById('stats-card').classList.remove('hidden');
+          // อัปเดตตัวเลขในการ์ด My Attendance (ภาพที่ 5)
           document.getElementById('stat-days').innerText = data.stats.totalDays ?? 0;
           document.getElementById('stat-early').innerText = data.stats.earlyBirdCount ?? 0;
           document.getElementById('stat-late-count').innerText = data.stats.lateCount ?? 0;
-          document.getElementById('stat-late-mins').innerText = data.stats.lateMinutes ?? 0;
           document.getElementById('stat-extra').innerText = data.stats.extraEffortCount ?? 0;
+          document.getElementById('stat-missing-in').innerText = data.stats.missingCheckinCount ?? 0;
+          document.getElementById('stat-missing-out').innerText = data.stats.missingCheckoutCount ?? 0;
 
-          renderRecentLogs(data.stats.recentLogs);
-          document.getElementById('checkin-section').classList.remove('hidden');
+          // โหลดตัวเลขวันลาคงเหลือสำหรับการ์ด Leave Balance (ภาพที่ 4)
+          loadLeaveBalanceCard();
 
-          // รองรับการกดปุ่มจาก Rich Menu เพื่อส่ง LINE Message ทันที (Section 7.4, 08, 09)
-          if (quickViewParam === 'leaveBalance') {
-            await sendLeaveBalanceToLine();
-            return;
-          }
-          if (quickViewParam === 'myAttendance') {
-            await sendMyAttendanceToLine();
-            return;
-          }
-
-          // หากพนักงานสแกน QR Code ที่มี autoType แนบมา ให้บันทึกเวลาอัตโนมัติทันทีโดยไม่ต้องกดปุ่มซ้ำ (Section 4.1)
+          // หากสแกน QR Code มาพร้อม autoType ให้บันทึกเวลาอัตโนมัติทันที
           if (qrToken && autoTypeParam) {
-            await submitClock(autoTypeParam);
-          } else {
-            checkUserLocation();
+            await submitClock(autoTypeParam, workTypeParam);
           }
         }
       } catch (err) {
         showAlert('เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
       }
-    }
-
-    function renderRecentLogs(logs) {
-      if (!logs || logs.length === 0) return;
-      const container = document.getElementById('recent-list');
-      container.innerHTML = logs.map(log => `
-        <div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
-          <div class="flex items-center space-x-2">
-            <span class="w-2 h-2 rounded-full ${log.type === 'เข้างาน' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
-            <span class="font-medium text-slate-700 text-xs">${log.type}</span>
-            <span class="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">${log.workType || log.branch || 'Office'}</span>
-          </div>
-          <div class="text-xs text-slate-500">${log.date} • <span class="font-semibold text-slate-700">${log.time}</span></div>
-        </div>
-      `).join('');
     }
 
     async function bindAccount() {
@@ -485,36 +637,31 @@
       }
     }
 
-    async function submitClock(type) {
-      document.getElementById('checkin-section').classList.add('hidden');
+    async function submitClock(type, targetWorkType) {
+      const effectiveWorkType = targetWorkType || workTypeParam || 'Office';
       document.getElementById('missing-checkin-box').classList.add('hidden');
       showAlert('📍 กำลังตรวจสอบพิกัด GPS ก่อนลงเวลา...', 'loading');
 
       let pos = null;
       try {
         pos = await getCurrentGPSPosition();
-        currentCoords = pos;
       } catch (gpsErr) {
-        document.getElementById('checkin-section').classList.remove('hidden');
         showAlert('❌ ไม่สามารถลงเวลาได้:\n' + gpsErr.message, 'error');
-        checkUserLocation();
         return;
       }
 
-      if (workTypeParam === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
+      if (effectiveWorkType === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
         const distance = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
         if (distance > geofenceConfig.radius) {
-          document.getElementById('checkin-section').classList.remove('hidden');
           showAlert(
             `❌ ไม่อนุญาตให้${type}นอกพื้นที่!\nขณะนี้คุณอยู่ห่างจากจุดเช็กอิน ${distance.toLocaleString()} เมตร\n(รัศมีที่กำหนดคือไม่เกิน ${geofenceConfig.radius} เมตร)`,
             'error'
           );
-          checkUserLocation();
           return;
         }
       }
 
-      showAlert(`⏳ กำลังบันทึกเวลา${type} (${workTypeParam})...`, 'loading');
+      showAlert(`⏳ กำลังบันทึกเวลา${type} (${effectiveWorkType})...`, 'loading');
 
       try {
         const res = await fetch(API_URL, {
@@ -523,9 +670,9 @@
             action: 'checkin',
             userId: currentUserId,
             type: type,
-            workType: workTypeParam,
+            workType: effectiveWorkType,
             token: qrToken,
-            branch: branchParam,
+            branch: effectiveWorkType === 'WFH' ? 'WFH' : branchParam,
             projStart: projStartParam,
             projEnd: projEndParam,
             lat: pos.lat,
@@ -546,16 +693,11 @@
 
           if (data.missingCheckin) {
             document.getElementById('missing-checkin-box').classList.remove('hidden');
-            document.getElementById('checkin-section').classList.remove('hidden');
-          } else {
-            setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2800);
           }
         } else {
-          document.getElementById('checkin-section').classList.remove('hidden');
           showAlert('❌ ' + data.message, 'error');
         }
       } catch (err) {
-        document.getElementById('checkin-section').classList.remove('hidden');
         showAlert('❌ เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
       }
     }
@@ -563,10 +705,11 @@
     function showAlert(msg, type) {
       const box = document.getElementById('alert-box');
       box.innerText = msg;
-      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
-      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
-      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
-      else box.classList.add('bg-slate-100', 'text-slate-600');
+      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-white', 'text-slate-700', 'border-slate-200');
+      box.classList.add('border');
+      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
+      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+      else box.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
     }
 
     initApp();
