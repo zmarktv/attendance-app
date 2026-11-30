@@ -140,6 +140,12 @@ function doGet(e) {
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || "{}");
+
+    // 1. รองรับ LINE Messaging API Webhook Events (เมื่อพนักงานกดปุ่มบน LINE Rich Menu ในห้องแชท)
+    if (body.events && Array.isArray(body.events)) {
+      return jsonResponse(handleLineWebhookEvents(body.events));
+    }
+
     const action = body.action || "";
 
     if (action === "bind") return jsonResponse(handleBindAccount(body));
@@ -157,6 +163,7 @@ function doPost(e) {
     if (action === "sendMissingCheckoutReminders") return jsonResponse(handleSendMissingCheckoutReminders());
     if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
     if (action === "sendMyAttendanceMessage") return jsonResponse(handleSendMyAttendanceMessage(body));
+    if (action === "sendRichMenuCard") return jsonResponse(handleSendRichMenuCard(body));
     if (action === "verifyPin") return jsonResponse(handleVerifyPin(body));
 
     return jsonResponse({ status: "error", message: "Unknown action: " + action });
@@ -166,7 +173,7 @@ function doPost(e) {
 }
 
 // ============================================================================
-// 💬 ระบบส่งแจ้งเตือนเข้าแชท LINE OA (LINE Messaging API Push Message)
+// 💬 ระบบ LINE Webhook & ส่งการ์ดข้อความทั้ง 6 หัวข้อเข้าห้องแชท LINE OA โดยตรง
 // ============================================================================
 
 function getLineAccessToken() {
@@ -213,6 +220,344 @@ function sendLinePushMessage(toUserId, messagesArray) {
   } catch (err) {
     return false;
   }
+}
+
+/**
+ * ตอบกลับข้อความทันทีด้วย replyToken (ฟรี ไม่เสียโควตา Push Message ของ LINE OA)
+ */
+function sendLineReplyMessage(replyToken, messagesArray) {
+  const token = getLineAccessToken();
+  if (!token || !replyToken) return false;
+
+  try {
+    const res = UrlFetchApp.fetch("https://api.line.me/v2/bot/message/reply", {
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify({
+        replyToken: replyToken,
+        messages: messagesArray
+      }),
+      muteHttpExceptions: true
+    });
+    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
+ * สร้างการ์ด Flex Message ในห้องแชท LINE ตามปุ่มที่กดจาก LINE Rich Menu ทั้ง 6 หัวข้อ
+ */
+function buildRichMenuFlexCard(menuKey, userId) {
+  const baseUrl = getAppBaseUrl();
+  const key = String(menuKey || "").trim().toLowerCase();
+
+  // 1. CHECK-IN / OUT -> การ์ด QR Code Scanner (ตรงตามภาพบรีฟที่ 1)
+  if (key === "checkin" || key === "check-in / out" || key === "ลงเวลาทำงาน") {
+    return {
+      type: "flex",
+      altText: "QR Code Scanner — สแกน QR Code ที่หน้าจอสำนักงานหรือมือถือ Project Leader",
+      contents: {
+        type: "bubble",
+        body: {
+          type: "box",
+          layout: "vertical",
+          paddingAll: "24px",
+          spacing: "md",
+          action: { type: "uri", label: "Scan QR", uri: "https://line.me/R/nv/QRCodeReader" },
+          contents: [
+            {
+              type: "text",
+              text: "[ - ]",
+              size: "xl",
+              weight: "bold",
+              align: "center",
+              color: "#0F172A"
+            },
+            {
+              type: "box",
+              layout: "vertical",
+              spacing: "xs",
+              margin: "md",
+              contents: [
+                { type: "text", text: "QR Code Scanner", weight: "bold", size: "md", color: "#0F172A" },
+                { type: "text", text: "สแกน QR Code ที่หน้าจอสำนักงานหรือมือถือ Project Leader", size: "xs", color: "#334155", wrap: true }
+              ]
+            }
+          ]
+        }
+      }
+    };
+  }
+
+  // 2. WFH -> การ์ด Work From Home 3 ตัวเลือก (ตรงตามภาพบรีฟที่ 2)
+  if (key === "wfh" || key === "ทำงานนอกสถานที่" || key === "work from home") {
+    return {
+      type: "flex",
+      altText: "Work From Home — เลือกรายการลงเวลานอกสถานที่",
+      contents: {
+        type: "bubble",
+        body: {
+          type: "box",
+          layout: "vertical",
+          paddingAll: "20px",
+          spacing: "md",
+          contents: [
+            { type: "text", text: "Work From Home", weight: "bold", size: "md", color: "#0F172A" },
+            {
+              type: "box",
+              layout: "vertical",
+              spacing: "sm",
+              contents: [
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                   cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "WFH Check-in + Location", uri: baseUrl + "/wfh.html?auto=checkin" },
+                  contents: [
+                    { type: "text", text: "-> WFH Check-in + Location", size: "sm", color: "#0F172A", weight: "regular" }
+                  ]
+                },
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "WFH Check-out", uri: baseUrl + "/wfh.html?auto=checkout" },
+                  contents: [
+                    { type: "text", text: "[-> WFH Check-out", size: "sm", color: "#0F172A", weight: "regular" }
+                  ]
+                },
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "ขออนุญาต WFH", uri: baseUrl + "/wfh.html" },
+                  contents: [
+                    { type: "text", text: "ขออนุญาต WFH", size: "sm", color: "#0F172A", weight: "regular" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    };
+  }
+
+  // 3. LEAVE REQUEST -> การ์ด Leave Request เลือกประเภทการลา 3 ปุ่ม (ตรงตามภาพบรีฟที่ 3)
+  if (key === "leave-request" || key === "leaverequest" || key === "leave request" || key === "แจ้งลา") {
+    return {
+      type: "flex",
+      altText: "Leave Request — เลือกประเภทการลาที่ต้องการยื่นคำร้อง",
+      contents: {
+        type: "bubble",
+        body: {
+          type: "box",
+          layout: "vertical",
+          paddingAll: "20px",
+          spacing: "md",
+          contents: [
+            {
+              type: "box",
+              layout: "vertical",
+              spacing: "xxs",
+              contents: [
+                { type: "text", text: "Leave Request", weight: "bold", size: "md", color: "#0F172A" },
+                { type: "text", text: "เลือกประเภทการลาที่ต้องการยื่นคำร้อง", size: "sm", color: "#1E293B" }
+              ]
+            },
+            {
+              type: "box",
+              layout: "vertical",
+              spacing: "sm",
+              contents: [
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "ลากิจ — Personal Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลากิจ") },
+                  contents: [
+                    { type: "text", text: "ลากิจ — Personal Leave", size: "sm", color: "#0F172A" }
+                  ]
+                },
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "ลาป่วย — Sick Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาป่วย") },
+                  contents: [
+                    { type: "text", text: "ลาป่วย — Sick Leave", size: "sm", color: "#0F172A" }
+                  ]
+                },
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "ลาพักร้อน — Annual Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาพักร้อน") },
+                  contents: [
+                    { type: "text", text: "ลาพักร้อน — Annual Leave", size: "sm", color: "#0F172A" }
+                  ]
+                }
+              ]
+            },
+            {
+              type: "text",
+              text: "ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด",
+              size: "xs",
+              color: "#64748B",
+              wrap: true
+            }
+          ]
+        }
+      }
+    };
+  }
+
+  // 4. LEAVE BALANCE -> การ์ด My Leave Balance (ตรงตามภาพบรีฟที่ 4)
+  if (key === "leave-balance" || key === "leavebalance" || key === "leave balance" || key === "วันลาคงเหลือ") {
+    const res = buildLeaveBalanceFlexMessage(userId);
+    return res;
+  }
+
+  // 5. MY ATTENDANCE -> การ์ด My Attendance (ตรงตามภาพบรีฟที่ 5)
+  if (key === "my-attendance" || key === "myattendance" || key === "my attendance" || key === "สถิติการทำงาน") {
+    const res = buildMyAttendanceFlexMessage(userId);
+    return res;
+  }
+
+  // 6. CORRECTION -> การ์ด Attendance Correction 3 ตัวเลือก (ตรงตามภาพบรีฟที่ 6)
+  if (key === "correction" || key === "attendance correction" || key === "แจ้งแก้ไขข้อมูล") {
+    return {
+      type: "flex",
+      altText: "Attendance Correction — แจ้งแก้ไขข้อมูลเวลาทำงาน",
+      contents: {
+        type: "bubble",
+        body: {
+          type: "box",
+          layout: "vertical",
+          paddingAll: "20px",
+          spacing: "md",
+          contents: [
+            { type: "text", text: "Attendance Correction", weight: "bold", size: "md", color: "#0F172A" },
+            {
+              type: "box",
+              layout: "vertical",
+              spacing: "sm",
+              contents: [
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "แจ้งลืมเช็กอิน", uri: baseUrl + "/correction.html?mode=missing_in" },
+                  contents: [
+                    { type: "text", text: "แจ้งลืมเช็กอิน", size: "sm", color: "#0F172A" }
+                  ]
+                },
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "แจ้งลืมเช็กเอาต์", uri: baseUrl + "/correction.html?mode=missing_out" },
+                  contents: [
+                    { type: "text", text: "แจ้งลืมเช็กเอาต์", size: "sm", color: "#0F172A" }
+                  ]
+                },
+                {
+                  type: "box",
+                  layout: "horizontal",
+                  paddingAll: "14px",
+                  cornerRadius: "10px",
+                  borderWidth: "1px",
+                  borderColor: "#E2E8F0",
+                  action: { type: "uri", label: "ขอแก้ไขข้อมูลย้อนหลัง", uri: baseUrl + "/correction.html?mode=retro" },
+                  contents: [
+                    { type: "text", text: "ขอแก้ไขข้อมูลย้อนหลัง", size: "sm", color: "#0F172A" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    };
+  }
+
+  return null;
+}
+
+/**
+ * รับ Event จาก LINE Messaging API Webhook เมื่อพนักงานกดปุ่ม Rich Menu (แบบข้อความ หรือ Postback)
+ */
+function handleLineWebhookEvents(events) {
+  events.forEach(function(ev) {
+    const replyToken = ev.replyToken;
+    const userId = (ev.source && ev.source.userId) || "";
+    let triggerKey = "";
+
+    if (ev.type === "message" && ev.message && ev.message.type === "text") {
+      triggerKey = String(ev.message.text || "").trim();
+    } else if (ev.type === "postback" && ev.postback && ev.postback.data) {
+      triggerKey = String(ev.postback.data || "").replace(/^menu=/i, "").trim();
+    }
+
+    if (triggerKey && replyToken) {
+      const flexCard = buildRichMenuFlexCard(triggerKey, userId);
+      if (flexCard) {
+        sendLineReplyMessage(replyToken, [flexCard]);
+      }
+    }
+  });
+
+  return { status: "ok" };
+}
+
+/**
+ * ส่งการ์ดของปุ่ม Rich Menu เข้าห้องแชท LINE (รองรับกรณีผูก Rich Menu เป็นลิงก์ LIFF ?chatAction=...)
+ */
+function handleSendRichMenuCard(body) {
+  const userId = String(body.userId || "").trim();
+  const menuKey = String(body.menuKey || "").trim();
+  const flexCard = buildRichMenuFlexCard(menuKey, userId);
+
+  if (!flexCard) {
+    return { status: "error", message: "ไม่พบรูปแบบการ์ดสำหรับหัวข้อ: " + menuKey };
+  }
+
+  if (userId) {
+    sendLinePushMessage(userId, [flexCard]);
+  }
+
+  return {
+    status: "success",
+    flexMessage: flexCard
+  };
 }
 
 function handleSaveLineToken(body) {
@@ -469,25 +814,21 @@ function handleSendMissingCheckoutReminders() {
 // ============================================================================
 
 /**
- * ส่งการ์ด Flex Message "My Leave Balance" เข้าแชท LINE ของพนักงานโดยตรง (ตรงตามภาพบรีฟที่ 4)
+ * สร้าง Flex Message Bubble สำหรับ "My Leave Balance" (ตรงตามภาพบรีฟที่ 4)
  */
-function handleSendLeaveBalanceMessage(body) {
-  const leaveData = handleGetLeaves(body.userId);
-  if (leaveData.status !== "success") {
-    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนตรวจสอบวันลา" };
-  }
-
+function buildLeaveBalanceFlexMessage(userId) {
+  const leaveData = handleGetLeaves(userId);
   const now = new Date();
   const thaiYear = now.getFullYear() + 543;
-  const q = leaveData.quota;
-  const pendingDays = (leaveData.leaves || [])
+  const q = (leaveData && leaveData.quota) ? leaveData.quota : DEFAULT_QUOTA;
+  const pendingDays = (leaveData && leaveData.leaves ? leaveData.leaves : [])
     .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
     .reduce(function(sum, l) {
       const isHalf = String(l.reason || "").indexOf("ครึ่งวัน") !== -1;
       return sum + (isHalf ? 0.5 : countWorkingDays(l.startDate, l.endDate));
     }, 0);
 
-  const flexMsg = {
+  return {
     type: "flex",
     altText: "My Leave Balance — สิทธิ์วันลาประจำปี " + thaiYear,
     contents: {
@@ -553,9 +894,11 @@ function handleSendLeaveBalanceMessage(body) {
       }
     }
   };
+}
 
+function handleSendLeaveBalanceMessage(body) {
+  const flexMsg = buildLeaveBalanceFlexMessage(body.userId);
   sendLinePushMessage(body.userId, [flexMsg]);
-
   return {
     status: "success",
     flexMessage: flexMsg
@@ -563,19 +906,17 @@ function handleSendLeaveBalanceMessage(body) {
 }
 
 /**
- * ส่งการ์ด Flex Message "My Attendance" เข้าแชท LINE ของพนักงานโดยตรง (ตรงตามภาพบรีฟที่ 5)
+ * สร้าง Flex Message Bubble สำหรับ "My Attendance" (ตรงตามภาพบรีฟที่ 5)
  */
-function handleSendMyAttendanceMessage(body) {
-  const emp = findEmployeeByUserId(body.userId);
-  if (!emp) {
-    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนตรวจสอบสถิติ" };
-  }
-
-  const stats = getEmployeeMonthlyStats(emp.empId);
+function buildMyAttendanceFlexMessage(userId) {
+  const emp = findEmployeeByUserId(userId);
+  const stats = emp ? getEmployeeMonthlyStats(emp.empId) : {
+    totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+  };
   const now = new Date();
   const monthLabel = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
 
-  const flexMsg = {
+  return {
     type: "flex",
     altText: "My Attendance — " + monthLabel,
     contents: {
@@ -655,9 +996,11 @@ function handleSendMyAttendanceMessage(body) {
       }
     }
   };
+}
 
+function handleSendMyAttendanceMessage(body) {
+  const flexMsg = buildMyAttendanceFlexMessage(body.userId);
   sendLinePushMessage(body.userId, [flexMsg]);
-
   return {
     status: "success",
     flexMessage: flexMsg

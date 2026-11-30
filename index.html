@@ -403,7 +403,8 @@
     const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office');
     const workTypeParam = urlParams.get('workType') || 'Office';
     const autoTypeParam = urlParams.get('autoType');
-    const tabParam = urlParams.get('tab') || urlParams.get('quickView');
+    const chatActionParam = urlParams.get('chatAction'); // เมื่อกดจาก Rich Menu แบบลิงก์ ให้ส่งการ์ดเข้าแชท LINE ทันทีแล้วปิดหน้าต่าง
+    const tabParam = urlParams.get('tab') || urlParams.get('quickView') || chatActionParam;
     const projStartParam = urlParams.get('projStart') || '';
     const projEndParam = urlParams.get('projEnd') || '';
 
@@ -559,6 +560,29 @@
       }
     }
 
+    async function sendRichMenuCardToChat(menuKey, autoClose) {
+      showAlert('💬 กำลังส่งการ์ดข้อความเข้าห้องแชท LINE...', 'loading');
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'sendRichMenuCard', userId: currentUserId, menuKey: menuKey })
+        });
+        const data = await res.json();
+        if (data.status === 'success' && data.flexMessage) {
+          if (liff.isInClient()) {
+            try { await liff.sendMessages([data.flexMessage]); } catch (e) {}
+            if (autoClose) {
+              liff.closeWindow();
+              return;
+            }
+          }
+          showAlert('✅ ส่งการ์ดข้อความเข้าแชท LINE เรียบร้อยแล้ว', 'success');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
     async function initApp() {
       // ตรวจสอบพารามิเตอร์ tab หรือ quickView เพื่อเปิดการ์ดตามปุ่ม Rich Menu ที่กด
       if (tabParam === 'wfh') selectRichMenuTab('wfh');
@@ -607,6 +631,12 @@
 
           // โหลดตัวเลขวันลาคงเหลือสำหรับการ์ด Leave Balance (ภาพที่ 4)
           loadLeaveBalanceCard();
+
+          // หากกดมาจาก Rich Menu แบบ ?chatAction=... ให้ส่งการ์ด Flex Message เข้าห้องแชท LINE แล้วพับหน้าจอลงทันที
+          if (chatActionParam) {
+            await sendRichMenuCardToChat(chatActionParam, true);
+            return;
+          }
 
           // หากสแกน QR Code มาพร้อม autoType ให้บันทึกเวลาอัตโนมัติทันที
           if (qrToken && autoTypeParam) {
