@@ -1,0 +1,560 @@
+/**
+ * ============================================================================
+ * 🕒 LINE LIFF Attendance & Mini-HR System - Google Apps Script Backend (Code.gs)
+ * ============================================================================
+ * วิธีติดตั้ง:
+ * 1. เปิดไฟล์ Google Sheets (`Attendance_System`)
+ * 2. ไปที่เมนู Extensions (ส่วนขยาย) > Apps Script
+ * 3. นำโค้ดทั้งหมดในไฟล์นี้ไปวางแทนที่ใน `Code.gs`
+ * 4. (แนะนำ) กดรันฟังก์ชัน `setupSheets()` 1 ครั้งเพื่อสร้างแท็บและหัวคอลัมน์อัตโนมัติ
+ * 5. กด Deploy > New deployment > เลือกประเภท Web app
+ *    - Execute as: Me
+ *    - Who has access: Anyone
+ * 6. คัดลอก Web App URL (/exec) ไปใส่ในไฟล์ `js/config.js`
+ * ============================================================================
+ */
+
+const TIMEZONE = "Asia/Bangkok";
+const QR_TOKEN_TTL_SECONDS = 90; // อนุโลมเวลาให้รหัส QR มีอายุ 90 วินาที (หน้าจอรีเฟรชทุก 30 วินาที)
+const DEFAULT_QUOTA = {
+  "ลาป่วย": 30,
+  "ลากิจ": 6,
+  "ลาพักร้อน": 6
+};
+
+/**
+ * ฟังก์ชันช่วยสร้างแท็บและหัวตารางอัตโนมัติตามโครงสร้างมาตรฐาน
+ */
+function setupSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  const schema = {
+    "Employees": ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"],
+    "QR_Tokens": ["Token", "ExpireTime", "Branch"],
+    "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"],
+    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]
+  };
+
+  Object.keys(schema).forEach(sheetName => {
+    let sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(sheetName);
+    }
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(schema[sheetName]);
+      if (sheetName === "Employees") {
+        // เพิ่มข้อมูลตัวอย่างแถวแรก
+        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "Admin", "1234", 25000, 1500]);
+        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "Staff", "1234", 18000, 1000]);
+      }
+    }
+  });
+}
+
+/**
+ * รองรับ GET Request:
+ * - ?action=getUserInfo&userId=...
+ * - ?action=generateQR&branch=...&token=...
+ * - ?action=getLeaves&userId=...
+ * - ?action=getAdminData
+ */
+function doGet(e) {
+  try {
+    const action = (e && e.parameter && e.parameter.action) || "";
+
+    if (action === "getUserInfo") {
+      return jsonResponse(handleGetUserInfo(e.parameter.userId));
+    }
+    if (action === "generateQR") {
+      return jsonResponse(handleGenerateQR(e.parameter.branch, e.parameter.token));
+    }
+    if (action === "getLeaves") {
+      return jsonResponse(handleGetLeaves(e.parameter.userId));
+    }
+    if (action === "getAdminData") {
+      return jsonResponse(handleGetAdminData());
+    }
+
+    return jsonResponse({ status: "ok", message: "Attendance & Mini-HR API is running" });
+  } catch (err) {
+    return jsonResponse({ status: "error", message: err.message });
+  }
+}
+
+/**
+ * รองรับ POST Request:
+ * - action: 'bind'
+ * - action: 'checkin'
+ * - action: 'submitLeave'
+ * - action: 'updateLeaveStatus'
+ * - action: 'verifyPin'
+ */
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents || "{}");
+    const action = body.action || "";
+
+    if (action === "bind") {
+      return jsonResponse(handleBindAccount(body));
+    }
+    if (action === "checkin") {
+      return jsonResponse(handleCheckin(body));
+    }
+    if (action === "submitLeave") {
+      return jsonResponse(handleSubmitLeave(body));
+    }
+    if (action === "updateLeaveStatus") {
+      return jsonResponse(handleUpdateLeaveStatus(body));
+    }
+    if (action === "verifyPin") {
+      return jsonResponse(handleVerifyPin(body));
+    }
+
+    return jsonResponse({ status: "error", message: "Unknown action: " + action });
+  } catch (err) {
+    return jsonResponse({ status: "error", message: err.message });
+  }
+}
+
+// ============================================================================
+// 1. ข้อมูลพนักงาน & การผูกบัญชี LINE (Employees)
+// ============================================================================
+
+function findEmployeeByUserId(userId) {
+  if (!userId) return null;
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN"]);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === String(userId).trim()) {
+      return {
+        rowIndex: i + 1,
+        userId: String(rows[i][0]).trim(),
+        empId: String(rows[i][1]).trim(),
+        name: String(rows[i][2]).trim(),
+        role: String(rows[i][3] || "Staff").trim(),
+        pin: String(rows[i][4] || "1234").trim(),
+        baseSalary: Number(rows[i][5] || 18000),
+        allowance: Number(rows[i][6] || 0)
+      };
+    }
+  }
+  return null;
+}
+
+function handleGetUserInfo(userId) {
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    return { status: "unregistered" };
+  }
+
+  const stats = getEmployeeMonthlyStats(emp.empId);
+  return {
+    status: "success",
+    emp: {
+      empId: emp.empId,
+      name: emp.name,
+      role: emp.role
+    },
+    stats: stats
+  };
+}
+
+function handleBindAccount(body) {
+  const userId = String(body.userId || "").trim();
+  const empIdInput = String(body.empId || "").trim().toUpperCase();
+
+  if (!userId || !empIdInput) {
+    return { status: "error", message: "ข้อมูลไม่ครบถ้วน กรุณาลองใหม่อีกครั้ง" };
+  }
+
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN"]);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    const rowUserId = String(rows[i][0]).trim();
+    const rowEmpId = String(rows[i][1]).trim().toUpperCase();
+
+    if (rowEmpId === empIdInput) {
+      if (rowUserId && rowUserId !== userId) {
+        return { status: "error", message: "รหัสพนักงานนี้ถูกผูกกับบัญชี LINE อื่นไปแล้ว" };
+      }
+      sheet.getRange(i + 1, 1).setValue(userId);
+      return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
+    }
+  }
+
+  return { status: "error", message: "ไม่พบรหัสพนักงาน " + empIdInput + " ในฐานข้อมูล" };
+}
+
+// ============================================================================
+// 2. ระบบสร้าง Dynamic QR Code & ลงเวลาเข้า-ออกงาน (QR_Tokens & Logs)
+// ============================================================================
+
+function handleGenerateQR(branch, clientToken) {
+  const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch"]);
+  const branchName = String(branch || "Main_Branch").trim();
+  const token = clientToken || ("QR-" + Utilities.getUuid().slice(0, 8).toUpperCase());
+  const now = new Date();
+  const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
+
+  // ล้าง Token ที่หมดอายุแล้วเพื่อไม่ให้ชีตบวม
+  const rows = sheet.getDataRange().getValues();
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const exp = new Date(rows[i][1]);
+    if (isNaN(exp.getTime()) || exp.getTime() < now.getTime()) {
+      sheet.deleteRow(i + 1);
+    }
+  }
+
+  sheet.appendRow([token, expireTime.toISOString(), branchName]);
+  return {
+    status: "success",
+    token: token,
+    branch: branchName,
+    expireTime: expireTime.toISOString()
+  };
+}
+
+function validateDynamicToken(token) {
+  if (!token) return true; // กรณีอนุญาตให้ลงเวลาผ่านเมนู Rich Menu โดยไม่มี token
+  const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch"]);
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date();
+
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (String(rows[i][0]).trim() === String(token).trim()) {
+      const exp = new Date(rows[i][1]);
+      if (!isNaN(exp.getTime()) && exp.getTime() >= now.getTime()) {
+        return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
+function handleCheckin(body) {
+  const emp = findEmployeeByUserId(body.userId);
+  if (!emp) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
+  }
+
+  const type = String(body.type || "เข้างาน").trim();
+  const branch = String(body.branch || "Main_Branch").trim();
+  const token = body.token ? String(body.token).trim() : "";
+
+  // ตรวจสอบความถูกต้องของ Dynamic QR Token (ถ้าสแกนมาจากจุด QR)
+  if (token && !validateDynamicToken(token)) {
+    return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
+  }
+
+  const now = new Date();
+  const dateStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
+  const timeStr = Utilities.formatDate(now, TIMEZONE, "HH:mm:ss");
+  const gpsStr = (body.lat && body.lng) ? (body.lat + "," + body.lng) : "-";
+
+  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"]);
+  logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, emp.name, type, branch, gpsStr]);
+
+  return {
+    status: "success",
+    message: "บันทึก" + type + "สำเร็จ (" + emp.name + ")",
+    date: dateStr,
+    time: timeStr
+  };
+}
+
+function getEmployeeMonthlyStats(empId) {
+  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"]);
+  const rows = logSheet.getDataRange().getValues();
+  const now = new Date();
+  const currentMonthYear = Utilities.formatDate(now, TIMEZONE, "MM/yyyy");
+
+  const uniqueDays = new Set();
+  const empLogs = [];
+
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const rowEmpId = String(rows[i][3]).trim();
+    if (rowEmpId !== empId) continue;
+
+    const dateVal = formatSheetDate(rows[i][1]);
+    const timeVal = formatSheetTime(rows[i][2]);
+    const typeVal = String(rows[i][5]).trim();
+
+    if (typeVal === "เข้างาน" && dateVal.endsWith(currentMonthYear)) {
+      uniqueDays.add(dateVal);
+    }
+
+    if (empLogs.length < 5) {
+      empLogs.push({
+        date: dateVal,
+        time: timeVal,
+        type: typeVal,
+        branch: String(rows[i][6] || "").trim()
+      });
+    }
+  }
+
+  return {
+    totalDays: uniqueDays.size,
+    recentLogs: empLogs
+  };
+}
+
+// ============================================================================
+// 3. ระบบลางาน (เฟส 2 - แท็บ Leaves)
+// ============================================================================
+
+function handleGetLeaves(userId) {
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    return { status: "unregistered" };
+  }
+
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const rows = leaveSheet.getDataRange().getValues();
+
+  const quota = Object.assign({}, DEFAULT_QUOTA);
+  const myLeaves = [];
+
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const rowEmpId = String(rows[i][1]).trim();
+    if (rowEmpId !== emp.empId) continue;
+
+    const leaveId = String(rows[i][0]).trim();
+    const leaveType = String(rows[i][3]).trim();
+    const startDate = formatSheetDateISO(rows[i][4]);
+    const endDate = formatSheetDateISO(rows[i][5]);
+    const status = String(rows[i][6] || "Pending").trim();
+
+    // หักโควตาเฉพาะใบลาที่อนุมัติแล้ว (Approved)
+    if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
+      const days = countInclusiveDays(startDate, endDate);
+      quota[leaveType] = Math.max(0, quota[leaveType] - days);
+    }
+
+    myLeaves.push({
+      leaveId: leaveId,
+      leaveType: leaveType,
+      startDate: startDate,
+      endDate: endDate,
+      status: status
+    });
+  }
+
+  return {
+    status: "success",
+    emp: { empId: emp.empId, name: emp.name, role: emp.role },
+    quota: quota,
+    leaves: myLeaves
+  };
+}
+
+function handleSubmitLeave(body) {
+  const emp = findEmployeeByUserId(body.userId);
+  if (!emp) {
+    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนยื่นใบลา" };
+  }
+
+  const leaveType = String(body.leaveType || "ลาป่วย").trim();
+  const startDate = String(body.startDate || "").trim();
+  const endDate = String(body.endDate || "").trim();
+
+  if (!startDate || !endDate) {
+    return { status: "error", message: "กรุณาระบุวันที่ลาให้ครบถ้วน" };
+  }
+
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const leaveId = "LV" + Utilities.formatDate(new Date(), TIMEZONE, "yyMMddHHmmss");
+
+  leaveSheet.appendRow([
+    leaveId,
+    emp.empId,
+    emp.name,
+    leaveType,
+    "'" + startDate,
+    "'" + endDate,
+    "Pending"
+  ]);
+
+  return {
+    status: "success",
+    leaveId: leaveId,
+    message: "ส่งคำขอ" + leaveType + "เรียบร้อยแล้ว รอ HR อนุมัติ"
+  };
+}
+
+function handleUpdateLeaveStatus(body) {
+  const leaveId = String(body.leaveId || "").trim();
+  const newStatus = String(body.status || "").trim();
+
+  if (!leaveId || !newStatus) {
+    return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
+  }
+
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const rows = leaveSheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === leaveId) {
+      leaveSheet.getRange(i + 1, 7).setValue(newStatus);
+      return { status: "success", message: "อัปเดตสถานะใบลาเรียบร้อยแล้ว" };
+    }
+  }
+
+  return { status: "error", message: "ไม่พบรหัสใบลา " + leaveId };
+}
+
+// ============================================================================
+// 4. ระบบ HR Admin Dashboard & สลิปเงินเดือน e-Slip (เฟส 3)
+// ============================================================================
+
+function handleGetAdminData() {
+  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN"]);
+  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"]);
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+
+  const empRows = empSheet.getDataRange().getValues();
+  const employees = [];
+  for (let i = 1; i < empRows.length; i++) {
+    if (!empRows[i][1]) continue;
+    employees.push({
+      bound: Boolean(String(empRows[i][0]).trim()),
+      empId: String(empRows[i][1]).trim(),
+      name: String(empRows[i][2]).trim(),
+      role: String(empRows[i][3] || "Staff").trim()
+    });
+  }
+
+  const logRows = logSheet.getDataRange().getValues();
+  const logs = [];
+  for (let i = logRows.length - 1; i >= 1 && logs.length < 100; i--) {
+    logs.push({
+      date: formatSheetDate(logRows[i][1]),
+      time: formatSheetTime(logRows[i][2]),
+      empId: String(logRows[i][3]).trim(),
+      name: String(logRows[i][4]).trim(),
+      type: String(logRows[i][5]).trim(),
+      branch: String(logRows[i][6] || "").trim(),
+      gps: String(logRows[i][7] || "").trim()
+    });
+  }
+
+  const leaveRows = leaveSheet.getDataRange().getValues();
+  const leaves = [];
+  for (let i = leaveRows.length - 1; i >= 1; i--) {
+    if (!leaveRows[i][0]) continue;
+    leaves.push({
+      leaveId: String(leaveRows[i][0]).trim(),
+      empId: String(leaveRows[i][1]).trim(),
+      name: String(leaveRows[i][2]).trim(),
+      leaveType: String(leaveRows[i][3]).trim(),
+      startDate: formatSheetDateISO(leaveRows[i][4]),
+      endDate: formatSheetDateISO(leaveRows[i][5]),
+      status: String(leaveRows[i][6] || "Pending").trim()
+    });
+  }
+
+  return {
+    status: "success",
+    todayDate: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy"),
+    employees: employees,
+    logs: logs,
+    leaves: leaves
+  };
+}
+
+function handleVerifyPin(body) {
+  const emp = findEmployeeByUserId(body.userId);
+  if (!emp) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงานที่ผูกกับบัญชี LINE นี้" };
+  }
+
+  const inputPin = String(body.pin || "").trim();
+  if (inputPin !== emp.pin) {
+    return { status: "error", message: "รหัส PIN ไม่ถูกต้อง กรุณาลองอีกครั้ง" };
+  }
+
+  const stats = getEmployeeMonthlyStats(emp.empId);
+  const leaveData = handleGetLeaves(body.userId);
+  const approvedLeaves = (leaveData.leaves || []).filter(l => l.status === "Approved" || l.status === "อนุมัติ").length;
+
+  // คำนวณเงินเดือน (หากมีคอลัมน์ BaseSalary/Allowance ในชีต Employees จะนำมาใช้ทันที)
+  const baseSalary = emp.baseSalary > 0 ? emp.baseSalary : 18000;
+  const allowance = emp.allowance > 0 ? emp.allowance : (stats.totalDays * 100);
+  const sso = Math.min(750, Math.round(baseSalary * 0.05));
+  const tax = 0;
+  const netPay = baseSalary + allowance - sso - tax;
+
+  const thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+  const now = new Date();
+  const periodStr = thaiMonths[now.getMonth()] + " " + (now.getFullYear() + 543);
+
+  return {
+    status: "success",
+    slip: {
+      empId: emp.empId,
+      name: emp.name,
+      role: emp.role,
+      period: periodStr,
+      workDays: stats.totalDays,
+      leaveCount: approvedLeaves,
+      baseSalary: baseSalary,
+      allowance: allowance,
+      sso: sso,
+      tax: tax,
+      netPay: netPay
+    }
+  };
+}
+
+// ============================================================================
+// Helper Functions
+// ============================================================================
+
+function getOrCreateSheet(name, headers) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    if (headers && headers.length > 0) {
+      sheet.appendRow(headers);
+    }
+  }
+  return sheet;
+}
+
+function formatSheetDate(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, TIMEZONE, "dd/MM/yyyy");
+  }
+  return String(val || "").replace(/^'/, "").trim();
+}
+
+function formatSheetDateISO(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, TIMEZONE, "yyyy-MM-dd");
+  }
+  return String(val || "").replace(/^'/, "").trim();
+}
+
+function formatSheetTime(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, TIMEZONE, "HH:mm:ss");
+  }
+  return String(val || "").replace(/^'/, "").trim();
+}
+
+function countInclusiveDays(startStr, endStr) {
+  const s = new Date(startStr);
+  const e = new Date(endStr);
+  if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return 1;
+  return Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+}
+
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}

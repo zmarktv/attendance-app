@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>HR Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="js/config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #F1F5F9; color: #334155; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between max-w-4xl mx-auto">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white px-6 py-5 rounded-b-3xl shadow-md">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center space-x-3">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-xl">
+          🛠️
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="text-lg font-bold tracking-tight">HR Admin Dashboard</h1>
+            <span class="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-semibold uppercase">Live</span>
+          </div>
+          <p id="admin-welcome" class="text-xs text-slate-400">ระบบบริหารเวลาเข้างาน ตรวจสอบคนมาสาย และอนุมัติใบลา</p>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-2">
+        <a href="qr.html" target="_blank" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl border border-slate-700 transition">
+          🖥️ จุดสแกน QR
+        </a>
+        <a href="index.html" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl border border-slate-700 transition">
+          ← หน้าพนักงาน
+        </a>
+        <button onclick="loadDashboardData()" class="text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-medium px-3.5 py-2 rounded-xl transition">
+          🔄 รีเฟรชข้อมูล
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary Metric Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
+      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
+        <p class="text-[11px] text-slate-400">พนักงานทั้งหมด</p>
+        <p class="text-2xl font-bold text-white mt-0.5"><span id="metric-total-emp">0</span> <span class="text-xs font-normal text-slate-400">คน</span></p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
+        <p class="text-[11px] text-slate-400">เข้างานวันนี้</p>
+        <p class="text-2xl font-bold text-emerald-400 mt-0.5"><span id="metric-checked-in">0</span> <span class="text-xs font-normal text-slate-400">คน</span></p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
+        <p class="text-[11px] text-slate-400">มาสายวันนี้ (&gt; <span id="work-start-label">09:00</span>)</p>
+        <p class="text-2xl font-bold text-rose-400 mt-0.5"><span id="metric-late-today">0</span> <span class="text-xs font-normal text-slate-400">คน</span></p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700/70 p-3.5 rounded-2xl">
+        <p class="text-[11px] text-slate-400">ใบลารออนุมัติ</p>
+        <p class="text-2xl font-bold text-amber-400 mt-0.5"><span id="metric-pending-leaves">0</span> <span class="text-xs font-normal text-slate-400">รายการ</span></p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="p-6 flex-1 space-y-6 w-full">
+
+    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden"></div>
+
+    <!-- Tab Switcher -->
+    <div class="flex space-x-2 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm">
+      <button onclick="switchTab('leaves')" id="tab-btn-leaves" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
+        📝 อนุมัติใบลา (<span id="tab-count-leaves">0</span>)
+      </button>
+      <button onclick="switchTab('late')" id="tab-btn-late" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        ⏰ คนมาสาย / ลงเวลาวันนี้
+      </button>
+      <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        👥 ทะเบียนพนักงาน
+      </button>
+    </div>
+
+    <!-- Section 1: อนุมัติใบลา (Leave Approvals) -->
+    <section id="tab-leaves" class="space-y-4">
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">รายการคำขอลาของพนักงาน</h2>
+            <p class="text-xs text-slate-400">กดอนุมัติ (Approve) หรือไม่อนุมัติ (Reject) เพื่ออัปเดตสถานะลง Google Sheets ทันที</p>
+          </div>
+        </div>
+        <div id="admin-leaves-list" class="space-y-3">
+          <p class="text-xs text-slate-400 text-center py-6">กำลังโหลดรายการใบลา...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: คนมาสาย และประวัติลงเวลาวันนี้ -->
+    <section id="tab-late" class="space-y-4 hidden">
+      <!-- รายชื่อคนมาสาย -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-rose-600 flex items-center space-x-2">
+            <span>🚨 รายชื่อพนักงานมาสายวันนี้</span>
+          </h2>
+          <span class="text-xs text-slate-400">เกณฑ์เข้างาน: <strong id="cutoff-display">09:00:00</strong> น.</span>
+        </div>
+        <div id="admin-late-list" class="space-y-2.5">
+          <p class="text-xs text-slate-400 text-center py-4">ไม่มีพนักงานมาสายในวันนี้ 🎉</p>
+        </div>
+      </div>
+
+      <!-- ประวัติการลงเวลาทั้งหมดล่าสุด -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <h2 class="text-base font-bold text-slate-800 mb-3">🕒 ประวัติการลงเวลาล่าสุดทั้งหมด</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400">
+                <th class="py-2.5 px-2">วันที่ / เวลา</th>
+                <th class="py-2.5 px-2">รหัส</th>
+                <th class="py-2.5 px-2">ชื่อ-สกุล</th>
+                <th class="py-2.5 px-2">ประเภท</th>
+                <th class="py-2.5 px-2">สาขา</th>
+                <th class="py-2.5 px-2">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="admin-logs-tbody" class="divide-y divide-slate-50">
+              <tr><td colspan="6" class="text-center py-4 text-slate-400">กำลังโหลดข้อมูล...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: ทะเบียนพนักงาน -->
+    <section id="tab-employees" class="space-y-4 hidden">
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">👥 ทะเบียนพนักงานทั้งหมด (`Employees`)</h2>
+            <p class="text-xs text-slate-400">ตรวจสอบสถานะการผูกบัญชี LINE (UserID) และสิทธิ์การใช้งาน</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400">
+                <th class="py-2.5 px-2">รหัสพนักงาน</th>
+                <th class="py-2.5 px-2">ชื่อ-นามสกุล</th>
+                <th class="py-2.5 px-2">ตำแหน่ง (Role)</th>
+                <th class="py-2.5 px-2">สถานะผูก LINE</th>
+              </tr>
+            </thead>
+            <tbody id="admin-emp-tbody" class="divide-y divide-slate-50">
+              <tr><td colspan="4" class="text-center py-4 text-slate-400">กำลังโหลดข้อมูล...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="text-center py-4 text-[11px] text-slate-400">
+    HR Admin Dashboard • LINE LIFF Attendance & Mini-HR System
+  </footer>
+
+  <script>
+    const WORK_START = (window.APP_CONFIG && window.APP_CONFIG.WORK_START_TIME) || "09:00:00";
+    document.getElementById('work-start-label').innerText = WORK_START.slice(0, 5);
+    document.getElementById('cutoff-display').innerText = WORK_START;
+
+    function switchTab(tabName) {
+      ['leaves', 'late', 'employees'].forEach(name => {
+        const section = document.getElementById(`tab-${name}`);
+        const btn = document.getElementById(`tab-btn-${name}`);
+        if (name === tabName) {
+          section.classList.remove('hidden');
+          btn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-slate-900 text-white';
+        } else {
+          section.classList.add('hidden');
+          btn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100';
+        }
+      });
+    }
+
+    async function initAdmin() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (liff.isLoggedIn()) {
+          const profile = await liff.getProfile();
+          document.getElementById('admin-welcome').innerText = `ผู้ดูแลระบบ: ${profile.displayName}`;
+        }
+      } catch (e) {
+        console.warn('LIFF init warning on Admin dashboard:', e.message);
+      }
+      await loadDashboardData();
+    }
+
+    async function loadDashboardData() {
+      try {
+        const res = await fetch(`${API_URL}?action=getAdminData`);
+        const data = await res.json();
+
+        if (data.status !== 'success') {
+          showAlert(data.message || 'ไม่สามารถดึงข้อมูล Admin ได้', 'error');
+          return;
+        }
+
+        const employees = data.employees || [];
+        const logs = data.logs || [];
+        const leaves = data.leaves || [];
+
+        // คำนวณสถิติวันนี้
+        const todayDate = data.todayDate || new Date().toLocaleDateString('th-TH');
+        const todayCheckins = logs.filter(l => l.date === todayDate && l.type === 'เข้างาน');
+        const lateCheckins = todayCheckins.filter(l => l.time > WORK_START);
+        const pendingLeaves = leaves.filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ');
+
+        document.getElementById('metric-total-emp').innerText = employees.length;
+        document.getElementById('metric-checked-in').innerText = new Set(todayCheckins.map(l => l.empId)).size;
+        document.getElementById('metric-late-today').innerText = new Set(lateCheckins.map(l => l.empId)).size;
+        document.getElementById('metric-pending-leaves').innerText = pendingLeaves.length;
+        document.getElementById('tab-count-leaves').innerText = pendingLeaves.length;
+
+        renderAdminLeaves(leaves);
+        renderLateList(lateCheckins);
+        renderLogsTable(logs);
+        renderEmployeesTable(employees);
+      } catch (err) {
+        showAlert('ไม่สามารถเชื่อมต่อข้อมูลหลังบ้าน (ตรวจสอบการอัปเดต Code.gs): ' + err.message, 'error');
+      }
+    }
+
+    function renderAdminLeaves(leaves) {
+      const container = document.getElementById('admin-leaves-list');
+      if (!leaves || leaves.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">ยังไม่มีรายการยื่นใบลาในระบบ</p>`;
+        return;
+      }
+
+      container.innerHTML = leaves.map(item => {
+        const isPending = item.status === 'Pending' || item.status === 'รออนุมัติ';
+        let statusTag = `<span class="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1 rounded-full font-medium">⏳ รออนุมัติ</span>`;
+        if (item.status === 'Approved' || item.status === 'อนุมัติ') {
+          statusTag = `<span class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
+        } else if (item.status === 'Rejected' || item.status === 'ไม่อนุมัติ') {
+          statusTag = `<span class="text-xs bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
+        }
+
+        return `
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center space-x-2">
+                <span class="font-bold text-slate-800 text-sm">${item.name}</span>
+                <span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">${item.empId}</span>
+                <span class="text-xs font-semibold text-indigo-600">${item.leaveType}</span>
+                <span class="text-[11px] text-slate-400">#${item.leaveId}</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">📅 วันที่ลา: <strong>${item.startDate}</strong> ถึง <strong>${item.endDate}</strong></p>
+            </div>
+
+            <div class="flex items-center space-x-2">
+              ${isPending ? `
+                <button onclick="updateLeaveStatus('${item.leaveId}', 'Approved')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
+                  ✅ อนุมัติ
+                </button>
+                <button onclick="updateLeaveStatus('${item.leaveId}', 'Rejected')" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
+                  ❌ ไม่อนุมัติ
+                </button>
+              ` : statusTag}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLateList(lateCheckins) {
+      const container = document.getElementById('admin-late-list');
+      if (!lateCheckins || lateCheckins.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">ไม่มีพนักงานมาสายในวันนี้ 🎉</p>`;
+        return;
+      }
+
+      container.innerHTML = lateCheckins.map(log => `
+        <div class="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-100 flex items-center justify-between">
+          <div class="flex items-center space-x-3">
+            <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-bold text-xs">สาย</span>
+            <div>
+              <p class="text-xs font-bold text-slate-800">${log.name} <span class="font-normal text-slate-500">(${log.empId})</span></p>
+              <p class="text-[11px] text-slate-500">สาขา: ${log.branch || 'Main_Branch'}</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-sm font-bold text-rose-600">${log.time} น.</p>
+            <p class="text-[10px] text-slate-400">${log.date}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderLogsTable(logs) {
+      const tbody = document.getElementById('admin-logs-tbody');
+      if (!logs || logs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-slate-400">ยังไม่มีประวัติการลงเวลา</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = logs.slice(0, 30).map(log => {
+        const isLate = log.type === 'เข้างาน' && log.time > WORK_START;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-2 text-slate-600">${log.date} <strong class="text-slate-800">${log.time}</strong></td>
+            <td class="py-2.5 px-2 font-mono text-slate-500">${log.empId}</td>
+            <td class="py-2.5 px-2 font-medium text-slate-800">${log.name}</td>
+            <td class="py-2.5 px-2">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${log.type === 'เข้างาน' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+                ${log.type}
+              </span>
+            </td>
+            <td class="py-2.5 px-2 text-slate-500">${log.branch || '-'}</td>
+            <td class="py-2.5 px-2">
+              ${isLate
+                ? '<span class="text-[11px] text-rose-600 font-semibold">⚠️ มาสาย</span>'
+                : '<span class="text-[11px] text-emerald-600">ปกติ</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderEmployeesTable(employees) {
+      const tbody = document.getElementById('admin-emp-tbody');
+      if (!employees || employees.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-slate-400">ไม่พบรายชื่อพนักงานในแท็บ Employees</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = employees.map(emp => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-2 font-mono font-semibold text-slate-700">${emp.empId}</td>
+          <td class="py-2.5 px-2 font-medium text-slate-800">${emp.name}</td>
+          <td class="py-2.5 px-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium ${String(emp.role).toLowerCase() === 'admin' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">
+              ${emp.role || 'Staff'}
+            </span>
+          </td>
+          <td class="py-2.5 px-2">
+            ${emp.bound
+              ? '<span class="text-emerald-600 font-medium">✅ ผูก LINE แล้ว</span>'
+              : '<span class="text-slate-400">⏳ ยังไม่ผูกบัญชี</span>'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function updateLeaveStatus(leaveId, newStatus) {
+      try {
+        showAlert('⏳ กำลังอัปเดตสถานะใบลา...', 'loading');
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'updateLeaveStatus',
+            leaveId: leaveId,
+            status: newStatus
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ อัปเดตใบลา #${leaveId} เรียบร้อยแล้ว`, 'success');
+          await loadDashboardData();
+        } else {
+          showAlert('❌ ' + (data.message || 'ไม่สามารถอัปเดตสถานะได้'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alert-box');
+      box.innerText = msg;
+      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-200', 'text-slate-700');
+      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
+      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
+      else box.classList.add('bg-slate-200', 'text-slate-700');
+      setTimeout(() => box.classList.add('hidden'), 4000);
+    }
+
+    initAdmin();
+  </script>
+</body>
+</html>
