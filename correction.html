@@ -192,10 +192,14 @@
         if (data.status === 'success') {
           if (liff.isInClient()) {
             try {
-              await liff.sendMessages([{
-                type: 'text',
-                text: `🛠️ [คำร้องแก้ไขเวลา #${data.reqId || ''}]\nประเภท: ${reqType}\nวันที่: ${targetDate} เวลา: ${targetTime}\nเหตุผล: ${reason}`
-              }]);
+              if (data.flexMessage) {
+                await liff.sendMessages([data.flexMessage]);
+              } else {
+                await liff.sendMessages([{
+                  type: 'text',
+                  text: `🛠️ [คำร้องแก้ไขเวลา #${data.reqId || ''}]\nประเภท: ${reqType}\nวันที่: ${targetDate} เวลา: ${targetTime}\nเหตุผล: ${reason}`
+                }]);
+              }
             } catch (e) {}
           }
           showAlert(`✅ ${data.message || 'ส่งคำร้องแก้ไขเวลาให้ Admin ตรวจสอบเรียบร้อยแล้ว'}`, 'success');
