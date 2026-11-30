@@ -394,17 +394,23 @@
         const data = await res.json();
 
         if (data.status === 'success') {
-          await sendLeaveFlexToChat({
-            leaveId: data.leaveId || 'LV-NEW',
-            empId: currentEmp.empId,
-            name: currentEmp.name,
-            leaveType: leaveType,
-            duration: duration,
-            startDate: startDate,
-            endDate: endDate,
-            days: days,
-            reason: fullReason
-          });
+          if (liff.isInClient() && data.flexMessage) {
+            try {
+              await liff.sendMessages([data.flexMessage]);
+            } catch (e) {}
+          } else {
+            await sendLeaveFlexToChat({
+              leaveId: data.leaveId || 'LV-NEW',
+              empId: currentEmp.empId,
+              name: currentEmp.name,
+              leaveType: leaveType,
+              duration: duration,
+              startDate: startDate,
+              endDate: endDate,
+              days: days,
+              reason: fullReason
+            });
+          }
 
           showAlert(`✅ ${data.message || 'ส่งใบลาเรียบร้อยแล้ว'}`, 'success');
           document.getElementById('leave-reason').value = '';
