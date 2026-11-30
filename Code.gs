@@ -140,12 +140,19 @@ function doGet(e) {
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || "{}");
+
+    // 1. รองรับ LINE Messaging API Webhook Events (ทุกอย่างทำงานในแชท LINE OA ของพนักงานโดยตรง)
+    if (body.events && Array.isArray(body.events)) {
+      return jsonResponse(handleLineWebhookEvents(body.events));
+    }
+
     const action = body.action || "";
 
     if (action === "bind") return jsonResponse(handleBindAccount(body));
     if (action === "checkin") return jsonResponse(handleCheckin(body));
     if (action === "saveGeofence") return jsonResponse(handleSaveGeofence(body));
     if (action === "saveLineToken") return jsonResponse(handleSaveLineToken(body));
+    if (action === "createRichMenu") return jsonResponse(handleCreateLineRichMenu());
     if (action === "saveEmployee") return jsonResponse(handleSaveEmployee(body));
     if (action === "deleteEmployee") return jsonResponse(handleDeleteEmployee(body));
     if (action === "unbindEmployee") return jsonResponse(handleUnbindEmployee(body));
@@ -166,7 +173,7 @@ function doPost(e) {
 }
 
 // ============================================================================
-// 💬 ระบบส่งแจ้งเตือนเข้าแชท LINE OA (LINE Messaging API Push Message)
+// 💬 ระบบส่งแจ้งเตือน & โต้ตอบในแชท LINE OA (LINE Messaging API & Rich Menu)
 // ============================================================================
 
 function getLineAccessToken() {
@@ -215,6 +222,809 @@ function sendLinePushMessage(toUserId, messagesArray) {
   }
 }
 
+/**
+ * ตอบกลับข้อความเข้าห้องแชท LINE OA ทันทีด้วย replyToken (ฟรี ไม่เสียโควตา Push Message)
+ */
+function sendLineReplyMessage(replyToken, messagesArray) {
+  const token = getLineAccessToken();
+  if (!token || !replyToken) return false;
+
+  try {
+    const res = UrlFetchApp.fetch("https://api.line.me/v2/bot/message/reply", {
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify({
+        replyToken: replyToken,
+        messages: messagesArray
+      }),
+      muteHttpExceptions: true
+    });
+    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
+ * เก็บสถานะการสนทนาของพนักงานแต่ละคนในแชท LINE (เช่น รอแชร์ Location WFH, รอพิมพ์เหตุผล WFH, รอพิมพ์เวลาที่ลืมลงเวลา)
+ */
+function setUserChatState(userId, stateObj) {
+  if (!userId) return;
+  const cache = CacheService.getScriptCache();
+  if (!stateObj) {
+    cache.remove("CHAT_STATE_" + userId);
+  } else {
+    cache.put("CHAT_STATE_" + userId, JSON.stringify(stateObj), 1800); // อายุ 30 นาที
+  }
+}
+
+function getUserChatState(userId) {
+  if (!userId) return null;
+  const raw = CacheService.getScriptCache().get("CHAT_STATE_" + userId);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+// ============================================================================
+// 🎨 สร้างการ์ด Smart Message (Flex Message) ทั้ง 6 ปุ่มให้แสดงในแชท LINE OA
+// ============================================================================
+
+/**
+ * ปุ่มที่ 2: การ์ด Work From Home (3 ตัวเลือกในแชท LINE)
+ * - WFH check-in + Location
+ * - WFH Check-out
+ * - ขออนุญาต WFH
+ */
+function buildWfhSmartCard() {
+  return {
+    type: "flex",
+    altText: "Work From Home — ลงเวลาทำงานนอกสถานที่",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          { type: "text", text: "Work From Home", weight: "bold", size: "md", color: "#0F172A" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "WFH Check-in + Location", data: "action=wfh_checkin_start", displayText: "WFH Check-in + Location" },
+                contents: [
+                  { type: "text", text: "-> WFH Check-in + Location", size: "sm", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "WFH Check-out", data: "action=wfh_checkout_now", displayText: "WFH Check-out" },
+                contents: [
+                  { type: "text", text: "[-> WFH Check-out", size: "sm", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "ขออนุญาต WFH", data: "action=wfh_request_start", displayText: "ขออนุญาต WFH" },
+                contents: [
+                  { type: "text", text: "ขออนุญาต WFH", size: "sm", color: "#0F172A" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
+ * ปุ่มที่ 3: การ์ด Leave Request (เลือกประเภทการลา 3 ตัวเลือกในแชท LINE -> กดแล้วเปิดหน้าเว็บกรอกรายละเอียด)
+ */
+function buildLeaveRequestSmartCard() {
+  const baseUrl = getAppBaseUrl();
+  return {
+    type: "flex",
+    altText: "Leave Request — เลือกประเภทการลาที่ต้องการยื่นคำร้อง",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xxs",
+            contents: [
+              { type: "text", text: "Leave Request", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: "เลือกประเภทการลาที่ต้องการยื่นคำร้อง", size: "sm", color: "#1E293B" }
+            ]
+          },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "uri", label: "ลากิจ — Personal Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลากิจ") },
+                contents: [
+                  { type: "text", text: "ลากิจ — Personal Leave", size: "sm", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "uri", label: "ลาป่วย — Sick Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาป่วย") },
+                contents: [
+                  { type: "text", text: "ลาป่วย — Sick Leave", size: "sm", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "uri", label: "ลาพักร้อน — Annual Leave", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาพักร้อน") },
+                contents: [
+                  { type: "text", text: "ลาพักร้อน — Annual Leave", size: "sm", color: "#0F172A" }
+                ]
+              }
+            ]
+          },
+          {
+            type: "text",
+            text: "ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด",
+            size: "xs",
+            color: "#64748B",
+            wrap: true
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
+ * ปุ่มที่ 4: การ์ด My Leave Balance (แสดงวันลาคงเหลือในแชท LINE ทันที)
+ */
+function buildLeaveBalanceSmartCard(userId) {
+  const leaveData = handleGetLeaves(userId);
+  const now = new Date();
+  const thaiYear = now.getFullYear() + 543;
+  const q = (leaveData && leaveData.quota) ? leaveData.quota : DEFAULT_QUOTA;
+  const pendingDays = (leaveData && leaveData.leaves ? leaveData.leaves : [])
+    .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
+    .reduce(function(sum, l) {
+      const isHalf = String(l.reason || "").indexOf("ครึ่งวัน") !== -1;
+      return sum + (isHalf ? 0.5 : countWorkingDays(l.startDate, l.endDate));
+    }, 0);
+
+  return {
+    type: "flex",
+    altText: "My Leave Balance — สิทธิ์วันลาประจำปี " + thaiYear,
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xs",
+            contents: [
+              { type: "text", text: "My Leave Balance", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: "สิทธิ์วันลาประจำปี " + thaiYear, size: "xs", color: "#64748B" }
+            ]
+          },
+          { type: "separator", color: "#F1F5F9" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "ลากิจ", size: "sm", color: "#1E293B", flex: 3 },
+                  { type: "text", text: q["ลากิจ"] + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "sm", color: "#1E293B", flex: 3 },
+                  { type: "text", text: q["ลาป่วย"] + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "ลาพักร้อน", size: "sm", color: "#1E293B", flex: 3 },
+                  { type: "text", text: q["ลาพักร้อน"] + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+                ]
+              }
+            ]
+          },
+          { type: "separator", color: "#F1F5F9" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xxs",
+            contents: [
+              { type: "text", text: "รออนุมัติ", size: "xs", color: "#94A3B8" },
+              { type: "text", text: pendingDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
+            ]
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
+ * ปุ่มที่ 5: การ์ด My Attendance (แสดงสถิติรายเดือนในแชท LINE ทันที)
+ */
+function buildMyAttendanceSmartCard(userId) {
+  const emp = findEmployeeByUserId(userId);
+  const stats = emp ? getEmployeeMonthlyStats(emp.empId) : {
+    totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+  };
+  const now = new Date();
+  const monthLabel = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
+
+  return {
+    type: "flex",
+    altText: "My Attendance — " + monthLabel,
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "xs",
+            contents: [
+              { type: "text", text: "My Attendance", weight: "bold", size: "md", color: "#0F172A" },
+              { type: "text", text: monthLabel, size: "xs", color: "#64748B" }
+            ]
+          },
+          { type: "separator", color: "#F1F5F9" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "md",
+            contents: [
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "วันทำงานที่มีข้อมูลลงเวลา", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.totalDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Early Bird", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.earlyBirdCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Late Check-in", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.lateCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Extra Effort", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.extraEffortCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Missing Check-in", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.missingCheckinCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "vertical",
+                contents: [
+                  { type: "text", text: "Missing Check-out", size: "xs", color: "#475569" },
+                  { type: "text", text: stats.missingCheckoutCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
+ * ปุ่มที่ 6: การ์ด Attendance Correction (3 ตัวเลือกแจ้งลืมลงเวลาในแชท LINE โดยไม่เปิดหน้าเว็บ)
+ * - แจ้งลืมเช็กอิน
+ * - แจ้งลืมเช็กเอาต์
+ * - ขอแก้ไขข้อมูลย้อนหลัง
+ */
+function buildCorrectionSmartCard() {
+  return {
+    type: "flex",
+    altText: "Attendance Correction — แจ้งแก้ไขข้อมูลเวลาทำงาน",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          { type: "text", text: "Attendance Correction", weight: "bold", size: "md", color: "#0F172A" },
+          {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "แจ้งลืมเช็กอิน", data: "action=corr_missing_in", displayText: "แจ้งลืมเช็กอิน" },
+                contents: [
+                  { type: "text", text: "แจ้งลืมเช็กอิน", size: "sm", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "แจ้งลืมเช็กเอาต์", data: "action=corr_missing_out", displayText: "แจ้งลืมเช็กเอาต์" },
+                contents: [
+                  { type: "text", text: "แจ้งลืมเช็กเอาต์", size: "sm", color: "#0F172A" }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                paddingAll: "14px",
+                cornerRadius: "10px",
+                borderWidth: "1px",
+                borderColor: "#E2E8F0",
+                action: { type: "postback", label: "ขอแก้ไขข้อมูลย้อนหลัง", data: "action=corr_retro", displayText: "ขอแก้ไขข้อมูลย้อนหลัง" },
+                contents: [
+                  { type: "text", text: "ขอแก้ไขข้อมูลย้อนหลัง", size: "sm", color: "#0F172A" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+}
+
+// ============================================================================
+// 🤖 ระบบจัดการ Webhook Events ในห้องแชท LINE OA ของพนักงานแต่ละคน
+// ============================================================================
+
+function parsePostbackData(dataStr) {
+  const result = {};
+  String(dataStr || "").split("&").forEach(function(pair) {
+    const kv = pair.split("=");
+    if (kv.length === 2) {
+      result[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1]);
+    }
+  });
+  return result;
+}
+
+function handleLineWebhookEvents(events) {
+  events.forEach(function(ev) {
+    const replyToken = ev.replyToken;
+    const userId = (ev.source && ev.source.userId) || "";
+    if (!replyToken || !userId) return;
+
+    // ------------------------------------------------------------------------
+    // กรณีที่ 1: พนักงานกดปุ่ม Postback จาก Rich Menu หรือจากปุ่มในการ์ด Smart Message
+    // ------------------------------------------------------------------------
+    if (ev.type === "postback" && ev.postback && ev.postback.data) {
+      const pb = parsePostbackData(ev.postback.data);
+      const act = pb.action || pb.menu || "";
+
+      // ปุ่ม Rich Menu หลัก (2 - 6)
+      if (act === "wfh") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
+        return;
+      }
+      if (act === "leave_request") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
+        return;
+      }
+      if (act === "leave_balance") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
+        return;
+      }
+      if (act === "my_attendance") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
+        return;
+      }
+      if (act === "correction") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
+        return;
+      }
+
+      // ย่อยของปุ่ม 2 (WFH ในแชท 100%)
+      if (act === "wfh_checkin_start") {
+        setUserChatState(userId, { mode: "AWAIT_WFH_LOCATION" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "📍 กรุณากดปุ่มด้านล่างเพื่อแชร์ตำแหน่งที่ตั้ง (Location) สำหรับลงเวลา WFH Check-in ครับ",
+          quickReply: {
+            items: [{
+              type: "action",
+              action: { type: "location", label: "📍 ส่ง Location ที่ทำงาน" }
+            }]
+          }
+        }]);
+        return;
+      }
+
+      if (act === "wfh_checkout_now") {
+        setUserChatState(userId, null);
+        const res = handleCheckin({
+          userId: userId,
+          type: "ออกงาน",
+          workType: "WFH",
+          branch: "WFH",
+          skipGpsRequired: true,
+          fromWebhook: true
+        });
+        const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
+        sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+        return;
+      }
+
+      if (act === "wfh_request_start") {
+        setUserChatState(userId, { mode: "AWAIT_WFH_REASON" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "🏠 ขออนุญาต WFH\nกรุณาพิมพ์ วันที่ และ เหตุผลที่ขอ WFH ส่งเข้ามาในแชทนี้ได้เลยครับ\n(เช่น: วันนี้ ขอ WFH เนื่องจากตัดต่อวิดีโอที่บ้าน)"
+        }]);
+        return;
+      }
+
+      // ย่อยของปุ่ม 6 (Attendance Correction ในแชท 100%)
+      if (act === "corr_missing_in") {
+        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: "แจ้งลืมเช็กอิน" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "☀️ แจ้งลืมเช็กอิน\nกรุณาพิมพ์ เวลาเข้างานจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 09:50 รีบเข้าห้องประชุมตอนเช้า)"
+        }]);
+        return;
+      }
+
+      if (act === "corr_missing_out") {
+        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: "แจ้งลืมเช็กเอาต์" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "🌙 แจ้งลืมเช็กเอาต์\nกรุณาพิมพ์ เวลาเลิกงานจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 18:30 ออกกองถ่ายแบตมือถือหมด)"
+        }]);
+        return;
+      }
+
+      if (act === "corr_retro") {
+        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: "ขอแก้ไขข้อมูลย้อนหลัง" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "✏️ ขอแก้ไขข้อมูลย้อนหลัง\nกรุณาพิมพ์ วันที่ เวลาจริง และ รายละเอียดที่ต้องการแก้ไข ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 29/11/2026 เข้างาน 10:00 ออกงาน 18:00 ลืมสแกน QR)"
+        }]);
+        return;
+      }
+
+      // กรณีหัวหน้า (Admin) กดอนุมัติใบลาหรือคำร้องแก้ไขเวลาจากในแชท
+      if (act === "admin_approve_leave" && pb.leaveId) {
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved" });
+        sendLineReplyMessage(replyToken, [{ type: "text", text: "✅ " + (r.message || "อนุมัติใบลาเรียบร้อยแล้ว") }]);
+        return;
+      }
+      if (act === "admin_reject_leave" && pb.leaveId) {
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected" });
+        sendLineReplyMessage(replyToken, [{ type: "text", text: "❌ " + (r.message || "ปฏิเสธใบลาเรียบร้อยแล้ว") }]);
+        return;
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // กรณีที่ 2: พนักงานแชร์ Location เข้ามาในห้องแชท (สำหรับ WFH Check-in + Location)
+    // ------------------------------------------------------------------------
+    if (ev.type === "message" && ev.message && ev.message.type === "location") {
+      setUserChatState(userId, null);
+      const lat = ev.message.latitude;
+      const lng = ev.message.longitude;
+      const res = handleCheckin({
+        userId: userId,
+        type: "เข้างาน",
+        workType: "WFH",
+        branch: "WFH",
+        lat: lat,
+        lng: lng,
+        fromWebhook: true
+      });
+      const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
+      sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+      return;
+    }
+
+    // ------------------------------------------------------------------------
+    // กรณีที่ 3: พนักงานส่งข้อความ Text (หรือกด Rich Menu ที่ตั้งค่าเป็นข้อความ)
+    // ------------------------------------------------------------------------
+    if (ev.type === "message" && ev.message && ev.message.type === "text") {
+      const text = String(ev.message.text || "").trim();
+      const lower = text.toLowerCase();
+
+      // ตรวจสอบว่าเป็นการกดปุ่ม Rich Menu ทั้ง 6 หัวข้อหรือไม่
+      if (lower === "wfh" || lower === "ทำงานนอกสถานที่") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
+        return;
+      }
+      if (lower === "leave request" || lower === "แจ้งลา") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
+        return;
+      }
+      if (lower === "leave balance" || lower === "วันลาคงเหลือ") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
+        return;
+      }
+      if (lower === "my attendance" || lower === "สถิติการทำงาน") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
+        return;
+      }
+      if (lower === "correction" || lower === "แจ้งแก้ไขข้อมูล") {
+        setUserChatState(userId, null);
+        sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
+        return;
+      }
+
+      // รองรับการกดตัวเลือกย่อยแบบข้อความในแชท
+      if (text === "WFH Check-in + Location") {
+        setUserChatState(userId, { mode: "AWAIT_WFH_LOCATION" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "📍 กรุณากดปุ่มด้านล่างเพื่อแชร์ตำแหน่งที่ตั้ง (Location) สำหรับลงเวลา WFH Check-in ครับ",
+          quickReply: {
+            items: [{ type: "action", action: { type: "location", label: "📍 ส่ง Location ที่ทำงาน" } }]
+          }
+        }]);
+        return;
+      }
+      if (text === "WFH Check-out") {
+        setUserChatState(userId, null);
+        const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true });
+        sendLineReplyMessage(replyToken, [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
+        return;
+      }
+      if (text === "ขออนุญาต WFH") {
+        setUserChatState(userId, { mode: "AWAIT_WFH_REASON" });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "🏠 ขออนุญาต WFH\nกรุณาพิมพ์ วันที่ และ เหตุผลที่ขอ WFH ส่งเข้ามาในแชทนี้ได้เลยครับ"
+        }]);
+        return;
+      }
+      if (text === "แจ้งลืมเช็กอิน" || text === "แจ้งลืมเช็กเอาต์" || text === "ขอแก้ไขข้อมูลย้อนหลัง") {
+        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: text });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: "🛠️ " + text + "\nกรุณาพิมพ์ เวลาจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 09:50 รีบเข้าห้องประชุม)"
+        }]);
+        return;
+      }
+
+      // ตรวจสอบว่าพนักงานอยู่ในสถานะกำลังพิมพ์ตอบคำร้องในแชทหรือไม่
+      const state = getUserChatState(userId);
+      if (state && state.mode === "AWAIT_WFH_REASON") {
+        setUserChatState(userId, null);
+        const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+        const r = handleSubmitCorrection({
+          userId: userId,
+          reqType: "ขออนุญาต WFH",
+          targetDate: todayIso,
+          targetTime: "10:00 - 18:00",
+          workType: "WFH",
+          reason: text
+        });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: r.status === "success"
+            ? ("✅ ส่งคำร้องขออนุญาต WFH (#" + r.reqId + ") ให้หัวหน้าพิจารณาเรียบร้อยแล้วครับ\nรายละเอียด: " + text)
+            : ("❌ " + r.message)
+        }]);
+        return;
+      }
+
+      if (state && state.mode === "AWAIT_CORR_TEXT") {
+        setUserChatState(userId, null);
+        const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+        const timeMatch = text.match(/([01]?\d|2[0-3])[:.]([0-5]\d)/);
+        const extractedTime = timeMatch ? (String(timeMatch[1]).padStart(2, "0") + ":" + timeMatch[2]) : "10:00";
+        const r = handleSubmitCorrection({
+          userId: userId,
+          reqType: state.reqType,
+          targetDate: todayIso,
+          targetTime: extractedTime,
+          workType: "Office",
+          reason: text
+        });
+        sendLineReplyMessage(replyToken, [{
+          type: "text",
+          text: r.status === "success"
+            ? ("✅ บันทึกคำร้อง '" + state.reqType + "' (#" + r.reqId + ") ส่งให้ Admin อนุมัติเรียบร้อยแล้วครับ\nเวลาที่ระบุ: " + extractedTime + " น.\nรายละเอียด: " + text)
+            : ("❌ " + r.message)
+        }]);
+        return;
+      }
+    }
+  });
+
+  return { status: "ok" };
+}
+
+/**
+ * สร้างและผูก LINE Rich Menu 6 ปุ่มเข้ากับ LINE OA โดยอัตโนมัติผ่าน LINE Messaging API
+ * - ปุ่ม 1: URI เปิดกล้องสแกน QR ของ LINE (https://line.me/R/nv/QRCodeReader)
+ * - ปุ่ม 2: Postback WFH (แสดง Smart Message 3 ตัวเลือกในแชท)
+ * - ปุ่ม 3: Postback Leave Request (แสดง Smart Message เลือกประเภทลา 3 ตัวเลือกในแชท -> กดแล้วเปิดเว็บใบลา)
+ * - ปุ่ม 4: Postback Leave Balance (แสดง Smart Message วันลาคงเหลือในแชท)
+ * - ปุ่ม 5: Postback My Attendance (แสดง Smart Message สถิติรายเดือนในแชท)
+ * - ปุ่ม 6: Postback Correction (แสดง Smart Message แจ้งลืมลงเวลา 3 ตัวเลือกในแชท)
+ */
+function handleCreateLineRichMenu() {
+  const token = getLineAccessToken();
+  if (!token) {
+    return { status: "error", message: "กรุณาบันทึก LINE OA Channel Access Token ก่อนสร้าง Rich Menu" };
+  }
+
+  const richMenuPayload = {
+    size: { width: 2500, height: 1686 },
+    selected: true,
+    name: "MESATI Smart HR Menu",
+    chatBarText: "Employee Menu",
+    areas: [
+      {
+        // ปุ่มที่ 1: CHECK-IN / OUT -> เด้งกล้องสแกน QR ของแอป LINE ทันที
+        bounds: { x: 0, y: 0, width: 833, height: 843 },
+        action: { type: "uri", label: "CHECK-IN / OUT", uri: "https://line.me/R/nv/QRCodeReader" }
+      },
+      {
+        // ปุ่มที่ 2: WFH -> ขึ้น Smart Message 3 ตัวเลือกในแชท
+        bounds: { x: 833, y: 0, width: 834, height: 843 },
+        action: { type: "postback", label: "WFH", data: "action=wfh", displayText: "WFH" }
+      },
+      {
+        // ปุ่มที่ 3: LEAVE REQUEST -> ขึ้น Smart Message เลือกประเภทการลาในแชท
+        bounds: { x: 1667, y: 0, width: 833, height: 843 },
+        action: { type: "postback", label: "LEAVE REQUEST", data: "action=leave_request", displayText: "Leave Request" }
+      },
+      {
+        // ปุ่มที่ 4: LEAVE BALANCE -> ขึ้น Smart Message วันลาคงเหลือในแชท
+        bounds: { x: 0, y: 843, width: 833, height: 843 },
+        action: { type: "postback", label: "LEAVE BALANCE", data: "action=leave_balance", displayText: "Leave Balance" }
+      },
+      {
+        // ปุ่มที่ 5: MY ATTENDANCE -> ขึ้น Smart Message สถิติรายเดือนในแชท
+        bounds: { x: 833, y: 843, width: 834, height: 843 },
+        action: { type: "postback", label: "MY ATTENDANCE", data: "action=my_attendance", displayText: "My Attendance" }
+      },
+      {
+        // ปุ่มที่ 6: CORRECTION -> ขึ้น Smart Message แจ้งลืมลงเวลา 3 ตัวเลือกในแชท
+        bounds: { x: 1667, y: 843, width: 833, height: 843 },
+        action: { type: "postback", label: "CORRECTION", data: "action=correction", displayText: "Correction" }
+      }
+    ]
+  };
+
+  try {
+    const createRes = UrlFetchApp.fetch("https://api.line.me/v2/bot/richmenu", {
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify(richMenuPayload),
+      muteHttpExceptions: true
+    });
+
+    const data = JSON.parse(createRes.getContentText() || "{}");
+    if (!data.richMenuId) {
+      return { status: "error", message: "สร้างโครงสร้าง Rich Menu ไม่สำเร็จ: " + createRes.getContentText() };
+    }
+
+    PropertiesService.getScriptProperties().setProperty("LAST_RICH_MENU_ID", data.richMenuId);
+    return {
+      status: "success",
+      richMenuId: data.richMenuId,
+      message: "สร้างโครงสร้าง LINE Rich Menu 6 ปุ่มสำเร็จ (RichMenuID: " + data.richMenuId + ")"
+    };
+  } catch (err) {
+    return { status: "error", message: err.message };
+  }
+}
+
 function handleSaveLineToken(body) {
   const lineToken = String(body.lineToken || "").trim();
   const appBaseUrl = String(body.appBaseUrl || APP_BASE_URL_DEFAULT).trim();
@@ -231,7 +1041,7 @@ function handleSaveLineToken(body) {
   adminIds.forEach(function(uid) {
     const ok = sendLinePushMessage(uid, [{
       type: "text",
-      text: "✅ เชื่อมต่อระบบแจ้งเตือน MESATI — Smart HR System สำเร็จ!\nระบบพร้อมส่งข้อความ Smart Messaging, แจ้งเตือนใบลา และแจ้งเตือนลืมลงเวลา (13.01 น. / 21.00 น.) อัตโนมัติครับ"
+      text: "✅ เชื่อมต่อระบบแจ้งเตือน MESATI — Smart HR System สำเร็จ!\nระบบพร้อมตอบกลับ Rich Menu ทั้ง 6 ปุ่มในแชท LINE OA ของพนักงานโดยตรงครับ"
     }]);
     if (ok) sentCount++;
   });
@@ -885,7 +1695,7 @@ function handleCheckin(body) {
 
   const userLat = parseFloat(body.lat);
   const userLng = parseFloat(body.lng);
-  if (isNaN(userLat) || isNaN(userLng)) {
+  if (!body.skipGpsRequired && (isNaN(userLat) || isNaN(userLng))) {
     return {
       status: "error",
       message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่ง (Location) ก่อนกด" + type
@@ -893,7 +1703,7 @@ function handleCheckin(body) {
   }
 
   let distanceMeters = null;
-  if (workType === "Office") {
+  if (workType === "Office" && !isNaN(userLat) && !isNaN(userLng)) {
     const geofence = getBranchGeofence(branch);
     if (geofence && geofence.enabled && geofence.lat && geofence.lng) {
       distanceMeters = calculateDistanceMeters(userLat, userLng, geofence.lat, geofence.lng);
@@ -921,7 +1731,7 @@ function handleCheckin(body) {
 
   const dateStr = Utilities.formatDate(effectiveDate, TIMEZONE, "dd/MM/yyyy");
   const timeStr = Utilities.formatDate(now, TIMEZONE, "HH:mm:ss");
-  const gpsStr = userLat.toFixed(6) + "," + userLng.toFixed(6);
+  const gpsStr = (!isNaN(userLat) && !isNaN(userLng)) ? (userLat.toFixed(6) + "," + userLng.toFixed(6)) : "-";
 
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
   const rows = logSheet.getDataRange().getValues();
@@ -944,7 +1754,7 @@ function handleCheckin(body) {
   const updatedStats = getEmployeeMonthlyStats(emp.empId);
   const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin, projStart);
 
-  if (emp.userId) {
+  if (emp.userId && !body.fromWebhook) {
     sendLinePushMessage(emp.userId, [{ type: "text", text: smartMessage }]);
   }
 
