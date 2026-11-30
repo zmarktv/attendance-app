@@ -755,8 +755,12 @@ function handleLineWebhookEvents(events) {
           skipGpsRequired: true,
           fromWebhook: true
         });
-        const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
-        sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+        if (res.status === "success" && res.flexMessage) {
+          sendLineReplyMessage(replyToken, [res.flexMessage]);
+        } else {
+          const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
+          sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+        }
         return;
       }
 
@@ -862,8 +866,12 @@ function handleLineWebhookEvents(events) {
         lng: lng,
         fromWebhook: true
       });
-      const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
-      sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+      if (res.status === "success" && res.flexMessage) {
+        sendLineReplyMessage(replyToken, [res.flexMessage]);
+      } else {
+        const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
+        sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+      }
       return;
     }
 
@@ -943,7 +951,11 @@ function handleLineWebhookEvents(events) {
       if (text === "WFH Check-out") {
         setUserChatState(userId, null);
         const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true });
-        sendLineReplyMessage(replyToken, [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
+        if (res.status === "success" && res.flexMessage) {
+          sendLineReplyMessage(replyToken, [res.flexMessage]);
+        } else {
+          sendLineReplyMessage(replyToken, [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
+        }
         return;
       }
       if (text === "ขออนุญาต WFH") {
@@ -1753,31 +1765,170 @@ function buildSmartAttendanceMessage(type, timeStr, statsAfterRecord, missingChe
   if (type === "เข้างาน") {
     if (lateMins === 0 && timeStr < SCHEDULE_RULES.EARLY_BIRD_BEFORE) {
       // 5.1 Early Bird — ก่อน 09.30 น.
-      return "Early Bird! ☀️\n\nเช็กอินสำเร็จ เวลา " + shortTime + " น.\n\nขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ";
+      return "Early Bird! ☀️\n\nเช็กอินสำเร็จ\n" + shortTime + " น.\nขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ";
     }
     if (lateMins === 0) {
       // 5.2 Normal Check-in — 09.30–10.15 น. (หรือภายในเวลาผ่อนผันของกองถ่าย)
-      return "Good Morning! 😊\n\nเช็กอินสำเร็จ เวลา " + shortTime + " น.\n\nขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ";
+      return "Good Morning! 😊\n\nเช็กอินสำเร็จ\n" + shortTime + " น.\nขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ";
     }
     // 5.3 Late Check-in — หลัง 10.15 น.
-    return "เช็กอินสำเร็จ เวลา " + shortTime + " น.\n\nวันนี้คุณมาสาย " + lateMins + " นาที\n\nเป็นการมาสายครั้งที่ " + statsAfterRecord.lateCount + " ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ";
+    return "Check-in Successful\n\nเช็กอินสำเร็จ\n" + shortTime + " น.\nวันนี้คุณมาสาย " + lateMins + " นาที เป็นการมาสายครั้งที่ " + statsAfterRecord.lateCount + " ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ";
   }
 
   // 6.2 กรณีเช็กเอาต์แต่ลืมเช็กอิน
   if (missingCheckin) {
-    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nแต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?";
+    return "Check-out Successful\n\nเช็กเอาต์สำเร็จ\n" + shortTime + " น.\nแต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?";
   }
 
   if (timeStr < SCHEDULE_RULES.EARLY_OUT_BEFORE && timeStr >= "03:00:00") {
     // 5.4 Early Check-out — ก่อน 18.00 น.
-    return "เช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nวันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ";
+    return "Early Check-out\n\nเช็กเอาต์สำเร็จ\n" + shortTime + " น.\nวันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ";
   }
   if (timeStr >= SCHEDULE_RULES.EXTRA_EFFORT_FROM || timeStr < "03:00:00") {
     // 5.6 Extra Effort — หลัง 19.00 น. หรือหลังเที่ยงคืนถึง 02.59 น.
-    return "Thank You for Going the Extra Mile! 💛\n\nเช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา\n\nExtra Effort ครั้งที่ " + statsAfterRecord.extraEffortCount + " ของเดือนนี้";
+    return "Thank You for Going the Extra Mile! 💛\n\nเช็กเอาต์สำเร็จ\n" + shortTime + " น.\nขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา\n\nExtra Effort เดือนนี้ : " + statsAfterRecord.extraEffortCount + " ครั้ง";
   }
   // 5.5 Normal Check-out — 18.00–19.00 น.
-  return "Great Work Today! 👋\n\nเช็กเอาต์สำเร็จ เวลา " + shortTime + " น.\n\nขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ";
+  return "Great Work Today! 👋\n\nเช็กเอาต์สำเร็จ\n" + shortTime + " น.\nขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ";
+}
+
+/**
+ * สร้างการ์ด Smart Card (Flex Message) หลัง Check-in / Check-out ทั้ง 6 ช่วงเวลา ตรงตามภาพบรีฟทุกประการ:
+ * 1. Early Bird! ☀️ (< 09.30 น.)
+ * 2. Good Morning! 😊 (09.30 - 10.15 น.)
+ * 3. Check-in Successful (> 10.15 น. มาสาย)
+ * 4. Early Check-out (< 18.00 น.)
+ * 5. Great Work Today! 👋 (18.00 - 19.00 น.)
+ * 6. Thank You for Going the Extra Mile! 💛 (>= 19.00 น. หรือ 00.00 - 02.59 น. พร้อมแถวสรุป Extra Effort เดือนนี้ X ครั้ง)
+ */
+function buildSmartAttendanceFlexCard(type, timeStr, statsAfterRecord, missingCheckin, projStart) {
+  const shortTime = timeStr.slice(0, 5).replace(":", ".");
+  const lateMins = calcLateMinutes(timeStr, projStart);
+  const stats = statsAfterRecord || { lateCount: 1, extraEffortCount: 1 };
+
+  let headerTitle = "";
+  let statusLabel = "";
+  let bodyMessage = "";
+  let isExtraEffort = false;
+
+  if (type === "เข้างาน") {
+    statusLabel = "เช็กอินสำเร็จ";
+    if (lateMins === 0 && timeStr < SCHEDULE_RULES.EARLY_BIRD_BEFORE) {
+      headerTitle = "Early Bird! ☀️";
+      bodyMessage = "ขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ";
+    } else if (lateMins === 0) {
+      headerTitle = "Good Morning! 😊";
+      bodyMessage = "ขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ";
+    } else {
+      headerTitle = "Check-in Successful";
+      bodyMessage = "วันนี้คุณมาสาย " + lateMins + " นาที เป็นการมาสายครั้งที่ " + (stats.lateCount || 1) + " ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ";
+    }
+  } else {
+    statusLabel = "เช็กเอาต์สำเร็จ";
+    if (missingCheckin) {
+      headerTitle = "Check-out Successful";
+      bodyMessage = "แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?";
+    } else if (timeStr < SCHEDULE_RULES.EARLY_OUT_BEFORE && timeStr >= "03:00:00") {
+      headerTitle = "Early Check-out";
+      bodyMessage = "วันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ";
+    } else if (timeStr >= SCHEDULE_RULES.EXTRA_EFFORT_FROM || timeStr < "03:00:00") {
+      headerTitle = "Thank You for Going the Extra Mile! 💛";
+      bodyMessage = "ขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา";
+      isExtraEffort = true;
+    } else {
+      headerTitle = "Great Work Today! 👋";
+      bodyMessage = "ขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ";
+    }
+  }
+
+  const contents = [
+    {
+      type: "text",
+      text: headerTitle,
+      weight: "bold",
+      size: "md",
+      color: "#0F172A",
+      wrap: true
+    },
+    {
+      type: "separator",
+      color: "#E2E8F0"
+    },
+    {
+      type: "box",
+      layout: "vertical",
+      spacing: "xs",
+      contents: [
+        {
+          type: "text",
+          text: statusLabel,
+          size: "xs",
+          color: "#64748B"
+        },
+        {
+          type: "text",
+          text: shortTime + " น.",
+          size: "xl",
+          weight: "bold",
+          color: "#0F172A"
+        },
+        {
+          type: "text",
+          text: bodyMessage,
+          size: "xs",
+          color: "#0F172A",
+          wrap: true
+        }
+      ]
+    }
+  ];
+
+  if (isExtraEffort) {
+    contents.push(
+      {
+        type: "separator",
+        color: "#E2E8F0"
+      },
+      {
+        type: "box",
+        layout: "horizontal",
+        alignItems: "center",
+        contents: [
+          {
+            type: "text",
+            text: "Extra Effort เดือนนี้",
+            size: "xs",
+            color: "#0F172A",
+            flex: 3
+          },
+          {
+            type: "text",
+            text: (stats.extraEffortCount || 1) + " ครั้ง",
+            size: "md",
+            weight: "bold",
+            color: "#0F172A",
+            align: "end",
+            flex: 2
+          }
+        ]
+      }
+    );
+  }
+
+  return {
+    type: "flex",
+    altText: headerTitle + " — " + statusLabel + " " + shortTime + " น.",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: contents
+      }
+    }
+  };
 }
 
 function handleCheckin(body) {
@@ -1852,15 +2003,18 @@ function handleCheckin(body) {
 
   const updatedStats = getEmployeeMonthlyStats(emp.empId);
   const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin, projStart);
+  const smartFlexCard = buildSmartAttendanceFlexCard(type, timeStr, updatedStats, missingCheckin, projStart);
 
   if (emp.userId && !body.fromWebhook) {
-    sendLinePushMessage(emp.userId, [{ type: "text", text: smartMessage }]);
+    sendLinePushMessage(emp.userId, [smartFlexCard]);
   }
 
   return {
     status: "success",
     message: "บันทึก" + type + "สำเร็จ (" + emp.name + ")",
     smartMessage: smartMessage,
+    flexMessage: smartFlexCard,
+    stats: updatedStats,
     missingCheckin: missingCheckin,
     date: dateStr,
     time: timeStr,
