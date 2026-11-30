@@ -622,7 +622,7 @@
       try {
         await fetch(API_URL, {
           method: 'POST',
-          body: JSON.stringify({ action: 'sendRichMenuCard', userId: currentUserId, menu: 'leave_request' })
+          body: JSON.stringify({ action: 'sendRichMenuCard', userId: currentUserId, menuKey: 'leave-request', menu: 'leave_request' })
         });
       } catch (e) {}
 
