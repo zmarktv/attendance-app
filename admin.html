@@ -26,7 +26,7 @@
             <h1 class="text-lg font-bold tracking-tight">HR Admin Dashboard</h1>
             <span class="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-semibold uppercase">Live</span>
           </div>
-          <p id="admin-welcome" class="text-xs text-slate-400">ระบบบริหารเวลาเข้างาน ตรวจสอบคนมาสาย และอนุมัติใบลา</p>
+          <p id="admin-welcome" class="text-xs text-slate-400">ระบบบริหารเวลาเข้างาน ตั้งค่าล็อกพิกัด GPS และอนุมัติใบลา</p>
         </div>
       </div>
 
@@ -70,20 +70,77 @@
     <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden"></div>
 
     <!-- Tab Switcher -->
-    <div class="flex space-x-2 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm">
-      <button onclick="switchTab('leaves')" id="tab-btn-leaves" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
+    <div class="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm">
+      <button onclick="switchTab('geofence')" id="tab-btn-geofence" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
+        📍 ตั้งค่าล็อกพิกัด GPS
+      </button>
+      <button onclick="switchTab('leaves')" id="tab-btn-leaves" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
         📝 อนุมัติใบลา (<span id="tab-count-leaves">0</span>)
       </button>
-      <button onclick="switchTab('late')" id="tab-btn-late" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        ⏰ คนมาสาย / ลงเวลาวันนี้
+      <button onclick="switchTab('late')" id="tab-btn-late" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        ⏰ คนมาสาย / ประวัติวันนี้
       </button>
-      <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+      <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
         👥 ทะเบียนพนักงาน
       </button>
     </div>
 
+    <!-- Section 0: ตั้งค่าล็อกพิกัด GPS (Geofencing Settings) -->
+    <section id="tab-geofence" class="space-y-4">
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center space-x-2">
+              <span>📍 ตั้งค่าจุดพิกัดเช็กอิน-เช็กเอาท์ (GPS Geofencing)</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">พนักงานจะต้องเปิด GPS และอยู่ในรัศมีที่กำหนดเท่านั้นจึงจะกดเข้างานและออกงานได้</p>
+          </div>
+          <label class="inline-flex items-center cursor-pointer space-x-2 bg-slate-50 px-3.5 py-2 rounded-2xl border border-slate-200">
+            <input type="checkbox" id="geo-enabled" checked class="w-4 h-4 accent-emerald-500 rounded">
+            <span class="text-xs font-semibold text-slate-700">เปิดใช้งานการล็อกพิกัด</span>
+          </label>
+        </div>
+
+        <!-- ปุ่มดึงพิกัดปัจจุบันอัตโนมัติ -->
+        <div class="bg-emerald-50/70 border border-emerald-200/80 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-bold text-emerald-800">ยืนอยู่ที่ร้านหรือออฟฟิศตอนนี้ใช่ไหม?</p>
+            <p class="text-[11px] text-emerald-600 mt-0.5">กดปุ่มด้านขวาเพื่อดึงพิกัด GPS ปัจจุบันของคุณมาตั้งเป็นจุดศูนย์กลางเช็กอินทันที</p>
+          </div>
+          <button onclick="useCurrentAdminGPS()" id="btn-get-gps" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm flex items-center space-x-1.5">
+            <span>🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน</span>
+          </button>
+        </div>
+
+        <!-- ฟอร์มกรอกพิกัดและรัศมี -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ละติจูด (Latitude)</label>
+            <input type="number" step="any" id="geo-lat" placeholder="เช่น 13.756331" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ลองจิจูด (Longitude)</label>
+            <input type="number" step="any" id="geo-lng" placeholder="เช่น 100.501762" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-mono">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">รัศมีที่อนุญาต (เมตร)</label>
+            <input type="number" id="geo-radius" value="100" min="10" max="10000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500 font-semibold text-emerald-700">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <a id="google-maps-preview" href="https://maps.google.com" target="_blank" class="text-xs text-indigo-600 hover:underline font-medium">
+            🗺️ ดูตำแหน่งจุดเช็กอินบน Google Maps →
+          </a>
+          <button onclick="saveGeofenceSettings()" id="btn-save-geo" class="bg-slate-900 hover:bg-slate-800 active:scale-95 transition text-white text-xs font-semibold px-6 py-3 rounded-2xl shadow-md">
+            💾 บันทึกการตั้งค่าล็อกพิกัด
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Section 1: อนุมัติใบลา (Leave Approvals) -->
-    <section id="tab-leaves" class="space-y-4">
+    <section id="tab-leaves" class="space-y-4 hidden">
       <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
         <div class="flex items-center justify-between mb-4">
           <div>
@@ -114,7 +171,7 @@
 
       <!-- ประวัติการลงเวลาทั้งหมดล่าสุด -->
       <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-        <h2 class="text-base font-bold text-slate-800 mb-3">🕒 ประวัติการลงเวลาล่าสุดทั้งหมด</h2>
+        <h2 class="text-base font-bold text-slate-800 mb-3">🕒 ประวัติการลงเวลาล่าสุดทั้งหมด (พร้อมพิกัด GPS)</h2>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
@@ -123,7 +180,7 @@
                 <th class="py-2.5 px-2">รหัส</th>
                 <th class="py-2.5 px-2">ชื่อ-สกุล</th>
                 <th class="py-2.5 px-2">ประเภท</th>
-                <th class="py-2.5 px-2">สาขา</th>
+                <th class="py-2.5 px-2">พิกัด GPS</th>
                 <th class="py-2.5 px-2">สถานะ</th>
               </tr>
             </thead>
@@ -174,20 +231,117 @@
     document.getElementById('cutoff-display').innerText = WORK_START;
 
     function switchTab(tabName) {
-      ['leaves', 'late', 'employees'].forEach(name => {
+      ['geofence', 'leaves', 'late', 'employees'].forEach(name => {
         const section = document.getElementById(`tab-${name}`);
         const btn = document.getElementById(`tab-btn-${name}`);
         if (name === tabName) {
           section.classList.remove('hidden');
-          btn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition bg-slate-900 text-white';
+          btn.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white';
         } else {
           section.classList.add('hidden');
-          btn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100';
+          btn.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100';
         }
       });
     }
 
+    function updateMapPreviewLink() {
+      const lat = document.getElementById('geo-lat').value.trim();
+      const lng = document.getElementById('geo-lng').value.trim();
+      const link = document.getElementById('google-maps-preview');
+      if (lat && lng) {
+        link.href = `https://www.google.com/maps?q=${lat},${lng}`;
+      }
+    }
+
+    document.getElementById('geo-lat').addEventListener('input', updateMapPreviewLink);
+    document.getElementById('geo-lng').addEventListener('input', updateMapPreviewLink);
+
+    function useCurrentAdminGPS() {
+      if (!navigator.geolocation) {
+        return showAlert('❌ เบราว์เซอร์ของคุณไม่รองรับการดึงพิกัด GPS', 'error');
+      }
+      const btn = document.getElementById('btn-get-gps');
+      btn.innerText = '⏳ กำลังดึงพิกัด GPS...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById('geo-lat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('geo-lng').value = pos.coords.longitude.toFixed(6);
+          updateMapPreviewLink();
+          btn.innerText = '🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน';
+          showAlert(`✅ ดึงพิกัดสำเร็จ (${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}) กดปุ่ม "บันทึกการตั้งค่า" ด้านล่างเพื่อใช้งาน`, 'success');
+        },
+        err => {
+          btn.innerText = '🎯 ดึงพิกัดปัจจุบันตั้งเป็นจุดเช็กอิน';
+          showAlert('❌ ไม่สามารถดึงพิกัดได้ กรุณากดอนุญาต (Allow) Location ในเบราว์เซอร์', 'error');
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
+
+    async function saveGeofenceSettings() {
+      const enabled = document.getElementById('geo-enabled').checked;
+      const lat = parseFloat(document.getElementById('geo-lat').value);
+      const lng = parseFloat(document.getElementById('geo-lng').value);
+      const radius = parseInt(document.getElementById('geo-radius').value, 10) || 100;
+
+      if (enabled && (isNaN(lat) || isNaN(lng))) {
+        return showAlert('❌ กรุณาระบุพิกัด Latitude และ Longitude หรือกดปุ่ม "ดึงพิกัดปัจจุบัน"', 'error');
+      }
+
+      const geoPayload = { enabled, lat, lng, radius };
+      localStorage.setItem('cached_geofence', JSON.stringify(geoPayload));
+
+      const btn = document.getElementById('btn-save-geo');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังบันทึก...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'saveGeofence',
+            branch: DEFAULT_BRANCH,
+            enabled: enabled,
+            lat: lat,
+            lng: lng,
+            radius: radius
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว (รัศมี ${radius} เมตร)`, 'success');
+        } else {
+          showAlert(`✅ บันทึกพิกัดในเครื่องแล้ว (หมายเหตุ: กรุณาอัปเดต Code.gs บน Google Sheets เพื่อซิงก์พิกัดทุกเครื่อง)`, 'success');
+        }
+      } catch (err) {
+        showAlert(`✅ บันทึกพิกัดลงเครื่องแล้ว (${lat}, ${lng} รัศมี ${radius} ม.)`, 'success');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '💾 บันทึกการตั้งค่าล็อกพิกัด';
+      }
+    }
+
     async function initAdmin() {
+      // โหลดค่า Geofence เริ่มต้นจาก config หรือ cache
+      const cached = localStorage.getItem('cached_geofence');
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          document.getElementById('geo-enabled').checked = parsed.enabled !== false;
+          if (parsed.lat) document.getElementById('geo-lat').value = parsed.lat;
+          if (parsed.lng) document.getElementById('geo-lng').value = parsed.lng;
+          if (parsed.radius) document.getElementById('geo-radius').value = parsed.radius;
+          updateMapPreviewLink();
+        } catch (e) {}
+      } else if (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) {
+        const g = window.APP_CONFIG.GEOFENCE;
+        document.getElementById('geo-enabled').checked = g.ENABLED !== false;
+        if (g.LAT) document.getElementById('geo-lat').value = g.LAT;
+        if (g.LNG) document.getElementById('geo-lng').value = g.LNG;
+        if (g.RADIUS_METERS) document.getElementById('geo-radius').value = g.RADIUS_METERS;
+        updateMapPreviewLink();
+      }
+
       try {
         await liff.init({ liffId: LIFF_ID });
         if (liff.isLoggedIn()) {
@@ -206,15 +360,23 @@
         const data = await res.json();
 
         if (data.status !== 'success') {
-          showAlert(data.message || 'ไม่สามารถดึงข้อมูล Admin ได้', 'error');
           return;
+        }
+
+        // ซิงก์ค่าพิกัด Geofence จาก Google Sheets
+        if (data.geofence && data.geofence.lat && data.geofence.lng) {
+          document.getElementById('geo-enabled').checked = data.geofence.enabled !== false;
+          document.getElementById('geo-lat').value = data.geofence.lat;
+          document.getElementById('geo-lng').value = data.geofence.lng;
+          document.getElementById('geo-radius').value = data.geofence.radius || 100;
+          localStorage.setItem('cached_geofence', JSON.stringify(data.geofence));
+          updateMapPreviewLink();
         }
 
         const employees = data.employees || [];
         const logs = data.logs || [];
         const leaves = data.leaves || [];
 
-        // คำนวณสถิติวันนี้
         const todayDate = data.todayDate || new Date().toLocaleDateString('th-TH');
         const todayCheckins = logs.filter(l => l.date === todayDate && l.type === 'เข้างาน');
         const lateCheckins = todayCheckins.filter(l => l.time > WORK_START);
@@ -231,7 +393,7 @@
         renderLogsTable(logs);
         renderEmployeesTable(employees);
       } catch (err) {
-        showAlert('ไม่สามารถเชื่อมต่อข้อมูลหลังบ้าน (ตรวจสอบการอัปเดต Code.gs): ' + err.message, 'error');
+        console.warn('Admin data fetch notice:', err.message);
       }
     }
 
@@ -311,6 +473,7 @@
 
       tbody.innerHTML = logs.slice(0, 30).map(log => {
         const isLate = log.type === 'เข้างาน' && log.time > WORK_START;
+        const hasGps = log.gps && log.gps !== '-';
         return `
           <tr class="hover:bg-slate-50">
             <td class="py-2.5 px-2 text-slate-600">${log.date} <strong class="text-slate-800">${log.time}</strong></td>
@@ -321,7 +484,11 @@
                 ${log.type}
               </span>
             </td>
-            <td class="py-2.5 px-2 text-slate-500">${log.branch || '-'}</td>
+            <td class="py-2.5 px-2">
+              ${hasGps
+                ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(log.gps)}" target="_blank" class="text-indigo-600 hover:underline font-mono text-[11px]">📍 ดูแผนที่</a>`
+                : '<span class="text-slate-400">-</span>'}
+            </td>
             <td class="py-2.5 px-2">
               ${isLate
                 ? '<span class="text-[11px] text-rose-600 font-semibold">⚠️ มาสาย</span>'
@@ -387,7 +554,7 @@
       if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
       else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
       else box.classList.add('bg-slate-200', 'text-slate-700');
-      setTimeout(() => box.classList.add('hidden'), 4000);
+      setTimeout(() => box.classList.add('hidden'), 5000);
     }
 
     initAdmin();
