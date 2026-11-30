@@ -15,6 +15,7 @@
  */
 
 const TIMEZONE = "Asia/Bangkok";
+const APP_BASE_URL_DEFAULT = "https://zmarktv.github.io/attendance-app";
 const QR_TOKEN_TTL_SECONDS = 90; // อนุโลมเวลาให้รหัส QR มีอายุ 90 วินาที (หน้าจอรีเฟรชทุก 30 วินาที)
 const DEFAULT_QUOTA = {
   "ลาป่วย": 30,
@@ -32,7 +33,7 @@ function setupSheets() {
     "Employees": ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"],
     "QR_Tokens": ["Token", "ExpireTime", "Branch"],
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"],
-    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"],
+    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"],
     "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
   };
 
@@ -86,6 +87,7 @@ function doGet(e) {
  * - action: 'bind'
  * - action: 'checkin'
  * - action: 'saveGeofence'
+ * - action: 'saveLineToken'
  * - action: 'saveEmployee'
  * - action: 'deleteEmployee'
  * - action: 'unbindEmployee'
@@ -106,6 +108,9 @@ function doPost(e) {
     }
     if (action === "saveGeofence") {
       return jsonResponse(handleSaveGeofence(body));
+    }
+    if (action === "saveLineToken") {
+      return jsonResponse(handleSaveLineToken(body));
     }
     if (action === "saveEmployee") {
       return jsonResponse(handleSaveEmployee(body));
@@ -130,6 +135,197 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({ status: "error", message: err.message });
   }
+}
+
+// ============================================================================
+// 💬 ระบบส่งแจ้งเตือนเข้าแชท LINE OA (LINE Messaging API Push Message)
+// ============================================================================
+
+function getLineAccessToken() {
+  return PropertiesService.getScriptProperties().getProperty("LINE_CHANNEL_ACCESS_TOKEN") || "";
+}
+
+function getAppBaseUrl() {
+  return PropertiesService.getScriptProperties().getProperty("APP_BASE_URL") || APP_BASE_URL_DEFAULT;
+}
+
+/**
+ * ดึงรายชื่อ LINE UserID ของหัวหน้าทั้งหมดที่มี Role เป็น Admin
+ */
+function getAdminLineUserIds() {
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
+  const rows = sheet.getDataRange().getValues();
+  const adminIds = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const uid = String(rows[i][0] || "").trim();
+    const role = String(rows[i][3] || "").trim().toLowerCase();
+    if (uid && role === "admin" && adminIds.indexOf(uid) === -1) {
+      adminIds.push(uid);
+    }
+  }
+  return adminIds;
+}
+
+/**
+ * ส่งข้อความ Push Message ผ่าน LINE Messaging API ไปยัง LINE UserID ที่ระบุ
+ */
+function sendLinePushMessage(toUserId, messagesArray) {
+  const token = getLineAccessToken();
+  if (!token || !toUserId) return false;
+
+  try {
+    const res = UrlFetchApp.fetch("https://api.line.me/v2/bot/message/push", {
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify({
+        to: toUserId,
+        messages: messagesArray
+      }),
+      muteHttpExceptions: true
+    });
+    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
+ * บันทึก LINE Channel Access Token จากหน้า Admin Dashboard และส่งข้อความทดสอบหา Admin
+ */
+function handleSaveLineToken(body) {
+  const lineToken = String(body.lineToken || "").trim();
+  const appBaseUrl = String(body.appBaseUrl || APP_BASE_URL_DEFAULT).trim();
+
+  if (!lineToken) {
+    return { status: "error", message: "กรุณาระบุ LINE Channel Access Token" };
+  }
+
+  PropertiesService.getScriptProperties().setProperty("LINE_CHANNEL_ACCESS_TOKEN", lineToken);
+  PropertiesService.getScriptProperties().setProperty("APP_BASE_URL", appBaseUrl);
+
+  const adminIds = getAdminLineUserIds();
+  let sentCount = 0;
+  adminIds.forEach(function(uid) {
+    const ok = sendLinePushMessage(uid, [{
+      type: "text",
+      text: "✅ เชื่อมต่อระบบแจ้งเตือน LINE OA สำเร็จ!\nเมื่อพนักงานกดยื่นใบลาหรือเปิดดูสลิปเงินเดือน ระบบจะแจ้งเตือนเข้าแชทนี้พร้อมปุ่มกดอนุมัติทันทีครับ"
+    }]);
+    if (ok) sentCount++;
+  });
+
+  return {
+    status: "success",
+    message: "บันทึก LINE OA Token เรียบร้อยแล้ว" + (sentCount > 0 ? " (ส่งข้อความทดสอบหา Admin " + sentCount + " ท่านแล้ว)" : " (อย่าลืมตั้ง Role เป็น Admin และผูกบัญชี LINE เพื่อรับแจ้งเตือน)")
+  };
+}
+
+/**
+ * สร้างการ์ด Flex Message ใบลาพร้อมปุ่ม "✅ อนุมัติทันที" และ "❌ ไม่อนุมัติ" ส่งหาหัวหน้า (Admin)
+ */
+function notifyAdminsNewLeaveRequest(leaveInfo) {
+  const adminIds = getAdminLineUserIds();
+  if (adminIds.length === 0 || !getLineAccessToken()) return 0;
+
+  const baseUrl = getAppBaseUrl();
+  const approveUrl = baseUrl + "/admin.html?quickAction=approve&leaveId=" + encodeURIComponent(leaveInfo.leaveId);
+  const rejectUrl = baseUrl + "/admin.html?quickAction=reject&leaveId=" + encodeURIComponent(leaveInfo.leaveId);
+
+  const flexMsg = {
+    type: "flex",
+    altText: "📝 คำขออนุมัติ" + leaveInfo.leaveType + " จาก " + leaveInfo.name + " (" + leaveInfo.empId + ")",
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#0F172A",
+        paddingAll: "16px",
+        contents: [
+          { type: "text", text: "LEAVE REQUEST • แจ้งเตือนหัวหน้า", color: "#34D399", size: "xxs", weight: "bold" },
+          { type: "text", text: leaveInfo.leaveType + " (" + leaveInfo.days + " วัน)", color: "#FFFFFF", size: "lg", weight: "bold", margin: "xs" }
+        ]
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        paddingAll: "16px",
+        contents: [
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "พนักงาน", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.name + " (" + leaveInfo.empId + ")", color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "วันที่ลา", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.startDate + " ถึง " + leaveInfo.endDate, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "เหตุผล", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: leaveInfo.reason || "-", color: "#475569", size: "xs", flex: 5, wrap: true }
+            ]
+          },
+          {
+            type: "box",
+            layout: "baseline",
+            contents: [
+              { type: "text", text: "รหัสใบลา", color: "#94A3B8", size: "xs", flex: 2 },
+              { type: "text", text: "#" + leaveInfo.leaveId, color: "#64748B", size: "xs", flex: 5 }
+            ]
+          }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "horizontal",
+        spacing: "sm",
+        paddingAll: "12px",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#10B981",
+            height: "sm",
+            action: {
+              type: "uri",
+              label: "✅ อนุมัติทันที",
+              uri: approveUrl
+            }
+          },
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: {
+              type: "uri",
+              label: "❌ ไม่อนุมัติ",
+              uri: rejectUrl
+            }
+          }
+        ]
+      }
+    }
+  };
+
+  let sentCount = 0;
+  adminIds.forEach(function(uid) {
+    if (sendLinePushMessage(uid, [flexMsg])) sentCount++;
+  });
+  return sentCount;
 }
 
 // ============================================================================
@@ -211,9 +407,27 @@ function findEmployeeByUserId(userId) {
         empId: String(rows[i][1]).trim(),
         name: String(rows[i][2]).trim(),
         role: String(rows[i][3] || "Staff").trim(),
-        pin: String(rows[i][4] || "1234").trim(),
+        pin: String(rows[i][4] || "1234").replace(/^'/, "").trim(),
         baseSalary: Number(rows[i][5] || 18000),
         allowance: Number(rows[i][6] || 0)
+      };
+    }
+  }
+  return null;
+}
+
+function findEmployeeByEmpId(empId) {
+  if (!empId) return null;
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
+      return {
+        userId: String(rows[i][0] || "").trim(),
+        empId: String(rows[i][1]).trim(),
+        name: String(rows[i][2]).trim(),
+        role: String(rows[i][3] || "Staff").trim()
       };
     }
   }
@@ -267,9 +481,6 @@ function handleBindAccount(body) {
   return { status: "error", message: "ไม่พบรหัสพนักงาน " + empIdInput + " ในฐานข้อมูล" };
 }
 
-/**
- * เพิ่มหรือแก้ไขข้อมูลพนักงานจากหน้า Admin หลังบ้าน
- */
 function handleSaveEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   const originalEmpId = String(body.originalEmpId || empId).trim().toUpperCase();
@@ -286,7 +497,6 @@ function handleSaveEmployee(body) {
   const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
   const rows = sheet.getDataRange().getValues();
 
-  // ตรวจสอบว่ามีรหัสพนักงานนี้อยู่แล้วหรือไม่ (เพื่ออัปเดตแถวเดิม)
   let targetRowIndex = -1;
   for (let i = 1; i < rows.length; i++) {
     const currentId = String(rows[i][1]).trim().toUpperCase();
@@ -310,23 +520,10 @@ function handleSaveEmployee(body) {
     return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + name + ") เรียบร้อยแล้ว" };
   }
 
-  // เพิ่มพนักงานใหม่
-  sheet.appendRow([
-    "",
-    empId,
-    name,
-    role,
-    "'" + pin,
-    baseSalary,
-    allowance
-  ]);
-
+  sheet.appendRow(["", empId, name, role, "'" + pin, baseSalary, allowance]);
   return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + name + ") เรียบร้อยแล้ว" };
 }
 
-/**
- * รีเซ็ตการผูกบัญชี LINE (กรณีพนักงานเปลี่ยนเครื่อง/เปลี่ยนบัญชี LINE)
- */
 function handleUnbindEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงาน" };
@@ -344,9 +541,6 @@ function handleUnbindEmployee(body) {
   return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
 }
 
-/**
- * ลบข้อมูลพนักงานออกจากแท็บ Employees
- */
 function handleDeleteEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงานที่ต้องการลบ" };
@@ -500,7 +694,7 @@ function getEmployeeMonthlyStats(empId) {
 }
 
 // ============================================================================
-// 3. ระบบลางาน (เฟส 2 - แท็บ Leaves)
+// 3. ระบบลางาน & แจ้งเตือนหัวหน้าทาง LINE OA (เฟส 2 - แท็บ Leaves)
 // ============================================================================
 
 function handleGetLeaves(userId) {
@@ -509,7 +703,7 @@ function handleGetLeaves(userId) {
     return { status: "unregistered" };
   }
 
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const rows = leaveSheet.getDataRange().getValues();
 
   const quota = Object.assign({}, DEFAULT_QUOTA);
@@ -556,12 +750,14 @@ function handleSubmitLeave(body) {
   const leaveType = String(body.leaveType || "ลาป่วย").trim();
   const startDate = String(body.startDate || "").trim();
   const endDate = String(body.endDate || "").trim();
+  const reason = String(body.reason || "").trim();
+  const days = countInclusiveDays(startDate, endDate);
 
   if (!startDate || !endDate) {
     return { status: "error", message: "กรุณาระบุวันที่ลาให้ครบถ้วน" };
   }
 
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const leaveId = "LV" + Utilities.formatDate(new Date(), TIMEZONE, "yyMMddHHmmss");
 
   leaveSheet.appendRow([
@@ -571,13 +767,27 @@ function handleSubmitLeave(body) {
     leaveType,
     "'" + startDate,
     "'" + endDate,
-    "Pending"
+    "Pending",
+    reason
   ]);
+
+  // ส่ง Push Message การ์ดใบลาพร้อมปุ่มกดอนุมัติทันทีไปหาหัวหน้า (Admin) ทุกคน
+  const notifiedAdmins = notifyAdminsNewLeaveRequest({
+    leaveId: leaveId,
+    empId: emp.empId,
+    name: emp.name,
+    leaveType: leaveType,
+    startDate: startDate,
+    endDate: endDate,
+    days: days,
+    reason: reason
+  });
 
   return {
     status: "success",
     leaveId: leaveId,
-    message: "ส่งคำขอ" + leaveType + "เรียบร้อยแล้ว รอ HR อนุมัติ"
+    notifiedAdmins: notifiedAdmins,
+    message: "ส่งคำขอ" + leaveType + "เรียบร้อยแล้ว รอหัวหน้าอนุมัติ"
   };
 }
 
@@ -589,13 +799,40 @@ function handleUpdateLeaveStatus(body) {
     return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
   }
 
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const rows = leaveSheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === leaveId) {
       leaveSheet.getRange(i + 1, 7).setValue(newStatus);
-      return { status: "success", message: "อัปเดตสถานะใบลาเรียบร้อยแล้ว" };
+
+      const empId = String(rows[i][1]).trim();
+      const empName = String(rows[i][2]).trim();
+      const leaveType = String(rows[i][3]).trim();
+      const startDate = formatSheetDateISO(rows[i][4]);
+      const endDate = formatSheetDateISO(rows[i][5]);
+
+      // ส่ง LINE Push Message แจ้งผลการอนุมัติกลับไปหาพนักงานทันที
+      const targetEmp = findEmployeeByEmpId(empId);
+      let employeeNotified = false;
+      if (targetEmp && targetEmp.userId) {
+        const isApproved = (newStatus === "Approved" || newStatus === "อนุมัติ");
+        const statusText = isApproved ? "✅ อนุมัติแล้ว (Approved)" : "❌ ไม่อนุมัติ (Rejected)";
+        employeeNotified = sendLinePushMessage(targetEmp.userId, [{
+          type: "text",
+          text: "📢 แจ้งผลการพิจารณาใบลา (#" + leaveId + ")\n" +
+                "พนักงาน: " + empName + " (" + empId + ")\n" +
+                "ประเภท: " + leaveType + "\n" +
+                "วันที่: " + startDate + " ถึง " + endDate + "\n" +
+                "สถานะ: " + statusText
+        }]);
+      }
+
+      return {
+        status: "success",
+        employeeNotified: employeeNotified,
+        message: "อัปเดตสถานะใบลา #" + leaveId + " เป็น " + newStatus + " เรียบร้อยแล้ว" + (employeeNotified ? " (แจ้งผลเข้า LINE พนักงานแล้ว)" : "")
+      };
     }
   }
 
@@ -609,7 +846,7 @@ function handleUpdateLeaveStatus(body) {
 function handleGetAdminData() {
   const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance"]);
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS"]);
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status"]);
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
 
   const empRows = empSheet.getDataRange().getValues();
   const employees = [];
@@ -652,7 +889,8 @@ function handleGetAdminData() {
       leaveType: String(leaveRows[i][3]).trim(),
       startDate: formatSheetDateISO(leaveRows[i][4]),
       endDate: formatSheetDateISO(leaveRows[i][5]),
-      status: String(leaveRows[i][6] || "Pending").trim()
+      status: String(leaveRows[i][6] || "Pending").trim(),
+      reason: String(leaveRows[i][7] || "").trim()
     });
   }
 
@@ -660,6 +898,7 @@ function handleGetAdminData() {
     status: "success",
     todayDate: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy"),
     geofence: getBranchGeofence("Main_Branch"),
+    lineTokenConfigured: Boolean(getLineAccessToken()),
     employees: employees,
     logs: logs,
     leaves: leaves
@@ -690,6 +929,15 @@ function handleVerifyPin(body) {
   const thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
   const now = new Date();
   const periodStr = thaiMonths[now.getMonth()] + " " + (now.getFullYear() + 543);
+
+  // ส่งแจ้งเตือนเข้า LINE ของหัวหน้า (Admin) เมื่อพนักงานเปิดดูสลิปเงินเดือน
+  const adminIds = getAdminLineUserIds();
+  adminIds.forEach(function(uid) {
+    sendLinePushMessage(uid, [{
+      type: "text",
+      text: "💳 แจ้งเตือนการเปิดดูสลิปเงินเดือน (e-Slip)\nพนักงาน: " + emp.name + " (" + emp.empId + ")\nงวดประจำเดือน: " + periodStr
+    }]);
+  });
 
   return {
     status: "success",

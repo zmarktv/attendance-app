@@ -29,7 +29,7 @@
       </span>
     </div>
     <h1 class="text-lg font-bold text-slate-800">💳 สลิปเงินเดือนดิจิทัล (e-Slip)</h1>
-    <p id="user-subtitle" class="text-xs text-slate-400 mt-0.5">กรุณายืนยันรหัส PIN 4 หลักเพื่อเปิดดูข้อมูลเงินเดือนของคุณ</p>
+    <p id="user-subtitle" class="text-xs text-slate-400 mt-0.5">กรุณายืนยันรหัส PIN 4 หลักเพื่อเปิดดูและส่งสลิปเข้าแชท LINE</p>
   </div>
 
   <!-- Main Workspace -->
@@ -70,7 +70,7 @@
       </div>
 
       <button id="btn-verify-pin" onclick="verifyPinAndLoadSlip()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-indigo-100 text-sm">
-        ปลดล็อกสลิปเงินเดือน
+        ปลดล็อกสลิปเงินเดือน & แจ้งเตือนทาง LINE
       </button>
     </div>
 
@@ -152,13 +152,18 @@
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex space-x-3 no-print">
-        <button onclick="window.print()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-medium py-3 rounded-2xl text-xs transition">
-          🖨️ พิมพ์ / บันทึก PDF
+      <div class="space-y-2.5 no-print">
+        <button onclick="sendSlipToLineChat(true)" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-semibold py-3 rounded-2xl text-xs transition shadow-sm flex items-center justify-center space-x-1.5">
+          <span>💬 ส่งการ์ดสลิปเงินเดือนเข้าแชท LINE OA</span>
         </button>
-        <button onclick="lockSlip()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium px-5 py-3 rounded-2xl text-xs transition">
-          🔒 ล็อกหน้าจอ
-        </button>
+        <div class="flex space-x-3">
+          <button onclick="window.print()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-medium py-3 rounded-2xl text-xs transition">
+            🖨️ พิมพ์ / บันทึก PDF
+          </button>
+          <button onclick="lockSlip()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium px-5 py-3 rounded-2xl text-xs transition">
+            🔒 ล็อกหน้าจอ
+          </button>
+        </div>
       </div>
     </div>
 
@@ -170,6 +175,7 @@
 
   <script>
     let currentUserId = "";
+    let currentSlipData = null;
 
     function appendPin(digit) {
       const input = document.getElementById('pin-input');
@@ -206,6 +212,87 @@
       }
     }
 
+    // ส่งการ์ด Flex Message สลิปเงินเดือนเข้าแชท LINE OA
+    async function sendSlipToLineChat(showSuccessAlert) {
+      if (!currentSlipData || !liff.isInClient()) {
+        if (showSuccessAlert) showAlert('💡 ฟีเจอร์ส่งเข้าแชทใช้งานได้เมื่อเปิดผ่านแอป LINE บนมือถือ', 'error');
+        return;
+      }
+
+      const s = currentSlipData;
+      const flexMsg = {
+        type: "flex",
+        altText: `💳 สลิปเงินเดือนดิจิทัล (${s.period}) - ${s.name}`,
+        contents: {
+          type: "bubble",
+          header: {
+            type: "box",
+            layout: "vertical",
+            backgroundColor: "#1E1B4B",
+            paddingAll: "16px",
+            contents: [
+              { type: "text", text: "DIGITAL PAYSLIP • e-Slip", color: "#818CF8", size: "xxs", weight: "bold" },
+              { type: "text", text: `${s.name} (${s.empId})`, color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" },
+              { type: "text", text: `งวดประจำเดือน ${s.period}`, color: "#CBD5E1", size: "xs", margin: "xxs" }
+            ]
+          },
+          body: {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            paddingAll: "16px",
+            contents: [
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "เงินเดือนพื้นฐาน", size: "xs", color: "#64748B", flex: 3 },
+                  { type: "text", text: formatCurrency(s.baseSalary), size: "xs", color: "#0F172A", weight: "bold", align: "end", flex: 2 }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "เบี้ยขยัน / OT", size: "xs", color: "#64748B", flex: 3 },
+                  { type: "text", text: formatCurrency(s.allowance), size: "xs", color: "#0F172A", weight: "bold", align: "end", flex: 2 }
+                ]
+              },
+              {
+                type: "box",
+                layout: "horizontal",
+                contents: [
+                  { type: "text", text: "หักประกันสังคม", size: "xs", color: "#E11D48", flex: 3 },
+                  { type: "text", text: "-" + formatCurrency(s.sso), size: "xs", color: "#E11D48", weight: "bold", align: "end", flex: 2 }
+                ]
+              },
+              { type: "separator", margin: "md" },
+              {
+                type: "box",
+                layout: "horizontal",
+                margin: "md",
+                contents: [
+                  { type: "text", text: "รายรับสุทธิ (Net Pay)", size: "sm", color: "#059669", weight: "bold", flex: 3 },
+                  { type: "text", text: formatCurrency(s.netPay), size: "sm", color: "#059669", weight: "bold", align: "end", flex: 2 }
+                ]
+              }
+            ]
+          }
+        }
+      };
+
+      try {
+        await liff.sendMessages([flexMsg]);
+        if (showSuccessAlert) {
+          showAlert('✅ ส่งการ์ดสลิปเงินเดือนเข้าแชท LINE OA เรียบร้อยแล้ว', 'success');
+        }
+      } catch (err) {
+        if (showSuccessAlert) {
+          showAlert('⚠️ ไม่สามารถส่งการ์ดเข้าแชทได้ (กรุณาเปิดสิทธิ์ chat_message.write ใน LINE Console)', 'error');
+        }
+      }
+    }
+
     async function verifyPinAndLoadSlip() {
       const pin = document.getElementById('pin-input').value.trim();
       if (!pin) return showAlert('กรุณากรอกรหัส PIN', 'error');
@@ -226,10 +313,14 @@
         const data = await res.json();
 
         if (data.status === 'success') {
+          currentSlipData = data.slip;
           renderSlipData(data.slip);
           document.getElementById('pin-section').classList.add('hidden');
           document.getElementById('slip-section').classList.remove('hidden');
           document.getElementById('alert-box').classList.add('hidden');
+
+          // ส่งการ์ดสลิปเข้าห้องแชท LINE OA อัตโนมัติทันทีที่เปิดดูสลิปสำเร็จ
+          await sendSlipToLineChat(false);
         } else {
           showAlert('❌ ' + (data.message || 'รหัส PIN ไม่ถูกต้อง'), 'error');
           clearPin();
@@ -238,7 +329,7 @@
         showAlert('❌ เกิดข้อผิดพลาดในการตรวจสอบ PIN: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.innerText = 'ปลดล็อกสลิปเงินเดือน';
+        btn.innerText = 'ปลดล็อกสลิปเงินเดือน & แจ้งเตือนทาง LINE';
       }
     }
 
@@ -262,6 +353,7 @@
 
     function lockSlip() {
       clearPin();
+      currentSlipData = null;
       document.getElementById('slip-section').classList.add('hidden');
       document.getElementById('pin-section').classList.remove('hidden');
     }
