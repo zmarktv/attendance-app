@@ -48,7 +48,7 @@
       </div>
     </div>
 
-    <!-- Section 8.1: Daily Overview (13 Real-time Metrics) -->
+    <!-- Section 8.1: Quick Summary Bar -->
     <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 mt-5 text-center">
       <div class="bg-slate-800/80 border border-slate-700/70 p-2.5 rounded-2xl">
         <p class="text-[10px] text-slate-400">พนักงานทั้งหมด</p>
@@ -91,29 +91,173 @@
       <span class="text-2xl">⚡</span>
     </div>
 
-    <!-- Tab Switcher (5 หมวดหลักตาม Section 08 & 09) -->
+    <!-- Tab Switcher (6 หมวดหลัก: Daily Overview, Monthly Report & Excel, จัดการพนักงาน, อนุมัติคำร้อง, ประวัติลงเวลา, ตั้งค่าระบบ) -->
     <div class="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm">
-      <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
-        👥 1. จัดการพนักงาน
-      </button>
-      <button onclick="switchTab('approvals')" id="tab-btn-approvals" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        📝 2. อนุมัติใบลา & แก้เวลา (<span id="tab-count-approvals">0</span>)
-      </button>
-      <button onclick="switchTab('attendance')" id="tab-btn-attendance" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        ⏰ 3. ลงเวลา & ความผิดปกติ
+      <button onclick="switchTab('daily')" id="tab-btn-daily" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white">
+        📅 1. สรุปรายวัน (Daily)
       </button>
       <button onclick="switchTab('reports')" id="tab-btn-reports" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        📊 4. รายงาน & Export Excel
+        📊 2. สรุปรายเดือน & Excel
+      </button>
+      <button onclick="switchTab('employees')" id="tab-btn-employees" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        👥 3. จัดการพนักงาน
+      </button>
+      <button onclick="switchTab('approvals')" id="tab-btn-approvals" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        📝 4. อนุมัติคำร้อง (<span id="tab-count-approvals">0</span>)
+      </button>
+      <button onclick="switchTab('attendance')" id="tab-btn-attendance" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+        ⏰ 5. ประวัติลงเวลา
       </button>
       <button onclick="switchTab('settings')" id="tab-btn-settings" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
-        ⚙️ 5. ตั้งค่าระบบ & พิกัด
+        ⚙️ 6. ตั้งค่าระบบ
       </button>
     </div>
 
     <!-- ====================================================================== -->
+    <!-- TAB 0 (DEFAULT): MESATI HR Dashboard — Daily Overview (ตรงตามรูปตัวอย่างที่ 1) -->
+    <!-- ====================================================================== -->
+    <section id="tab-daily" class="space-y-5">
+      <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-100 space-y-6">
+        <!-- Header & Date Selector -->
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900 tracking-tight">MESATI HR Dashboard</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Daily Overview • <span id="daily-overview-subtitle">ข้อมูลประจำวัน</span></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="date" id="daily-date-picker" onchange="renderDailyOverviewDashboard()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 font-medium text-slate-700">
+            <button onclick="toggleDailyDemoMode()" id="btn-daily-demo" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-600 transition">
+              👁️ ดูตัวอย่างข้อมูลสมมติ
+            </button>
+          </div>
+        </div>
+
+        <!-- 8 Metric Cards (2 Columns x 4 Rows) -->
+        <div class="grid grid-cols-2 gap-3.5">
+          <!-- 1. พนักงานทั้งหมด -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">พนักงานทั้งหมด</p>
+            <p id="daily-card-total" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <!-- 2. เข้างานแล้ว -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">เข้างานแล้ว</p>
+            <p id="daily-card-checkedin" class="text-2xl font-bold text-emerald-700 mt-1">0</p>
+          </div>
+          <!-- 3. เข้างานเช้า -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">เข้างานเช้า</p>
+            <p id="daily-card-early" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <!-- 4. เข้างานสาย -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">เข้างานสาย</p>
+            <p id="daily-card-late" class="text-2xl font-bold text-amber-800 mt-1">0</p>
+          </div>
+          <!-- 5. ลางาน -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">ลางาน</p>
+            <p id="daily-card-leave" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <!-- 6. ไม่พบ Check-in -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">ไม่พบ Check-in</p>
+            <p id="daily-card-missingin" class="text-2xl font-bold text-rose-500 mt-1">0</p>
+          </div>
+          <!-- 7. เช็กเอาต์แล้ว -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">เช็กเอาต์แล้ว</p>
+            <p id="daily-card-checkedout" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <!-- 8. รอ Check-out -->
+          <div class="bg-slate-50/80 p-4 rounded-2xl">
+            <p class="text-xs text-slate-500">รอ Check-out</p>
+            <p id="daily-card-waitout" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+        </div>
+
+        <hr class="border-slate-100">
+
+        <!-- Working Location (5 Horizontal Progress Bars) -->
+        <div class="space-y-4">
+          <h3 class="text-sm font-bold text-slate-900">Working Location</h3>
+
+          <div class="space-y-3.5">
+            <!-- Office -->
+            <div>
+              <p class="text-xs text-slate-700">Office</p>
+              <p id="daily-loc-office-text" class="text-sm font-bold text-slate-900 mt-0.5">0 คน</p>
+              <div class="w-full h-2 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+                <div id="daily-loc-office-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #64748B;"></div>
+              </div>
+            </div>
+
+            <!-- On Location -->
+            <div>
+              <p class="text-xs text-slate-700">On Location</p>
+              <p id="daily-loc-onloc-text" class="text-sm font-bold text-slate-900 mt-0.5">0 คน</p>
+              <div class="w-full h-2 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+                <div id="daily-loc-onloc-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #60A5FA;"></div>
+              </div>
+            </div>
+
+            <!-- WFH -->
+            <div>
+              <p class="text-xs text-slate-700">WFH</p>
+              <p id="daily-loc-wfh-text" class="text-sm font-bold text-slate-900 mt-0.5">0 คน</p>
+              <div class="w-full h-2 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+                <div id="daily-loc-wfh-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #A78BFA;"></div>
+              </div>
+            </div>
+
+            <!-- Leave -->
+            <div>
+              <p class="text-xs text-slate-700">Leave</p>
+              <p id="daily-loc-leave-text" class="text-sm font-bold text-slate-900 mt-0.5">0 คน</p>
+              <div class="w-full h-2 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+                <div id="daily-loc-leave-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #94A3B8;"></div>
+              </div>
+            </div>
+
+            <!-- ยังไม่ลงเวลา -->
+            <div>
+              <p class="text-xs text-slate-700">ยังไม่ลงเวลา</p>
+              <p id="daily-loc-missing-text" class="text-sm font-bold text-slate-900 mt-0.5">0 คน</p>
+              <div class="w-full h-2 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+                <div id="daily-loc-missing-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: #D97706;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-slate-100">
+
+        <!-- Attendance Records Table -->
+        <div class="space-y-3">
+          <h3 class="text-sm font-bold text-slate-900">Attendance Records</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-100 text-slate-500">
+                  <th class="py-2.5 pr-3 font-normal">Employee</th>
+                  <th class="py-2.5 px-3 font-normal">In</th>
+                  <th class="py-2.5 px-3 font-normal">Out</th>
+                  <th class="py-2.5 pl-3 font-normal">Status</th>
+                </tr>
+              </thead>
+              <tbody id="daily-records-tbody" class="divide-y divide-slate-100">
+                <tr><td colspan="4" class="text-center py-6 text-slate-400">กำลังโหลดข้อมูล...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
     <!-- TAB 1: จัดการข้อมูลพนักงาน (Section 8.2) -->
     <!-- ====================================================================== -->
-    <section id="tab-employees" class="space-y-5">
+    <section id="tab-employees" class="space-y-5 hidden">
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
@@ -270,18 +414,186 @@
     </section>
 
     <!-- ====================================================================== -->
-    <!-- TAB 4: รายงานสรุป & ส่งออกไฟล์ Excel (.xlsx) (Section 09) -->
+    <!-- TAB 4: Employee Monthly Report & ส่งออกไฟล์ Excel (.xlsx) (ตรงตามรูปตัวอย่างที่ 2) -->
     <!-- ====================================================================== -->
     <section id="tab-reports" class="space-y-5 hidden">
+      <!-- การ์ด Employee Monthly Report ตรงตามรูปตัวอย่างที่ 2 -->
+      <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-100 space-y-6">
+        <!-- แถบเลือกพนักงาน เดือน และปุ่ม Export Excel -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 uppercase">เลือกพนักงาน</label>
+              <select id="monthly-emp-select" onchange="renderEmployeeMonthlyReportCard()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold text-slate-800">
+                <option value="ALL">พนักงานทั้งหมด</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 uppercase">เลือกเดือน</label>
+              <input type="month" id="monthly-month-picker" onchange="renderEmployeeMonthlyReportCard()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-medium text-slate-700">
+            </div>
+            <div class="pt-3.5">
+              <button onclick="toggleMonthlyDemoMode()" id="btn-monthly-demo" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 transition">
+                👁️ ดูตัวอย่างข้อมูลสมมติ
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="exportCurrentEmployeeMonthlyExcel()" class="bg-slate-900 hover:bg-slate-800 active:scale-95 transition text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm flex items-center space-x-1.5">
+              <span>📥 Export รายเดือนนี้เป็น Excel (.xlsx)</span>
+            </button>
+            <button onclick="exportReportToExcel()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm flex items-center space-x-1.5">
+              <span>📊 Export รวมทุกคน (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- หัวการ์ด Employee Monthly Report -->
+        <div>
+          <h2 class="text-xl font-bold text-slate-900 tracking-tight">Employee Monthly Report</h2>
+          <div class="flex items-start justify-between mt-3">
+            <div>
+              <p id="monthly-emp-name" class="text-base font-bold text-slate-900">Employee A</p>
+              <p id="monthly-emp-dept" class="text-xs text-slate-500 mt-0.5">Production Department</p>
+            </div>
+            <p id="monthly-period-label" class="text-xs text-slate-500 font-medium">พฤศจิกายน 2569</p>
+          </div>
+        </div>
+
+        <hr class="border-slate-100">
+
+        <!-- 8 ตัวชี้วัดหลัก (2 คอลัมน์ x 4 แถว ตรงตามรูปตัวอย่าง) -->
+        <div class="grid grid-cols-2 gap-y-5 gap-x-6">
+          <div>
+            <p class="text-xs text-slate-500">วันทำงานตามตาราง</p>
+            <p id="monthly-scheduled-days" class="text-xl font-bold text-slate-900 mt-1">22 วัน</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">วันที่มีข้อมูลลงเวลา</p>
+            <p id="monthly-recorded-days" class="text-xl font-bold text-slate-900 mt-1">20 วัน</p>
+          </div>
+
+          <div>
+            <p class="text-xs text-slate-500">Early Bird</p>
+            <p id="monthly-early-bird" class="text-xl font-bold text-slate-900 mt-1">5 ครั้ง</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">Late Check-in</p>
+            <p id="monthly-late-count" class="text-xl font-bold text-slate-900 mt-1">2 ครั้ง</p>
+          </div>
+
+          <div>
+            <p class="text-xs text-slate-500">Extra Effort</p>
+            <p id="monthly-extra-effort" class="text-xl font-bold text-slate-900 mt-1">4 ครั้ง</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">เวลาที่มาสายสะสม</p>
+            <p id="monthly-late-minutes" class="text-xl font-bold text-slate-900 mt-1">45 นาที</p>
+          </div>
+
+          <div>
+            <p class="text-xs text-slate-500">Missing Check-in</p>
+            <p id="monthly-missing-in" class="text-xl font-bold text-slate-900 mt-1">1 ครั้ง</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">Missing Check-out</p>
+            <p id="monthly-missing-out" class="text-xl font-bold text-slate-900 mt-1">0 ครั้ง</p>
+          </div>
+        </div>
+
+        <hr class="border-slate-100">
+
+        <!-- Working Location (Donut Chart + Legend ตรงตามรูปตัวอย่าง) -->
+        <div class="space-y-4">
+          <h3 class="text-sm font-bold text-slate-900">Working Location</h3>
+          <div class="flex items-center gap-6">
+            <!-- SVG Donut Chart -->
+            <div class="relative w-28 h-28 flex-shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 36 36" class="w-28 h-28 -rotate-90">
+                <circle cx="18" cy="18" r="14" fill="transparent" stroke="#F1F5F9" stroke-width="5"></circle>
+                <circle id="donut-seg-office" cx="18" cy="18" r="14" fill="transparent" stroke="#64748B" stroke-width="5" stroke-dasharray="0 88" stroke-dashoffset="0"></circle>
+                <circle id="donut-seg-onloc" cx="18" cy="18" r="14" fill="transparent" stroke="#60A5FA" stroke-width="5" stroke-dasharray="0 88" stroke-dashoffset="0"></circle>
+                <circle id="donut-seg-wfh" cx="18" cy="18" r="14" fill="transparent" stroke="#A78BFA" stroke-width="5" stroke-dasharray="0 88" stroke-dashoffset="0"></circle>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span id="donut-total-days" class="text-xl font-bold text-slate-900 leading-none">20</span>
+                <span class="text-[10px] text-slate-500 mt-0.5">Days</span>
+              </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="flex-1 space-y-3 text-xs">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background-color: #64748B;"></span>
+                  <span class="text-slate-700">Office</span>
+                </div>
+                <span id="monthly-loc-office" class="text-sm font-bold text-slate-900">14 วัน</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background-color: #60A5FA;"></span>
+                  <span class="text-slate-700">On Location</span>
+                </div>
+                <span id="monthly-loc-onloc" class="text-sm font-bold text-slate-900">4 วัน</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background-color: #A78BFA;"></span>
+                  <span class="text-slate-700">WFH</span>
+                </div>
+                <span id="monthly-loc-wfh" class="text-sm font-bold text-slate-900">2 วัน</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-slate-100">
+
+        <!-- Leave Balance Table (ประเภท / สิทธิ์ / ใช้ไป / เหลือ ตรงตามรูปตัวอย่าง) -->
+        <div class="space-y-3">
+          <h3 class="text-sm font-bold text-slate-900">Leave Balance</h3>
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-600">
+                <th class="py-2.5 font-medium">ประเภท</th>
+                <th class="py-2.5 text-right font-medium">สิทธิ์</th>
+                <th class="py-2.5 text-right font-medium">ใช้ไป</th>
+                <th class="py-2.5 text-right font-medium">เหลือ</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr>
+                <td class="py-3 text-slate-900">ลากิจ</td>
+                <td id="monthly-lv-personal-quota" class="py-3 text-right text-slate-800">5</td>
+                <td id="monthly-lv-personal-used" class="py-3 text-right text-slate-800">2</td>
+                <td id="monthly-lv-personal-left" class="py-3 text-right font-bold text-emerald-700">3</td>
+              </tr>
+              <tr>
+                <td class="py-3 text-slate-900">ลาป่วย (ค่าจ้าง)</td>
+                <td id="monthly-lv-sick-quota" class="py-3 text-right text-slate-800">30</td>
+                <td id="monthly-lv-sick-used" class="py-3 text-right text-slate-800">4</td>
+                <td id="monthly-lv-sick-left" class="py-3 text-right font-bold text-emerald-700">26</td>
+              </tr>
+              <tr>
+                <td class="py-3 text-slate-900">ลาพักร้อน</td>
+                <td id="monthly-lv-annual-quota" class="py-3 text-right text-slate-800">10</td>
+                <td id="monthly-lv-annual-used" class="py-3 text-right text-slate-800">3</td>
+                <td id="monthly-lv-annual-left" class="py-3 text-right font-bold text-emerald-700">7</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ตารางสรุปภาพรวมพนักงานทุกคน & ตัวกรอง (สำหรับดูเปรียบเทียบทั้งบริษัท) -->
       <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
-            <h2 class="text-base font-bold text-slate-800">📊 รายงานสรุปการทำงานและการลา (Report & Excel Export)</h2>
-            <p class="text-xs text-slate-400">กรองข้อมูลรายบุคคล รายแผนก หรือช่วงวันที่ และดาวน์โหลดเป็นไฟล์ Excel (.xlsx) 3 แท็บครบชุด</p>
+            <h2 class="text-base font-bold text-slate-800">📋 ตารางสรุปข้อมูลพนักงานทั้งหมด (Company-wide Summary)</h2>
+            <p class="text-xs text-slate-400">คลิกที่ชื่อพนักงานในตารางเพื่อดูการ์ด Employee Monthly Report ด้านบน</p>
           </div>
-          <button onclick="exportReportToExcel()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-5 py-3 rounded-2xl shadow-md flex items-center space-x-2">
-            <span>📥 ดาวน์โหลดรายงาน Excel (.xlsx)</span>
-          </button>
         </div>
 
         <!-- ตัวกรองรายงาน (Section 9.1) -->
@@ -462,11 +774,20 @@
     let allLeavesCache = [];
     let allCorrectionsCache = [];
     let currentReportRows = [];
+    let isDailyDemoMode = false;
+    let isMonthlyDemoMode = false;
+    let currentMonthlyReportData = null;
+
+    const THAI_MONTHS_LIST = [
+      'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+      'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+    ];
 
     function switchTab(tabName) {
-      ['employees', 'approvals', 'attendance', 'reports', 'settings'].forEach(name => {
+      ['daily', 'reports', 'employees', 'approvals', 'attendance', 'settings'].forEach(name => {
         const section = document.getElementById(`tab-${name}`);
         const btn = document.getElementById(`tab-btn-${name}`);
+        if (!section || !btn) return;
         if (name === tabName) {
           section.classList.remove('hidden');
           btn.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white';
@@ -475,7 +796,217 @@
           btn.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100';
         }
       });
-      if (tabName === 'reports') buildReportTable();
+      if (tabName === 'daily') renderDailyOverviewDashboard();
+      if (tabName === 'reports') {
+        buildReportTable();
+        renderEmployeeMonthlyReportCard();
+      }
+    }
+
+    // ============================================================================
+    // 📅 0. ระบบสรุปรายวัน (MESATI HR Dashboard — Daily Overview ตรงตามรูปตัวอย่างที่ 1)
+    // ============================================================================
+
+    function toggleDailyDemoMode() {
+      isDailyDemoMode = !isDailyDemoMode;
+      const btn = document.getElementById('btn-daily-demo');
+      if (isDailyDemoMode) {
+        btn.className = 'px-3 py-2 rounded-xl border border-emerald-500 text-xs font-semibold bg-emerald-50 text-emerald-700 transition';
+        btn.innerText = '✅ กำลังแสดงข้อมูลสมมติ (กดเพื่อดูข้อมูลจริง)';
+      } else {
+        btn.className = 'px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-600 transition';
+        btn.innerText = '👁️ ดูตัวอย่างข้อมูลสมมติ';
+      }
+      renderDailyOverviewDashboard();
+    }
+
+    function isoToDdMmYyyy(isoStr) {
+      if (!isoStr || isoStr.indexOf('-') === -1) return '';
+      const parts = isoStr.split('-');
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function renderDailyOverviewDashboard() {
+      const picker = document.getElementById('daily-date-picker');
+      if (!picker.value) {
+        picker.value = new Date().toISOString().slice(0, 10);
+      }
+
+      if (isDailyDemoMode) {
+        // ข้อมูลสมมติตรงตามรูปตัวอย่างที่ 1 ทุกตัวเลข
+        document.getElementById('daily-overview-subtitle').innerText = 'ข้อมูลสมมติ';
+        document.getElementById('daily-card-total').innerText = '25';
+        document.getElementById('daily-card-checkedin').innerText = '22';
+        document.getElementById('daily-card-early').innerText = '6';
+        document.getElementById('daily-card-late').innerText = '2';
+        document.getElementById('daily-card-leave').innerText = '2';
+        document.getElementById('daily-card-missingin').innerText = '1';
+        document.getElementById('daily-card-checkedout').innerText = '18';
+        document.getElementById('daily-card-waitout').innerText = '4';
+
+        const demoLocs = [
+          { id: 'office', count: 15, total: 25 },
+          { id: 'onloc', count: 5, total: 25 },
+          { id: 'wfh', count: 2, total: 25 },
+          { id: 'leave', count: 2, total: 25 },
+          { id: 'missing', count: 1, total: 25 }
+        ];
+        demoLocs.forEach(item => {
+          document.getElementById(`daily-loc-${item.id}-text`).innerText = `${item.count} คน`;
+          document.getElementById(`daily-loc-${item.id}-bar`).style.width = `${Math.round((item.count / item.total) * 100)}%`;
+        });
+
+        const demoRecords = [
+          { name: 'Employee A', inTime: '09.15', outTime: '18.10', status: 'Early Bird', color: 'text-emerald-700 font-medium' },
+          { name: 'Employee B', inTime: '10.25', outTime: '18.15', status: 'Late', color: 'text-amber-700 font-medium' },
+          { name: 'Employee C', inTime: '09.45', outTime: '20.15', status: 'Extra Effort', color: 'text-emerald-700 font-medium' },
+          { name: 'Employee D', inTime: '—', outTime: '18.20', status: 'Missing In', color: 'text-amber-700 font-medium' },
+          { name: 'Employee E', inTime: '09.50', outTime: '—', status: 'Missing Out', color: 'text-amber-700 font-medium' },
+          { name: 'Employee F', inTime: '—', outTime: '—', status: 'Leave', color: 'text-slate-500 font-medium' }
+        ];
+        document.getElementById('daily-records-tbody').innerHTML = demoRecords.map(r => `
+          <tr>
+            <td class="py-3 pr-3 text-slate-900 font-normal">${r.name}</td>
+            <td class="py-3 px-3 text-slate-800">${r.inTime}</td>
+            <td class="py-3 px-3 text-slate-800">${r.outTime}</td>
+            <td class="py-3 pl-3 text-[11px] ${r.color}">${r.status}</td>
+          </tr>
+        `).join('');
+        return;
+      }
+
+      const targetIso = picker.value;
+      const targetDdMmYyyy = isoToDdMmYyyy(targetIso);
+      const todayIsoStr = new Date().toISOString().slice(0, 10);
+      document.getElementById('daily-overview-subtitle').innerText = `ข้อมูลวันที่ ${targetDdMmYyyy}`;
+
+      const totalEmp = allEmployeesCache.length;
+      const dayLogs = allLogsCache.filter(l => l.date === targetDdMmYyyy);
+
+      // ตรวจสอบพนักงานที่ลาในวันที่เลือก
+      const onLeaveEmpIds = new Set();
+      allLeavesCache.forEach(lv => {
+        if (lv.status === 'Approved' || lv.status === 'อนุมัติ') {
+          if (targetIso >= lv.startDate && targetIso <= lv.endDate) {
+            onLeaveEmpIds.add(lv.empId);
+          }
+        }
+      });
+
+      let checkedInCount = 0;
+      let earlyBirdCount = 0;
+      let lateCount = 0;
+      let checkedOutCount = 0;
+      let waitOutCount = 0;
+      let missingInCount = 0;
+
+      let officeCount = 0;
+      let onLocCount = 0;
+      let wfhCount = 0;
+
+      const recordRowsHtml = allEmployeesCache.map(emp => {
+        const empDayLogs = dayLogs.filter(l => l.empId === emp.empId);
+        const inLog = empDayLogs.find(l => l.type === 'เข้างาน');
+        const outLog = empDayLogs.find(l => l.type === 'ออกงาน');
+        const isLeave = onLeaveEmpIds.has(emp.empId);
+
+        const inDisplay = inLog ? inLog.time.slice(0, 5).replace(':', '.') : '—';
+        const outDisplay = outLog ? outLog.time.slice(0, 5).replace(':', '.') : '—';
+
+        if (inLog) {
+          checkedInCount++;
+          if (inLog.time < EARLY_BIRD_UNTIL) earlyBirdCount++;
+          if (inLog.time > GRACE_UNTIL) lateCount++;
+
+          const wt = inLog.workType || 'Office';
+          if (wt === 'OnLocation') onLocCount++;
+          else if (wt === 'WFH') wfhCount++;
+          else officeCount++;
+        }
+
+        if (outLog) {
+          checkedOutCount++;
+        }
+
+        if (inLog && !outLog) {
+          waitOutCount++;
+        }
+
+        if (!inLog && !isLeave) {
+          missingInCount++;
+        }
+
+        // กำหนด Status ตามลำดับความสำคัญในรูปตัวอย่าง
+        let statusLabel = 'Normal';
+        let statusColor = 'text-slate-600 font-medium';
+
+        if (isLeave && !inLog && !outLog) {
+          statusLabel = 'Leave';
+          statusColor = 'text-slate-500 font-medium';
+        } else if (!inLog && outLog) {
+          statusLabel = 'Missing In';
+          statusColor = 'text-amber-700 font-medium';
+        } else if (inLog && !outLog) {
+          statusLabel = targetIso < todayIsoStr ? 'Missing Out' : 'Missing Out';
+          statusColor = 'text-amber-700 font-medium';
+        } else if (!inLog && !outLog) {
+          statusLabel = 'Missing In';
+          statusColor = 'text-amber-700 font-medium';
+        } else if (outLog && (outLog.time >= EXTRA_EFFORT_FROM || outLog.time < '03:00:00')) {
+          statusLabel = 'Extra Effort';
+          statusColor = 'text-emerald-700 font-medium';
+        } else if (inLog && inLog.time > GRACE_UNTIL) {
+          statusLabel = 'Late';
+          statusColor = 'text-amber-700 font-medium';
+        } else if (inLog && inLog.time < EARLY_BIRD_UNTIL) {
+          statusLabel = 'Early Bird';
+          statusColor = 'text-emerald-700 font-medium';
+        } else {
+          statusLabel = 'On Time';
+          statusColor = 'text-emerald-700 font-medium';
+        }
+
+        return `
+          <tr>
+            <td class="py-3 pr-3 text-slate-900 font-normal">${emp.name}</td>
+            <td class="py-3 px-3 text-slate-800">${inDisplay}</td>
+            <td class="py-3 px-3 text-slate-800">${outDisplay}</td>
+            <td class="py-3 pl-3 text-[11px] ${statusColor}">${statusLabel}</td>
+          </tr>
+        `;
+      });
+
+      const leaveCount = onLeaveEmpIds.size;
+
+      document.getElementById('daily-card-total').innerText = totalEmp;
+      document.getElementById('daily-card-checkedin').innerText = checkedInCount;
+      document.getElementById('daily-card-early').innerText = earlyBirdCount;
+      document.getElementById('daily-card-late').innerText = lateCount;
+      document.getElementById('daily-card-leave').innerText = leaveCount;
+      document.getElementById('daily-card-missingin').innerText = missingInCount;
+      document.getElementById('daily-card-checkedout').innerText = checkedOutCount;
+      document.getElementById('daily-card-waitout').innerText = waitOutCount;
+
+      const baseTotal = Math.max(1, totalEmp);
+      const locItems = [
+        { id: 'office', count: officeCount },
+        { id: 'onloc', count: onLocCount },
+        { id: 'wfh', count: wfhCount },
+        { id: 'leave', count: leaveCount },
+        { id: 'missing', count: missingInCount }
+      ];
+      locItems.forEach(item => {
+        document.getElementById(`daily-loc-${item.id}-text`).innerText = `${item.count} คน`;
+        const pct = Math.min(100, Math.round((item.count / baseTotal) * 100));
+        document.getElementById(`daily-loc-${item.id}-bar`).style.width = `${pct}%`;
+      });
+
+      const tbody = document.getElementById('daily-records-tbody');
+      if (recordRowsHtml.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-slate-400">ยังไม่มีรายชื่อพนักงานในระบบ</td></tr>`;
+      } else {
+        tbody.innerHTML = recordRowsHtml.join('');
+      }
     }
 
     // ⚡ รองรับปุ่มกด "อนุมัติทันที / ไม่อนุมัติ" จากการ์ดในแชท LINE OA
@@ -799,18 +1330,342 @@
     }
 
     // ============================================================================
-    // 📊 4. ระบบสร้างรายงานและส่งออกไฟล์ Excel (.xlsx) ตาม Section 09
+    // 📊 4. ระบบสร้างรายงาน Employee Monthly Report และส่งออกไฟล์ Excel (.xlsx)
     // ============================================================================
+
+    function toggleMonthlyDemoMode() {
+      isMonthlyDemoMode = !isMonthlyDemoMode;
+      const btn = document.getElementById('btn-monthly-demo');
+      if (isMonthlyDemoMode) {
+        btn.className = 'px-3 py-1.5 rounded-xl border border-emerald-500 text-xs font-semibold bg-emerald-50 text-emerald-700 transition';
+        btn.innerText = '✅ กำลังแสดงข้อมูลสมมติ (กดเพื่อดูข้อมูลจริง)';
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 transition';
+        btn.innerText = '👁️ ดูตัวอย่างข้อมูลสมมติ';
+      }
+      renderEmployeeMonthlyReportCard();
+    }
+
+    function countScheduledWeekdaysInMonth(year, monthIndex0) {
+      let count = 0;
+      const date = new Date(year, monthIndex0, 1);
+      while (date.getMonth() === monthIndex0) {
+        const day = date.getDay();
+        if (day !== 0 && day !== 6) count++;
+        date.setDate(date.getDate() + 1);
+      }
+      return count;
+    }
+
+    function countLeaveUsedDays(startIso, endIso, reasonStr) {
+      if (String(reasonStr || '').indexOf('ครึ่งวัน') !== -1) return 0.5;
+      if (!startIso || !endIso) return 1;
+      const s = new Date(startIso + 'T00:00:00');
+      const e = new Date(endIso + 'T00:00:00');
+      if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return 1;
+      let count = 0;
+      const cur = new Date(s);
+      while (cur <= e) {
+        const d = cur.getDay();
+        if (d !== 0 && d !== 6) count++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      return Math.max(1, count);
+    }
+
+    function updateDonutChart(officeDays, onLocDays, wfhDays) {
+      const total = officeDays + onLocDays + wfhDays;
+      const circumference = 2 * Math.PI * 14; // r = 14 -> ~87.9646
+      document.getElementById('donut-total-days').innerText = total;
+
+      const segOffice = document.getElementById('donut-seg-office');
+      const segOnloc = document.getElementById('donut-seg-onloc');
+      const segWfh = document.getElementById('donut-seg-wfh');
+
+      if (total <= 0) {
+        segOffice.setAttribute('stroke-dasharray', `0 ${circumference}`);
+        segOnloc.setAttribute('stroke-dasharray', `0 ${circumference}`);
+        segWfh.setAttribute('stroke-dasharray', `0 ${circumference}`);
+        return;
+      }
+
+      const lenOffice = (officeDays / total) * circumference;
+      const lenOnloc = (onLocDays / total) * circumference;
+      const lenWfh = (wfhDays / total) * circumference;
+
+      segOffice.setAttribute('stroke-dasharray', `${lenOffice} ${circumference}`);
+      segOffice.setAttribute('stroke-dashoffset', '0');
+
+      segOnloc.setAttribute('stroke-dasharray', `${lenOnloc} ${circumference}`);
+      segOnloc.setAttribute('stroke-dashoffset', `${-lenOffice}`);
+
+      segWfh.setAttribute('stroke-dasharray', `${lenWfh} ${circumference}`);
+      segWfh.setAttribute('stroke-dashoffset', `${-(lenOffice + lenOnloc)}`);
+    }
+
+    function selectEmployeeForMonthlyCard(empId) {
+      isMonthlyDemoMode = false;
+      const btn = document.getElementById('btn-monthly-demo');
+      if (btn) {
+        btn.className = 'px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 transition';
+        btn.innerText = '👁️ ดูตัวอย่างข้อมูลสมมติ';
+      }
+      const sel = document.getElementById('monthly-emp-select');
+      if (sel) sel.value = empId;
+      renderEmployeeMonthlyReportCard();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderEmployeeMonthlyReportCard() {
+      const monthPicker = document.getElementById('monthly-month-picker');
+      if (!monthPicker.value) {
+        monthPicker.value = new Date().toISOString().slice(0, 7);
+      }
+
+      if (isMonthlyDemoMode) {
+        // ข้อมูลสมมติตรงตามรูปตัวอย่างที่ 2 ทุกตัวเลข
+        currentMonthlyReportData = {
+          empId: 'EMP-A',
+          name: 'Employee A',
+          department: 'Production Department',
+          periodLabel: 'พฤศจิกายน 2569',
+          scheduledDays: 22,
+          recordedDays: 20,
+          earlyBirdCount: 5,
+          lateCount: 2,
+          extraEffortCount: 4,
+          lateMinutes: 45,
+          missingInCount: 1,
+          missingOutCount: 0,
+          officeDays: 14,
+          onLocDays: 4,
+          wfhDays: 2,
+          leaves: {
+            personal: { quota: 5, used: 2, left: 3 },
+            sick: { quota: 30, used: 4, left: 26 },
+            annual: { quota: 10, used: 3, left: 7 }
+          }
+        };
+      } else {
+        const [yearStr, monthStr] = monthPicker.value.split('-');
+        const yearNum = parseInt(yearStr, 10);
+        const monthIdx0 = parseInt(monthStr, 10) - 1;
+        const thaiYear = yearNum + 543;
+        const periodLabel = `${THAI_MONTHS_LIST[monthIdx0]} ${thaiYear}`;
+        const monthYearSuffix = `${monthStr}/${yearStr}`;
+        const scheduledDays = countScheduledWeekdaysInMonth(yearNum, monthIdx0);
+
+        const selEmpId = document.getElementById('monthly-emp-select').value;
+        let targetEmp = allEmployeesCache.find(e => e.empId === selEmpId) || allEmployeesCache[0];
+
+        if (!targetEmp) {
+          targetEmp = { empId: 'EMP01', name: 'ยังไม่มีข้อมูลพนักงาน', department: 'General' };
+        }
+
+        const empMonthLogs = allLogsCache.filter(l => l.empId === targetEmp.empId && String(l.date || '').endsWith(monthYearSuffix));
+        const uniqueDates = new Set(empMonthLogs.map(l => l.date));
+        const checkinByDate = {};
+        const checkoutByDate = {};
+
+        let earlyBirdCount = 0;
+        let lateCount = 0;
+        let lateMinutes = 0;
+        let extraEffortCount = 0;
+        let officeDays = 0;
+        let onLocDays = 0;
+        let wfhDays = 0;
+
+        empMonthLogs.forEach(l => {
+          if (l.type === 'เข้างาน') {
+            checkinByDate[l.date] = l;
+            if (l.time < EARLY_BIRD_UNTIL) earlyBirdCount++;
+            if (l.time > GRACE_UNTIL) {
+              lateCount++;
+              lateMinutes += calcLateMinutesFrom10AM(l.time);
+            }
+            const wt = l.workType || 'Office';
+            if (wt === 'OnLocation') onLocDays++;
+            else if (wt === 'WFH') wfhDays++;
+            else officeDays++;
+          } else if (l.type === 'ออกงาน') {
+            checkoutByDate[l.date] = l;
+            if (l.time >= EXTRA_EFFORT_FROM || l.time < '03:00:00') {
+              extraEffortCount++;
+            }
+          }
+        });
+
+        const todayDdMmYyyy = isoToDdMmYyyy(new Date().toISOString().slice(0, 10));
+        let missingInCount = 0;
+        let missingOutCount = 0;
+        uniqueDates.forEach(d => {
+          if (checkoutByDate[d] && !checkinByDate[d]) missingInCount++;
+          if (checkinByDate[d] && !checkoutByDate[d] && d !== todayDdMmYyyy) missingOutCount++;
+        });
+
+        const empApprovedLeaves = allLeavesCache.filter(lv =>
+          lv.empId === targetEmp.empId && (lv.status === 'Approved' || lv.status === 'อนุมัติ')
+        );
+        let personalUsed = 0;
+        let sickUsed = 0;
+        let annualUsed = 0;
+        empApprovedLeaves.forEach(lv => {
+          const d = countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason);
+          if (lv.leaveType === 'ลากิจ') personalUsed += d;
+          else if (lv.leaveType === 'ลาป่วย') sickUsed += d;
+          else if (lv.leaveType === 'ลาพักร้อน') annualUsed += d;
+        });
+
+        const deptName = targetEmp.department || 'General';
+        const deptDisplay = deptName.toLowerCase().includes('department') ? deptName : `${deptName} Department`;
+
+        currentMonthlyReportData = {
+          empId: targetEmp.empId,
+          name: targetEmp.name,
+          department: deptDisplay,
+          periodLabel: periodLabel,
+          scheduledDays: scheduledDays,
+          recordedDays: uniqueDates.size,
+          earlyBirdCount: earlyBirdCount,
+          lateCount: lateCount,
+          extraEffortCount: extraEffortCount,
+          lateMinutes: lateMinutes,
+          missingInCount: missingInCount,
+          missingOutCount: missingOutCount,
+          officeDays: officeDays,
+          onLocDays: onLocDays,
+          wfhDays: wfhDays,
+          leaves: {
+            personal: { quota: 5, used: personalUsed, left: Math.max(0, 5 - personalUsed) },
+            sick: { quota: 30, used: sickUsed, left: Math.max(0, 30 - sickUsed) },
+            annual: { quota: 10, used: annualUsed, left: Math.max(0, 10 - annualUsed) }
+          }
+        };
+      }
+
+      const d = currentMonthlyReportData;
+      document.getElementById('monthly-emp-name').innerText = d.name;
+      document.getElementById('monthly-emp-dept').innerText = d.department;
+      document.getElementById('monthly-period-label').innerText = d.periodLabel;
+
+      document.getElementById('monthly-scheduled-days').innerText = `${d.scheduledDays} วัน`;
+      document.getElementById('monthly-recorded-days').innerText = `${d.recordedDays} วัน`;
+      document.getElementById('monthly-early-bird').innerText = `${d.earlyBirdCount} ครั้ง`;
+      document.getElementById('monthly-late-count').innerText = `${d.lateCount} ครั้ง`;
+      document.getElementById('monthly-extra-effort').innerText = `${d.extraEffortCount} ครั้ง`;
+      document.getElementById('monthly-late-minutes').innerText = `${d.lateMinutes} นาที`;
+      document.getElementById('monthly-missing-in').innerText = `${d.missingInCount} ครั้ง`;
+      document.getElementById('monthly-missing-out').innerText = `${d.missingOutCount} ครั้ง`;
+
+      document.getElementById('monthly-loc-office').innerText = `${d.officeDays} วัน`;
+      document.getElementById('monthly-loc-onloc').innerText = `${d.onLocDays} วัน`;
+      document.getElementById('monthly-loc-wfh').innerText = `${d.wfhDays} วัน`;
+      updateDonutChart(d.officeDays, d.onLocDays, d.wfhDays);
+
+      document.getElementById('monthly-lv-personal-quota').innerText = d.leaves.personal.quota;
+      document.getElementById('monthly-lv-personal-used').innerText = d.leaves.personal.used;
+      document.getElementById('monthly-lv-personal-left').innerText = d.leaves.personal.left;
+
+      document.getElementById('monthly-lv-sick-quota').innerText = d.leaves.sick.quota;
+      document.getElementById('monthly-lv-sick-used').innerText = d.leaves.sick.used;
+      document.getElementById('monthly-lv-sick-left').innerText = d.leaves.sick.left;
+
+      document.getElementById('monthly-lv-annual-quota').innerText = d.leaves.annual.quota;
+      document.getElementById('monthly-lv-annual-used').innerText = d.leaves.annual.used;
+      document.getElementById('monthly-lv-annual-left').innerText = d.leaves.annual.left;
+    }
+
+    function exportCurrentEmployeeMonthlyExcel() {
+      if (typeof XLSX === 'undefined') {
+        return showAlert('❌ ไม่สามารถโหลดไลบรารี Excel ได้ กรุณารีเฟรชหน้าเว็บ', 'error');
+      }
+      renderEmployeeMonthlyReportCard();
+      const d = currentMonthlyReportData;
+      if (!d) return;
+
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Employee Monthly Report (ตรงตามการ์ดสรุปรายเดือน)
+      const reportRows = [
+        ["Employee Monthly Report", ""],
+        ["พนักงาน", d.name],
+        ["รหัสพนักงาน", d.empId],
+        ["แผนก", d.department],
+        ["ประจำเดือน", d.periodLabel],
+        ["", ""],
+        ["สถิติการลงเวลา (Attendance Summary)", "จำนวน"],
+        ["วันทำงานตามตาราง", `${d.scheduledDays} วัน`],
+        ["วันที่มีข้อมูลลงเวลา", `${d.recordedDays} วัน`],
+        ["Early Bird", `${d.earlyBirdCount} ครั้ง`],
+        ["Late Check-in", `${d.lateCount} ครั้ง`],
+        ["Extra Effort", `${d.extraEffortCount} ครั้ง`],
+        ["เวลาที่มาสายสะสม", `${d.lateMinutes} นาที`],
+        ["Missing Check-in", `${d.missingInCount} ครั้ง`],
+        ["Missing Check-out", `${d.missingOutCount} ครั้ง`],
+        ["", ""],
+        ["สถานที่ทำงาน (Working Location)", "จำนวนวัน"],
+        ["Office", `${d.officeDays} วัน`],
+        ["On Location", `${d.onLocDays} วัน`],
+        ["WFH", `${d.wfhDays} วัน`],
+        ["", ""],
+        ["สิทธิ์วันลา (Leave Balance)", "สิทธิ์", "ใช้ไป", "เหลือ"],
+        ["ลากิจ", d.leaves.personal.quota, d.leaves.personal.used, d.leaves.personal.left],
+        ["ลาป่วย (ค่าจ้าง)", d.leaves.sick.quota, d.leaves.sick.used, d.leaves.sick.left],
+        ["ลาพักร้อน", d.leaves.annual.quota, d.leaves.annual.used, d.leaves.annual.left]
+      ];
+      const wsEmp = XLSX.utils.aoa_to_sheet(reportRows);
+      XLSX.utils.book_append_sheet(wb, wsEmp, "Employee_Monthly_Report");
+
+      // Sheet 2: สรุปพนักงานทุกคน
+      buildReportTable();
+      const summaryData = currentReportRows.map(r => ({
+        "รหัสพนักงาน": r.empId,
+        "ชื่อ-นามสกุล": r.name,
+        "แผนก": r.department,
+        "วันทำงานตามตาราง (วัน)": r.scheduledDays,
+        "วันที่มีข้อมูลลงเวลา (วัน)": r.workDays,
+        "Office (วัน)": r.officeCount,
+        "On Location (วัน)": r.onLocCount,
+        "WFH (วัน)": r.wfhCount,
+        "Early Bird (ครั้ง)": r.earlyBirdCount,
+        "Late Check-in (ครั้ง)": r.lateCount,
+        "เวลาที่มาสายสะสม (นาที)": r.lateMinutes,
+        "Extra Effort (ครั้ง)": r.extraEffortCount,
+        "Missing Check-in (ครั้ง)": r.missingInCount,
+        "Missing Check-out (ครั้ง)": r.missingOutCount,
+        "ลากิจ (ใช้ไป/เหลือ)": `${r.personalDays} / ${Math.max(0, 5 - r.personalDays)}`,
+        "ลาป่วย (ใช้ไป/เหลือ)": `${r.sickDays} / ${Math.max(0, 30 - r.sickDays)}`,
+        "ลาพักร้อน (ใช้ไป/เหลือ)": `${r.annualDays} / ${Math.max(0, 10 - r.annualDays)}`
+      }));
+      const wsAll = XLSX.utils.json_to_sheet(summaryData);
+      XLSX.utils.book_append_sheet(wb, wsAll, "All_Employees_Summary");
+
+      const safeName = String(d.name || 'Employee').replace(/\s+/g, '_');
+      const fileName = `MESATI_Monthly_Report_${safeName}_${new Date().toISOString().slice(0, 7)}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      showAlert(`✅ ดาวน์โหลดไฟล์ ${fileName} เรียบร้อยแล้ว`, 'success');
+    }
 
     function populateReportFilters() {
       const empSelect = document.getElementById('rep-filter-emp');
       const deptSelect = document.getElementById('rep-filter-dept');
+      const monthlyEmpSelect = document.getElementById('monthly-emp-select');
 
       const curEmp = empSelect.value;
       const curDept = deptSelect.value;
+      const curMonthlyEmp = monthlyEmpSelect ? monthlyEmpSelect.value : '';
 
       empSelect.innerHTML = `<option value="ALL">พนักงานทั้งหมด (${allEmployeesCache.length} คน)</option>` +
         allEmployeesCache.map(e => `<option value="${e.empId}">${e.empId} - ${e.name}</option>`).join('');
+
+      if (monthlyEmpSelect) {
+        monthlyEmpSelect.innerHTML = allEmployeesCache.map(e =>
+          `<option value="${e.empId}">${e.name} (${e.empId})</option>`
+        ).join('');
+        if (curMonthlyEmp && allEmployeesCache.some(e => e.empId === curMonthlyEmp)) {
+          monthlyEmpSelect.value = curMonthlyEmp;
+        }
+      }
 
       const depts = Array.from(new Set(allEmployeesCache.map(e => e.department || 'General')));
       deptSelect.innerHTML = `<option value="ALL">ทุกแผนก</option>` +
@@ -831,6 +1686,9 @@
     function buildReportTable() {
       const empFilter = document.getElementById('rep-filter-emp').value;
       const deptFilter = document.getElementById('rep-filter-dept').value;
+      const now = new Date();
+      const scheduledDaysDefault = countScheduledWeekdaysInMonth(now.getFullYear(), now.getMonth());
+      const todayDdMmYyyy = isoToDdMmYyyy(now.toISOString().slice(0, 10));
 
       const filteredEmps = allEmployeesCache.filter(e => {
         if (empFilter !== 'ALL' && e.empId !== empFilter) return false;
@@ -843,7 +1701,17 @@
         const checkins = empLogs.filter(l => l.type === 'เข้างาน');
         const checkouts = empLogs.filter(l => l.type === 'ออกงาน');
 
-        const workDays = new Set(checkins.map(l => l.date)).size;
+        const uniqueDates = new Set(empLogs.map(l => l.date));
+        const checkinDates = new Set(checkins.map(l => l.date));
+        const checkoutDates = new Set(checkouts.map(l => l.date));
+        let missingInCount = 0;
+        let missingOutCount = 0;
+        uniqueDates.forEach(d => {
+          if (checkoutDates.has(d) && !checkinDates.has(d)) missingInCount++;
+          if (checkinDates.has(d) && !checkoutDates.has(d) && d !== todayDdMmYyyy) missingOutCount++;
+        });
+
+        const workDays = uniqueDates.size;
         const officeCount = checkins.filter(l => (l.workType || 'Office') === 'Office').length;
         const onLocCount = checkins.filter(l => l.workType === 'OnLocation').length;
         const wfhCount = checkins.filter(l => l.workType === 'WFH').length;
@@ -852,18 +1720,19 @@
         const lateCheckins = checkins.filter(l => l.time > GRACE_UNTIL);
         const lateCount = lateCheckins.length;
         const lateMinutes = lateCheckins.reduce((sum, l) => sum + calcLateMinutesFrom10AM(l.time), 0);
-        const extraEffortCount = checkouts.filter(l => l.time >= EXTRA_EFFORT_FROM).length;
+        const extraEffortCount = checkouts.filter(l => l.time >= EXTRA_EFFORT_FROM || l.time < '03:00:00').length;
 
         const empLeaves = allLeavesCache.filter(lv => lv.empId === emp.empId && (lv.status === 'Approved' || lv.status === 'อนุมัติ'));
-        const sickDays = empLeaves.filter(lv => lv.leaveType === 'ลาป่วย').length;
-        const personalDays = empLeaves.filter(lv => lv.leaveType === 'ลากิจ').length;
-        const annualDays = empLeaves.filter(lv => lv.leaveType === 'ลาพักร้อน').length;
+        const sickDays = empLeaves.filter(lv => lv.leaveType === 'ลาป่วย').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0);
+        const personalDays = empLeaves.filter(lv => lv.leaveType === 'ลากิจ').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0);
+        const annualDays = empLeaves.filter(lv => lv.leaveType === 'ลาพักร้อน').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0);
 
         return {
           empId: emp.empId,
           name: emp.name,
           department: emp.department || 'General',
           role: emp.role || 'Staff',
+          scheduledDays: scheduledDaysDefault,
           workDays,
           officeCount,
           onLocCount,
@@ -872,6 +1741,8 @@
           lateCount,
           lateMinutes,
           extraEffortCount,
+          missingInCount,
+          missingOutCount,
           sickDays,
           personalDays,
           annualDays
@@ -885,9 +1756,9 @@
       }
 
       tbody.innerHTML = currentReportRows.map(r => `
-        <tr class="hover:bg-slate-50">
+        <tr onclick="selectEmployeeForMonthlyCard('${r.empId}')" class="hover:bg-slate-50 cursor-pointer transition">
           <td class="py-2.5 px-2 font-mono font-bold text-slate-700">${r.empId}</td>
-          <td class="py-2.5 px-2 font-medium text-slate-800">${r.name}</td>
+          <td class="py-2.5 px-2 font-medium text-indigo-600 hover:underline">${r.name}</td>
           <td class="py-2.5 px-2 text-slate-500">${r.department}</td>
           <td class="py-2.5 px-2 text-center font-bold text-slate-800">${r.workDays} วัน</td>
           <td class="py-2.5 px-2 text-center text-slate-600">${r.officeCount} / ${r.onLocCount} / ${r.wfhCount}</td>
@@ -907,23 +1778,29 @@
 
       const wb = XLSX.utils.book_new();
 
-      // Sheet 1: สรุปรายเดือน (Monthly Summary)
+      // Sheet 1: สรุปรายเดือน (Monthly Summary ครบทุกคอลัมน์ตาม Employee Monthly Report)
       const summaryData = currentReportRows.map(r => ({
         "รหัสพนักงาน": r.empId,
         "ชื่อ-นามสกุล": r.name,
         "แผนก": r.department,
         "ตำแหน่ง": r.role,
-        "วันทำงานที่มีข้อมูล (วัน)": r.workDays,
-        "ทำงาน Office (ครั้ง)": r.officeCount,
-        "ออกกองถ่าย On Location (ครั้ง)": r.onLocCount,
-        "ทำงาน WFH (ครั้ง)": r.wfhCount,
-        "เข้างานเช้า Early Bird (ครั้ง)": r.earlyBirdCount,
-        "มาสาย (ครั้ง)": r.lateCount,
-        "นาทีที่มาสายรวม (นาที)": r.lateMinutes,
-        "Extra Effort หลัง 19.00 น. (ครั้ง)": r.extraEffortCount,
-        "ลาป่วย (ครั้ง)": r.sickDays,
-        "ลากิจ (ครั้ง)": r.personalDays,
-        "ลาพักร้อน (ครั้ง)": r.annualDays
+        "วันทำงานตามตาราง (วัน)": r.scheduledDays,
+        "วันที่มีข้อมูลลงเวลา (วัน)": r.workDays,
+        "Office (วัน)": r.officeCount,
+        "On Location (วัน)": r.onLocCount,
+        "WFH (วัน)": r.wfhCount,
+        "Early Bird (ครั้ง)": r.earlyBirdCount,
+        "Late Check-in (ครั้ง)": r.lateCount,
+        "เวลาที่มาสายสะสม (นาที)": r.lateMinutes,
+        "Extra Effort (ครั้ง)": r.extraEffortCount,
+        "Missing Check-in (ครั้ง)": r.missingInCount,
+        "Missing Check-out (ครั้ง)": r.missingOutCount,
+        "ลากิจ ใช้ไป (วัน)": r.personalDays,
+        "ลากิจ คงเหลือ (วัน)": Math.max(0, 5 - r.personalDays),
+        "ลาป่วย ใช้ไป (วัน)": r.sickDays,
+        "ลาป่วย คงเหลือ (วัน)": Math.max(0, 30 - r.sickDays),
+        "ลาพักร้อน ใช้ไป (วัน)": r.annualDays,
+        "ลาพักร้อน คงเหลือ (วัน)": Math.max(0, 10 - r.annualDays)
       }));
       const wsSummary = XLSX.utils.json_to_sheet(summaryData);
       XLSX.utils.book_append_sheet(wb, wsSummary, "Monthly_Summary");
@@ -957,7 +1834,7 @@
       const wsLeaves = XLSX.utils.json_to_sheet(leavesData);
       XLSX.utils.book_append_sheet(wb, wsLeaves, "Leave_Report");
 
-      const fileName = `MESATI_HR_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const fileName = `MESATI_HR_Monthly_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
       XLSX.writeFile(wb, fileName);
       showAlert(`✅ ดาวน์โหลดไฟล์ ${fileName} เรียบร้อยแล้ว`, 'success');
     }
@@ -1190,8 +2067,12 @@
         renderLogsTable(allLogsCache);
         populateReportFilters();
         buildReportTable();
+        renderDailyOverviewDashboard();
+        renderEmployeeMonthlyReportCard();
       } catch (err) {
         console.warn('Admin data load warning:', err.message);
+        renderDailyOverviewDashboard();
+        renderEmployeeMonthlyReportCard();
       }
     }
 
