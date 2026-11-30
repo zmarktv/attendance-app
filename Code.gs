@@ -164,6 +164,7 @@ function doPost(e) {
     if (action === "sendMissingCheckoutReminders") return jsonResponse(handleSendMissingCheckoutReminders());
     if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
     if (action === "sendMyAttendanceMessage") return jsonResponse(handleSendMyAttendanceMessage(body));
+    if (action === "sendRichMenuCard") return jsonResponse(handleSendRichMenuCard(body));
     if (action === "verifyPin") return jsonResponse(handleVerifyPin(body));
 
     return jsonResponse({ status: "error", message: "Unknown action: " + action });
@@ -698,22 +699,22 @@ function handleLineWebhookEvents(events) {
       const act = pb.action || pb.menu || "";
 
       // ปุ่ม Rich Menu หลัก (2 - 6)
-      if (act === "wfh") {
+      if (act === "wfh" || act.indexOf("wfh") === 0) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
         return;
       }
-      if (act === "leave_request") {
+      if (act === "leave_request" || act === "leave-request" || act === "leaverequest" || act === "leave request") {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
         return;
       }
-      if (act === "leave_balance") {
+      if (act === "leave_balance" || act === "leave-balance" || act === "leavebalance" || act === "leave balance") {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
         return;
       }
-      if (act === "my_attendance") {
+      if (act === "my_attendance" || act === "my-attendance" || act === "myattendance" || act === "my attendance") {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
         return;
@@ -869,28 +870,55 @@ function handleLineWebhookEvents(events) {
       const text = String(ev.message.text || "").trim();
       const lower = text.toLowerCase();
 
-      // ตรวจสอบว่าเป็นการกดปุ่ม Rich Menu ทั้ง 6 หัวข้อหรือไม่
-      if (lower === "wfh" || lower === "ทำงานนอกสถานที่") {
+      const norm = lower.replace(/[\s_-]+/g, "");
+
+      // ตรวจสอบว่าเป็นการกดปุ่ม Rich Menu ทั้ง 6 หัวข้อหรือไม่ (รองรับทั้งข้อความตรงและคำสำคัญ)
+      if (lower === "wfh" || lower === "ทำงานนอกสถานที่" || lower === "ลงเวลา wfh") {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
         return;
       }
-      if (lower === "leave request" || lower === "แจ้งลา") {
+      if (
+        norm === "leaverequest" ||
+        lower.indexOf("leave request") !== -1 ||
+        lower === "แจ้งลา" ||
+        lower === "ยื่นใบลา" ||
+        lower === "ขอลา" ||
+        lower === "ลางาน"
+      ) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
         return;
       }
-      if (lower === "leave balance" || lower === "วันลาคงเหลือ") {
+      if (
+        norm === "leavebalance" ||
+        lower.indexOf("leave balance") !== -1 ||
+        lower.indexOf("วันลาคงเหลือ") !== -1 ||
+        lower.indexOf("ตรวจสอบวันลา") !== -1 ||
+        lower.indexOf("เช็กวันลา") !== -1 ||
+        lower.indexOf("เช็ควันลา") !== -1
+      ) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
         return;
       }
-      if (lower === "my attendance" || lower === "สถิติการทำงาน") {
+      if (
+        norm === "myattendance" ||
+        lower.indexOf("my attendance") !== -1 ||
+        lower.indexOf("สถิติการทำงาน") !== -1 ||
+        lower.indexOf("สถิติรายเดือน") !== -1 ||
+        lower.indexOf("ตรวจสอบสถิติ") !== -1
+      ) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
         return;
       }
-      if (lower === "correction" || lower === "แจ้งแก้ไขข้อมูล") {
+      if (
+        norm === "correction" ||
+        norm === "attendancecorrection" ||
+        lower.indexOf("แจ้งแก้ไขข้อมูล") !== -1 ||
+        lower.indexOf("แจ้งเตือนลืมลงเวลา") !== -1
+      ) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
         return;
@@ -1315,18 +1343,17 @@ function handleSendMissingCheckoutReminders() {
 // ============================================================================
 
 /**
- * ส่งข้อความ My Leave Balance เข้าแชท LINE ของพนักงานโดยตรงตามรูปแบบ Section 7.4
+ * ส่งการ์ด Smart Message "My Leave Balance" เข้าแชท LINE ของพนักงานโดยตรง
  */
 function handleSendLeaveBalanceMessage(body) {
-  const leaveData = handleGetLeaves(body.userId);
-  if (leaveData.status !== "success") {
-    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนตรวจสอบวันลา" };
-  }
+  const flexCard = buildLeaveBalanceSmartCard(body.userId);
+  sendLinePushMessage(body.userId, [flexCard]);
 
+  const leaveData = handleGetLeaves(body.userId);
   const now = new Date();
   const thaiYear = now.getFullYear() + 543;
-  const q = leaveData.quota;
-  const pendingDays = (leaveData.leaves || [])
+  const q = (leaveData && leaveData.quota) ? leaveData.quota : DEFAULT_QUOTA;
+  const pendingDays = (leaveData && leaveData.leaves ? leaveData.leaves : [])
     .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
     .reduce(function(sum, l) {
       const isHalf = String(l.reason || "").indexOf("ครึ่งวัน") !== -1;
@@ -1336,47 +1363,79 @@ function handleSendLeaveBalanceMessage(body) {
   const textMsg =
     "My Leave Balance\n\n" +
     "สิทธิ์วันลาประจำปี " + thaiYear + "\n\n" +
-    "ลากิจ: เหลือ " + q["ลากิจ"] + " จาก " + DEFAULT_QUOTA["ลากิจ"] + " วัน\n\n" +
-    "ลาป่วยที่ได้รับค่าจ้าง: เหลือ " + q["ลาป่วย"] + " จาก " + DEFAULT_QUOTA["ลาป่วย"] + " วัน\n\n" +
-    "ลาพักร้อน: เหลือ " + q["ลาพักร้อน"] + " จาก " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน\n\n" +
-    "วันลาที่รออนุมัติ: " + pendingDays + " วัน\n\n" +
-    "อัปเดตข้อมูลล่าสุด ณ วันนี้";
-
-  sendLinePushMessage(body.userId, [{ type: "text", text: textMsg }]);
+    "ลากิจ: " + q["ลากิจ"] + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน\n" +
+    "ลาป่วยที่ได้รับค่าจ้าง: " + q["ลาป่วย"] + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน\n" +
+    "ลาพักร้อน: " + q["ลาพักร้อน"] + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน\n\n" +
+    "รออนุมัติ: " + pendingDays + " วัน";
 
   return {
     status: "success",
+    flexMessage: flexCard,
     textMessage: textMsg
   };
 }
 
 /**
- * ส่งข้อความ My Attendance เข้าแชท LINE ของพนักงานโดยตรงตามรูปแบบ Section 08
+ * ส่งการ์ด Smart Message "My Attendance" เข้าแชท LINE ของพนักงานโดยตรง
  */
 function handleSendMyAttendanceMessage(body) {
-  const emp = findEmployeeByUserId(body.userId);
-  if (!emp) {
-    return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนตรวจสอบสถิติ" };
-  }
+  const flexCard = buildMyAttendanceSmartCard(body.userId);
+  sendLinePushMessage(body.userId, [flexCard]);
 
-  const stats = getEmployeeMonthlyStats(emp.empId);
+  const emp = findEmployeeByUserId(body.userId);
+  const stats = emp ? getEmployeeMonthlyStats(emp.empId) : {
+    totalDays: 0, earlyBirdCount: 0, lateCount: 0, lateMinutes: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+  };
   const now = new Date();
   const monthLabel = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
 
   const textMsg =
     "My Attendance — " + monthLabel + "\n\n" +
-    "วันทำงานที่มีข้อมูลลงเวลา: " + stats.totalDays + " วัน\n\n" +
-    "Early Bird: " + stats.earlyBirdCount + " ครั้ง\n\n" +
-    "Late Check-in: " + stats.lateCount + " ครั้ง (รวม " + stats.lateMinutes + " นาที)\n\n" +
-    "Extra Effort: " + stats.extraEffortCount + " ครั้ง\n\n" +
-    "Missing Check-in: " + stats.missingCheckinCount + " ครั้ง\n\n" +
+    "วันทำงานที่มีข้อมูลลงเวลา: " + stats.totalDays + " วัน\n" +
+    "Early Bird: " + stats.earlyBirdCount + " ครั้ง\n" +
+    "Late Check-in: " + stats.lateCount + " ครั้ง\n" +
+    "Extra Effort: " + stats.extraEffortCount + " ครั้ง\n" +
+    "Missing Check-in: " + stats.missingCheckinCount + " ครั้ง\n" +
     "Missing Check-out: " + stats.missingCheckoutCount + " ครั้ง";
-
-  sendLinePushMessage(body.userId, [{ type: "text", text: textMsg }]);
 
   return {
     status: "success",
+    flexMessage: flexCard,
     textMessage: textMsg
+  };
+}
+
+/**
+ * ส่งการ์ด Smart Message ของปุ่ม Rich Menu ทั้ง 6 ปุ่มเข้าแชท LINE (รองรับทั้ง Leave Request, Leave Balance, WFH, My Attendance, Correction)
+ */
+function handleSendRichMenuCard(body) {
+  const userId = String(body.userId || "").trim();
+  const menuKey = String(body.menuKey || "").trim().toLowerCase();
+  let flexCard = null;
+
+  if (menuKey === "wfh" || menuKey.indexOf("นอกสถานที่") !== -1) {
+    flexCard = buildWfhSmartCard();
+  } else if (menuKey === "leaverequest" || menuKey === "leave_request" || menuKey === "leave-request" || menuKey === "leave request" || menuKey.indexOf("แจ้งลา") !== -1) {
+    flexCard = buildLeaveRequestSmartCard();
+  } else if (menuKey === "leavebalance" || menuKey === "leave_balance" || menuKey === "leave-balance" || menuKey === "leave balance" || menuKey.indexOf("คงเหลือ") !== -1) {
+    flexCard = buildLeaveBalanceSmartCard(userId);
+  } else if (menuKey === "myattendance" || menuKey === "my_attendance" || menuKey === "my-attendance" || menuKey === "my attendance" || menuKey.indexOf("สถิติ") !== -1) {
+    flexCard = buildMyAttendanceSmartCard(userId);
+  } else if (menuKey === "correction" || menuKey.indexOf("แก้ไข") !== -1) {
+    flexCard = buildCorrectionSmartCard();
+  }
+
+  if (!flexCard) {
+    return { status: "error", message: "ไม่พบรูปแบบการ์ดสำหรับหัวข้อ: " + menuKey };
+  }
+
+  if (userId) {
+    sendLinePushMessage(userId, [flexCard]);
+  }
+
+  return {
+    status: "success",
+    flexMessage: flexCard
   };
 }
 
