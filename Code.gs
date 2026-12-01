@@ -2401,7 +2401,18 @@ function buildStandardApprovalFlexBubble(titleText, status, detailRows, approveP
 }
 
 /**
+ * สร้างเลขที่คำขอเฉพาะตัว (Unique Request ID) สำหรับพนักงานแต่ละคน เพื่อไม่ให้ชนกันแม้ส่งคำขอพร้อมกันหลายคน
+ */
+function generateUniqueRequestId(prefix, empId) {
+  const cleanEmp = String(empId || "EMP").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const ts = Utilities.formatDate(new Date(), TIMEZONE, "yyMMddHHmmss");
+  const rand = Utilities.getUuid().replace(/-/g, "").substring(0, 4).toUpperCase();
+  return String(prefix || "REQ") + "-" + cleanEmp + "-" + ts + "-" + rand;
+}
+
+/**
  * สร้างการ์ด Flex Message สำหรับคำร้องขอแก้ไขเวลา / ลืมเช็กอิน / ลืมเช็กเอาต์ / ขออนุญาต WFH
+ * ผูก Request ID เฉพาะตัวลงในปุ่ม Postback อนุมัติ / ไม่อนุมัติ
  */
 function buildCorrectionApprovalFlexCard(reqInfo) {
   const isWfh = String(reqInfo.reqType || "").indexOf("WFH") !== -1;
@@ -2409,7 +2420,8 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
   const status = reqInfo.status || "Pending";
 
   const detailRows = [
-    { label: "พนักงาน", value: reqInfo.name || reqInfo.empId },
+    { label: "เลขที่คำขอ", value: "#" + reqInfo.reqId },
+    { label: "พนักงาน", value: (reqInfo.name || reqInfo.empId) + " (" + reqInfo.empId + ")" },
     { label: "แผนก", value: reqInfo.department || "Production" },
     { label: "ประเภทคำร้อง", value: reqInfo.reqType || "-" },
     { label: "วันที่", value: formatThaiFullDate(reqInfo.targetDate, reqInfo.targetDate) },
@@ -2436,11 +2448,17 @@ function handleSubmitCorrection(body) {
   const workType = String(body.workType || "Office").trim();
   const reason = String(body.reason || "").trim();
 
-  const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
-  const reqId = "CR" + Utilities.formatDate(new Date(), TIMEZONE, "yyMMddHHmmss");
-  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
-
-  sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let reqId = "";
+  try {
+    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+    reqId = generateUniqueRequestId("CR", emp.empId);
+    const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+    sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
+  } finally {
+    lock.releaseLock();
+  }
 
   const flexCard = buildCorrectionApprovalFlexCard({
     reqId: reqId,
@@ -2466,7 +2484,7 @@ function handleSubmitCorrection(body) {
     reqId: reqId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
-    message: "ส่งคำร้อง " + reqType + " ให้ Admin ตรวจสอบเรียบร้อยแล้ว"
+    message: "ส่งคำร้อง " + reqType + " (#" + reqId + ") ให้ Admin ตรวจสอบเรียบร้อยแล้ว"
   };
 }
 
@@ -2475,58 +2493,87 @@ function handleUpdateCorrectionStatus(body) {
   const newStatus = String(body.status || "").trim();
   if (!reqId || !newStatus) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
 
-  const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
-  const rows = sheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+    const rows = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === reqId) {
-      sheet.getRange(i + 1, 9).setValue(newStatus);
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === reqId) {
+        const currentStatus = String(rows[i][8] || "Pending").trim();
+        const empId = String(rows[i][1]).trim();
+        const empName = String(rows[i][2]).trim();
+        const reqType = String(rows[i][3]).trim();
+        const isoDate = formatSheetDateISO(rows[i][4]);
+        const targetTime = formatSheetTime(rows[i][5]);
+        const workType = String(rows[i][6] || "Office").trim();
+        const reason = String(rows[i][7] || "-").trim();
+        const targetEmp = findEmployeeByEmpId(empId);
 
-      const empId = String(rows[i][1]).trim();
-      const empName = String(rows[i][2]).trim();
-      const reqType = String(rows[i][3]).trim();
-      const isoDate = formatSheetDateISO(rows[i][4]);
-      const targetTime = formatSheetTime(rows[i][5]);
-      const workType = String(rows[i][6] || "Office").trim();
-      const reason = String(rows[i][7] || "-").trim();
+        // ป้องกันการกดปุ่มซ้ำบนการ์ดที่ตัดสินผลไปแล้ว
+        if (currentStatus !== "Pending" && currentStatus !== "รออนุมัติ") {
+          const alreadyCard = buildCorrectionApprovalFlexCard({
+            reqId: reqId,
+            empId: empId,
+            name: empName,
+            department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
+            reqType: reqType,
+            targetDate: isoDate,
+            targetTime: targetTime,
+            workType: workType,
+            reason: reason,
+            status: currentStatus
+          });
+          return {
+            status: "success",
+            alreadyProcessed: true,
+            summaryFlexCard: alreadyCard,
+            message: "คำร้อง #" + reqId + " ถูกดำเนินการไปแล้ว (" + currentStatus + ")"
+          };
+        }
 
-      if (newStatus === "Approved" && reqType.indexOf("WFH") === -1) {
-        const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-        const parts = isoDate.split("-");
-        const formattedDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : isoDate;
-        const logType = reqType.indexOf("เช็กเอาต์") !== -1 ? "ออกงาน" : "เข้างาน";
-        const fullTime = targetTime.length === 5 ? (targetTime + ":00") : targetTime;
-        logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, empId, empName, logType, "Corrected_By_Admin", "-", workType]);
+        sheet.getRange(i + 1, 9).setValue(newStatus);
+
+        if (newStatus === "Approved" && reqType.indexOf("WFH") === -1) {
+          const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+          const parts = isoDate.split("-");
+          const formattedDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : isoDate;
+          const logType = reqType.indexOf("เช็กเอาต์") !== -1 ? "ออกงาน" : "เข้างาน";
+          const fullTime = targetTime.length === 5 ? (targetTime + ":00") : targetTime;
+          logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, empId, empName, logType, "Corrected_By_Admin", "-", workType]);
+        }
+
+        const summaryFlexCard = buildCorrectionApprovalFlexCard({
+          reqId: reqId,
+          empId: empId,
+          name: empName,
+          department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
+          reqType: reqType,
+          targetDate: isoDate,
+          targetTime: targetTime,
+          workType: workType,
+          reason: reason,
+          status: newStatus
+        });
+
+        // ส่งการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) กลับไปหาพนักงานเจ้าของคำร้องคนนี้เพียงคนเดียว
+        if (targetEmp && targetEmp.userId) {
+          sendLinePushMessage(targetEmp.userId, [summaryFlexCard]);
+        }
+
+        return {
+          status: "success",
+          summaryFlexCard: summaryFlexCard,
+          message: "อัปเดตคำร้อง #" + reqId + " ของ " + empName + " เรียบร้อยแล้ว"
+        };
       }
-
-      const targetEmp = findEmployeeByEmpId(empId);
-      const summaryFlexCard = buildCorrectionApprovalFlexCard({
-        reqId: reqId,
-        empId: empId,
-        name: empName,
-        department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
-        reqType: reqType,
-        targetDate: isoDate,
-        targetTime: targetTime,
-        workType: workType,
-        reason: reason,
-        status: newStatus
-      });
-
-      // ส่งการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) กลับไปให้พนักงานในแชท LINE
-      if (targetEmp && targetEmp.userId) {
-        sendLinePushMessage(targetEmp.userId, [summaryFlexCard]);
-      }
-
-      return {
-        status: "success",
-        summaryFlexCard: summaryFlexCard,
-        message: "อัปเดตคำร้อง #" + reqId + " เรียบร้อยแล้ว"
-      };
     }
-  }
 
-  return { status: "error", message: "ไม่พบรหัสคำร้อง " + reqId };
+    return { status: "error", message: "ไม่พบรหัสคำร้อง " + reqId };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ============================================================================
@@ -2536,7 +2583,8 @@ function handleUpdateCorrectionStatus(body) {
 function buildLeaveRequestFlexCard(leaveInfo) {
   const cleanReason = String(leaveInfo.reason || "-").replace(/^\[.*?\]\s*/, "");
   const detailRows = [
-    { label: "พนักงาน", value: leaveInfo.name || leaveInfo.empId },
+    { label: "เลขที่คำขอ", value: "#" + leaveInfo.leaveId },
+    { label: "พนักงาน", value: (leaveInfo.name || leaveInfo.empId) + " (" + leaveInfo.empId + ")" },
     { label: "แผนก", value: leaveInfo.department || "Production" },
     { label: "ประเภทการลา", value: leaveInfo.leaveType || "-" },
     { label: "วันที่ลา", value: formatThaiFullDate(leaveInfo.startDate, leaveInfo.endDate) },
@@ -2574,11 +2622,11 @@ function notifyAdminsCancelLeaveRequest(leaveInfo) {
   if (adminIds.length === 0 || !getLineAccessToken()) return 0;
 
   const detailRows = [
-    { label: "พนักงาน", value: leaveInfo.name || leaveInfo.empId },
+    { label: "เลขที่คำขอ", value: "#" + leaveInfo.leaveId },
+    { label: "พนักงาน", value: (leaveInfo.name || leaveInfo.empId) + " (" + leaveInfo.empId + ")" },
     { label: "แผนก", value: leaveInfo.department || "Production" },
     { label: "ประเภทการลา", value: "ขอยกเลิก " + (leaveInfo.leaveType || "-") },
-    { label: "วันที่ลา", value: formatThaiFullDate(leaveInfo.startDate, leaveInfo.endDate) },
-    { label: "รหัสใบลา", value: "#" + leaveInfo.leaveId }
+    { label: "วันที่ลา", value: formatThaiFullDate(leaveInfo.startDate, leaveInfo.endDate) }
   ];
 
   const flexMsg = buildStandardApprovalFlexBubble(
@@ -2655,29 +2703,37 @@ function handleSubmitLeave(body) {
     return { status: "error", message: "กรุณาระบุวันที่ลาให้ครบถ้วน" };
   }
 
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
-  const rows = leaveSheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let leaveId = "";
+  let remainingBalance = "-";
+  try {
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+    const rows = leaveSheet.getDataRange().getValues();
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][1]).trim() === emp.empId) {
-      const st = String(rows[i][6]).trim();
-      if (st === "Pending" || st === "Approved" || st === "อนุมัติ") {
-        const exStart = formatSheetDateISO(rows[i][4]);
-        const exEnd = formatSheetDateISO(rows[i][5]);
-        if (startDate <= exEnd && endDate >= exStart) {
-          return { status: "error", message: "คุณมีรายการลาในช่วงวันที่ " + exStart + " ถึง " + exEnd + " อยู่แล้ว (ป้องกันการยื่นลาซ้ำซ้อน)" };
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1]).trim() === emp.empId) {
+        const st = String(rows[i][6]).trim();
+        if (st === "Pending" || st === "Approved" || st === "อนุมัติ") {
+          const exStart = formatSheetDateISO(rows[i][4]);
+          const exEnd = formatSheetDateISO(rows[i][5]);
+          if (startDate <= exEnd && endDate >= exStart) {
+            return { status: "error", message: "คุณมีรายการลาในช่วงวันที่ " + exStart + " ถึง " + exEnd + " อยู่แล้ว (ป้องกันการยื่นลาซ้ำซ้อน)" };
+          }
         }
       }
     }
+
+    const currentLeavesInfo = handleGetLeaves(body.userId);
+    remainingBalance = (currentLeavesInfo.quota && currentLeavesInfo.quota[leaveType] !== undefined)
+      ? currentLeavesInfo.quota[leaveType]
+      : "-";
+
+    leaveId = generateUniqueRequestId("LV", emp.empId);
+    leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
+  } finally {
+    lock.releaseLock();
   }
-
-  const currentLeavesInfo = handleGetLeaves(body.userId);
-  const remainingBalance = (currentLeavesInfo.quota && currentLeavesInfo.quota[leaveType] !== undefined)
-    ? currentLeavesInfo.quota[leaveType]
-    : "-";
-
-  const leaveId = "LV" + Utilities.formatDate(new Date(), TIMEZONE, "yyMMddHHmmss");
-  leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
 
   const leavePayload = {
     leaveId: leaveId,
@@ -2701,7 +2757,7 @@ function handleSubmitLeave(body) {
     leaveId: leaveId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
-    message: "ส่งคำขอ" + leaveType + "เรียบร้อยแล้ว รอหัวหน้าอนุมัติ"
+    message: "ส่งคำขอ" + leaveType + " (#" + leaveId + ") เรียบร้อยแล้ว รอหัวหน้าอนุมัติ"
   };
 }
 
@@ -2711,80 +2767,123 @@ function handleUpdateLeaveStatus(body) {
 
   if (!leaveId || !newStatus) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
 
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
-  const rows = leaveSheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+    const rows = leaveSheet.getDataRange().getValues();
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === leaveId) {
-      leaveSheet.getRange(i + 1, 7).setValue(newStatus);
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === leaveId) {
+        const currentStatus = String(rows[i][6] || "Pending").trim();
+        const empId = String(rows[i][1]).trim();
+        const empName = String(rows[i][2]).trim();
+        const leaveType = String(rows[i][3]).trim();
+        const startDate = formatSheetDateISO(rows[i][4]);
+        const endDate = formatSheetDateISO(rows[i][5]);
+        const reason = String(rows[i][7] || "-").trim();
+        const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
+        const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
+        const targetEmp = findEmployeeByEmpId(empId);
 
-      const empId = String(rows[i][1]).trim();
-      const empName = String(rows[i][2]).trim();
-      const leaveType = String(rows[i][3]).trim();
-      const startDate = formatSheetDateISO(rows[i][4]);
-      const endDate = formatSheetDateISO(rows[i][5]);
-      const reason = String(rows[i][7] || "-").trim();
-      const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
-      const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
+        // กรณีพนักงานกดขอยกเลิกวันลาที่อนุมัติไปแล้ว ให้ส่งการ์ดไปให้หัวหน้ากดอนุมัติการยกเลิกในแชท
+        if (newStatus === "CancelRequested") {
+          leaveSheet.getRange(i + 1, 7).setValue(newStatus);
+          notifyAdminsCancelLeaveRequest({
+            leaveId: leaveId,
+            empId: empId,
+            name: empName,
+            department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
+            leaveType: leaveType,
+            startDate: startDate,
+            endDate: endDate
+          });
+          return {
+            status: "success",
+            message: "ส่งคำขอยกเลิกใบลา #" + leaveId + " ให้หัวหน้าอนุมัติทาง LINE เรียบร้อยแล้ว"
+          };
+        }
 
-      const targetEmp = findEmployeeByEmpId(empId);
+        // ป้องกันการกดปุ่มซ้ำบนการ์ดที่ตัดสินผลไปแล้ว
+        const canUpdate =
+          currentStatus === "Pending" ||
+          currentStatus === "รออนุมัติ" ||
+          (currentStatus === "CancelRequested" && (newStatus === "Cancelled" || newStatus === "Approved"));
 
-      // กรณีพนักงานกดขอยกเลิกวันลาที่อนุมัติไปแล้ว ให้ส่งการ์ดไปให้หัวหน้ากดอนุมัติการยกเลิกในแชท
-      if (newStatus === "CancelRequested") {
-        notifyAdminsCancelLeaveRequest({
+        if (!canUpdate) {
+          let existingBalance = "-";
+          if (targetEmp && targetEmp.userId) {
+            const existingLeaveData = handleGetLeaves(targetEmp.userId);
+            if (existingLeaveData && existingLeaveData.quota && existingLeaveData.quota[leaveType] !== undefined) {
+              existingBalance = existingLeaveData.quota[leaveType];
+            }
+          }
+          const alreadyCard = buildLeaveRequestFlexCard({
+            leaveId: leaveId,
+            empId: empId,
+            name: empName,
+            department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
+            leaveType: leaveType,
+            startDate: startDate,
+            endDate: endDate,
+            days: days,
+            remainingBalance: existingBalance,
+            reason: reason,
+            status: currentStatus
+          });
+          return {
+            status: "success",
+            alreadyProcessed: true,
+            summaryFlexCard: alreadyCard,
+            message: "ใบลา #" + leaveId + " ถูกดำเนินการไปแล้ว (" + currentStatus + ")"
+          };
+        }
+
+        leaveSheet.getRange(i + 1, 7).setValue(newStatus);
+
+        // คำนวณวันลาคงเหลือล่าสุดหลังอนุมัติ/ไม่อนุมัติ
+        let remainingBalance = "-";
+        if (targetEmp && targetEmp.userId) {
+          const updatedLeaveData = handleGetLeaves(targetEmp.userId);
+          if (updatedLeaveData && updatedLeaveData.quota && updatedLeaveData.quota[leaveType] !== undefined) {
+            remainingBalance = updatedLeaveData.quota[leaveType];
+          }
+        }
+
+        // สร้างการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) เฉพาะของ Request ID นี้
+        const summaryFlexCard = buildLeaveRequestFlexCard({
           leaveId: leaveId,
           empId: empId,
           name: empName,
           department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
           leaveType: leaveType,
           startDate: startDate,
-          endDate: endDate
+          endDate: endDate,
+          days: days,
+          remainingBalance: remainingBalance,
+          reason: reason,
+          status: newStatus
         });
+
+        // ส่งผลกลับไปหาพนักงานเจ้าของใบลาคนนี้เพียงคนเดียว
+        let employeeNotified = false;
+        if (targetEmp && targetEmp.userId) {
+          employeeNotified = sendLinePushMessage(targetEmp.userId, [summaryFlexCard]);
+        }
+
         return {
           status: "success",
-          message: "ส่งคำขอยกเลิกใบลา #" + leaveId + " ให้หัวหน้าอนุมัติทาง LINE เรียบร้อยแล้ว"
+          employeeNotified: employeeNotified,
+          summaryFlexCard: summaryFlexCard,
+          message: "อัปเดตสถานะใบลา #" + leaveId + " ของ " + empName + " เป็น " + newStatus + " เรียบร้อยแล้ว"
         };
       }
-
-      // คำนวณวันลาคงเหลือล่าสุดหลังอนุมัติ/ไม่อนุมัติ
-      let remainingBalance = "-";
-      if (targetEmp && targetEmp.userId) {
-        const updatedLeaveData = handleGetLeaves(targetEmp.userId);
-        if (updatedLeaveData && updatedLeaveData.quota && updatedLeaveData.quota[leaveType] !== undefined) {
-          remainingBalance = updatedLeaveData.quota[leaveType];
-        }
-      }
-
-      // สร้างการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) หน้าตาตรงตามภาพที่ 2 และ 3
-      const summaryFlexCard = buildLeaveRequestFlexCard({
-        leaveId: leaveId,
-        empId: empId,
-        name: empName,
-        department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
-        leaveType: leaveType,
-        startDate: startDate,
-        endDate: endDate,
-        days: days,
-        remainingBalance: remainingBalance,
-        reason: reason,
-        status: newStatus
-      });
-
-      let employeeNotified = false;
-      if (targetEmp && targetEmp.userId) {
-        employeeNotified = sendLinePushMessage(targetEmp.userId, [summaryFlexCard]);
-      }
-
-      return {
-        status: "success",
-        employeeNotified: employeeNotified,
-        summaryFlexCard: summaryFlexCard,
-        message: "อัปเดตสถานะใบลา #" + leaveId + " เป็น " + newStatus + " เรียบร้อยแล้ว"
-      };
     }
-  }
 
-  return { status: "error", message: "ไม่พบรหัสใบลา " + leaveId };
+    return { status: "error", message: "ไม่พบรหัสใบลา " + leaveId };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ============================================================================
