@@ -75,34 +75,46 @@ function setupSheets() {
 }
 
 /**
- * ตั้งเวลา Trigger แจ้งเตือนลืมเช็กอิน (13.01 น.) และลืมเช็กเอาต์ (21.00 น.) อัตโนมัติทุกวัน (Section 6.1 & 6.3)
+ * ตั้งเวลา Trigger แจ้งเตือนลืมเช็กอิน (13:01:00 น.) และลืมเช็กเอาต์ (21:00:00 น.) อัตโนมัติแม่นยำรายนาที (Section 6.1 & 6.3)
+ * หมายเหตุ: Time-driven Day Timer ของ GAS ปกติจะคลาดเคลื่อน ±15 นาที จึงใช้ Trigger ราย 1 นาที + ตัวกันซ้ำรายวัน
+ * เพื่อให้ยิงตรงเวลา 13:01 น. และ 21:00 น. เป๊ะทุกวัน
  */
 function setupDailyTriggers() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) {
     const fn = t.getHandlerFunction();
-    if (fn === "cronCheckMissingCheckins1301" || fn === "cronCheckMissingCheckouts2100") {
+    if (fn === "cronCheckMissingCheckins1301" || fn === "cronCheckMissingCheckouts2100" || fn === "cronCheckExactSchedule") {
       ScriptApp.deleteTrigger(t);
     }
   });
 
-  // 13.01 น. แจ้งเตือนลืม Check-in
-  ScriptApp.newTrigger("cronCheckMissingCheckins1301")
+  ScriptApp.newTrigger("cronCheckExactSchedule")
     .timeBased()
-    .atHour(13)
-    .nearMinute(1)
-    .everyDays(1)
-    .inTimezone(TIMEZONE)
+    .everyMinutes(1)
     .create();
+}
 
-  // 21.00 น. แจ้งเตือนลืม Check-out
-  ScriptApp.newTrigger("cronCheckMissingCheckouts2100")
-    .timeBased()
-    .atHour(21)
-    .nearMinute(0)
-    .everyDays(1)
-    .inTimezone(TIMEZONE)
-    .create();
+function cronCheckExactSchedule() {
+  const now = new Date();
+  const hhmm = Utilities.formatDate(now, TIMEZONE, "HH:mm");
+  const todayIso = Utilities.formatDate(now, TIMEZONE, "yyyy-MM-dd");
+  const props = PropertiesService.getScriptProperties();
+
+  // แจ้งเตือนลืม Check-in ตรงเวลา 13:01 น. (ส่งวันละ 1 ครั้ง)
+  if (hhmm >= "13:01" && hhmm <= "13:10") {
+    if (props.getProperty("LAST_REMIND_1301_DATE") !== todayIso) {
+      props.setProperty("LAST_REMIND_1301_DATE", todayIso);
+      handleSendMissingCheckinReminders();
+    }
+  }
+
+  // แจ้งเตือนลืม Check-out ตรงเวลา 21:00 น. (ส่งวันละ 1 ครั้ง)
+  if (hhmm >= "21:00" && hhmm <= "21:10") {
+    if (props.getProperty("LAST_REMIND_2100_DATE") !== todayIso) {
+      props.setProperty("LAST_REMIND_2100_DATE", todayIso);
+      handleSendMissingCheckoutReminders();
+    }
+  }
 }
 
 function cronCheckMissingCheckins1301() {
@@ -1384,9 +1396,9 @@ function buildMissingCheckoutSmartCard() {
  */
 function handleSendMissingCheckinReminders() {
   const now = new Date();
-  const dayOfWeek = now.getDay();
+  const isoDayOfWeek = parseInt(Utilities.formatDate(now, TIMEZONE, "u"), 10); // 1=Mon ... 6=Sat, 7=Sun
   // ไม่ส่งแจ้งเตือนในวันหยุดเสาร์-อาทิตย์ (Section 6.6)
-  if (dayOfWeek === 0 || dayOfWeek === 6) {
+  if (isoDayOfWeek === 6 || isoDayOfWeek === 7) {
     return { status: "success", remindedCount: 0, message: "วันนี้เป็นวันหยุดสุดสัปดาห์ ระบบงดส่งแจ้งเตือนลืมเช็กอิน" };
   }
 
