@@ -50,6 +50,7 @@ function setupSheets() {
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"],
     "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"],
     "Corrections": ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"],
+    "Requests": ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"],
     "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
   };
 
@@ -165,6 +166,7 @@ function doPost(e) {
     if (action === "updateLeaveStatus") return jsonResponse(handleUpdateLeaveStatus(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
     if (action === "updateCorrectionStatus") return jsonResponse(handleUpdateCorrectionStatus(body));
+    if (action === "submitRequest") return jsonResponse(handleSubmitUnifiedRequest(body));
     if (action === "sendMissingCheckinReminders") return jsonResponse(handleSendMissingCheckinReminders());
     if (action === "sendMissingCheckoutReminders") return jsonResponse(handleSendMissingCheckoutReminders());
     if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
@@ -2454,6 +2456,87 @@ function generateUniqueRequestId(prefix, empId) {
 }
 
 /**
+ * บันทึกหรืออัปเดตคำขอลงในชีต `Requests` (ReqID | UserID | EmpID | EmpName | Type | Detail | Status)
+ */
+function upsertUnifiedRequestRow(reqId, userId, empId, empName, type, detail, status) {
+  const reqSheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"]);
+  const rows = reqSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === String(reqId).trim()) {
+      reqSheet.getRange(i + 1, 7).setValue(status);
+      return;
+    }
+  }
+  reqSheet.appendRow([reqId, userId || "", empId || "", empName || "", type || "", detail || "", status || "Pending"]);
+}
+
+function updateUnifiedRequestStatus(reqId, newStatus) {
+  const reqSheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"]);
+  const rows = reqSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === String(reqId).trim()) {
+      reqSheet.getRange(i + 1, 7).setValue(newStatus);
+      return {
+        reqId: String(rows[i][0]).trim(),
+        userId: String(rows[i][1]).trim(),
+        empId: String(rows[i][2]).trim(),
+        empName: String(rows[i][3]).trim(),
+        type: String(rows[i][4]).trim(),
+        detail: String(rows[i][5]).trim(),
+        status: newStatus
+      };
+    }
+  }
+  return null;
+}
+
+function handleSubmitUnifiedRequest(body) {
+  const emp = findEmployeeByUserId(body.userId) || findEmployeeByEmpId(body.empId);
+  const reqType = String(body.type || body.reqType || "คำขอทั่วไป").trim();
+  const detail = String(body.detail || body.reason || "-").trim();
+  const empId = emp ? emp.empId : String(body.empId || "-").trim();
+  const empName = emp ? emp.name : String(body.empName || body.name || "-").trim();
+  const userId = emp ? emp.userId : String(body.userId || "").trim();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let reqId = "";
+  try {
+    reqId = generateUniqueRequestId("REQ", empId);
+    upsertUnifiedRequestRow(reqId, userId, empId, empName, reqType, detail, "Pending");
+  } finally {
+    lock.releaseLock();
+  }
+
+  const flexCard = buildCorrectionApprovalFlexCard({
+    reqId: reqId,
+    empId: empId,
+    name: empName,
+    department: (emp && emp.department) ? emp.department : "Production",
+    reqType: reqType,
+    targetDate: Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd"),
+    targetTime: Utilities.formatDate(new Date(), TIMEZONE, "HH:mm"),
+    workType: "Office",
+    reason: detail,
+    status: "Pending"
+  });
+
+  const adminIds = getAdminLineUserIds();
+  let notifiedAdmins = 0;
+  adminIds.forEach(function(uid) {
+    if (sendLinePushMessage(uid, [flexCard])) notifiedAdmins++;
+  });
+
+  return {
+    status: "success",
+    reqId: reqId,
+    notifiedAdmins: notifiedAdmins,
+    flexMessage: flexCard,
+    message: "บันทึกคำขอ #" + reqId + " และส่งให้ Admin อนุมัติแล้ว"
+  };
+}
+
+/**
  * สร้างการ์ด Flex Message สำหรับคำร้องขอแก้ไขเวลา / ลืมเช็กอิน / ลืมเช็กเอาต์ / ขออนุญาต WFH
  * ผูก Request ID เฉพาะตัวลงในปุ่ม Postback อนุมัติ / ไม่อนุมัติ
  */
@@ -2499,6 +2582,8 @@ function handleSubmitCorrection(body) {
     reqId = generateUniqueRequestId("CR", emp.empId);
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
     sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
+    const detailText = targetDate + " เวลา " + targetTime + " น. (" + workType + ") — " + (reason || "-");
+    upsertUnifiedRequestRow(reqId, emp.userId, emp.empId, emp.name, reqType, detailText, "Pending");
   } finally {
     lock.releaseLock();
   }
@@ -2577,6 +2662,7 @@ function handleUpdateCorrectionStatus(body) {
         }
 
         sheet.getRange(i + 1, 9).setValue(newStatus);
+        updateUnifiedRequestStatus(reqId, newStatus);
 
         if (newStatus === "Approved" && reqType.indexOf("WFH") === -1) {
           const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
@@ -2852,6 +2938,8 @@ function handleSubmitLeave(body) {
 
     leaveId = generateUniqueRequestId("LV", emp.empId);
     leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
+    const detailText = formatThaiFullDate(startDate, endDate) + " (" + days + " วัน) — " + (reason || "-");
+    upsertUnifiedRequestRow(leaveId, emp.userId, emp.empId, emp.name, leaveType, detailText, "Pending");
   } finally {
     lock.releaseLock();
   }
@@ -2910,6 +2998,7 @@ function handleUpdateLeaveStatus(body) {
         // กรณีพนักงานกดขอยกเลิกวันลาที่อนุมัติไปแล้ว ให้ส่งการ์ดไปให้หัวหน้ากดอนุมัติการยกเลิกในแชท
         if (newStatus === "CancelRequested") {
           leaveSheet.getRange(i + 1, 7).setValue(newStatus);
+          updateUnifiedRequestStatus(leaveId, newStatus);
           notifyAdminsCancelLeaveRequest({
             leaveId: leaveId,
             empId: empId,
@@ -2961,6 +3050,7 @@ function handleUpdateLeaveStatus(body) {
         }
 
         leaveSheet.getRange(i + 1, 7).setValue(newStatus);
+        updateUnifiedRequestStatus(leaveId, newStatus);
 
         // คำนวณวันลาคงเหลือล่าสุดหลังอนุมัติ/ไม่อนุมัติ
         let remainingBalance = "-";
