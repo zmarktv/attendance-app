@@ -198,11 +198,17 @@ function getAdminLineUserIds() {
   for (let i = 1; i < rows.length; i++) {
     const uid = String(rows[i][0] || "").trim();
     const role = String(rows[i][3] || "").trim().toLowerCase();
-    if (uid && (role === "admin" || role === "super admin") && adminIds.indexOf(uid) === -1) {
+    if (uid && (role === "admin" || role === "super admin" || role === "hr") && adminIds.indexOf(uid) === -1) {
       adminIds.push(uid);
     }
   }
   return adminIds;
+}
+
+function isLineUserAdmin(userId) {
+  const uid = String(userId || "").trim();
+  if (!uid) return false;
+  return getAdminLineUserIds().indexOf(uid) !== -1;
 }
 
 function sendLinePushMessage(toUserId, messagesArray) {
@@ -817,6 +823,12 @@ function handleLineWebhookEvents(events) {
 
       // กรณีหัวหน้า (Admin) กดอนุมัติ/ไม่อนุมัติ ใบลา, คำขอยกเลิกวันลา, หรือคำร้องแก้ไขเวลา/WFH จากในแชท LINE โดยตรง
       // ส่งการ์ดสรุปสถานะ (อนุมัติแล้ว / ไม่อนุมัติ) กลับเข้าแชทแทนข้อความตัวอักษร
+      if (act === "admin_approve_leave" || act === "admin_reject_leave" || act === "admin_cancel_leave" || act === "admin_approve_corr" || act === "admin_reject_corr") {
+        if (!isLineUserAdmin(userId)) {
+          sendLineReplyMessage(replyToken, [{ type: "text", text: "⛔ เฉพาะผู้ดูแลระบบ (Admin / HR) เท่านั้นที่สามารถกดอนุมัติคำขอได้ครับ" }]);
+          return;
+        }
+      }
       if (act === "admin_approve_leave" && pb.leaveId) {
         const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved" });
         if (r.summaryFlexCard) {
@@ -897,6 +909,27 @@ function handleLineWebhookEvents(events) {
       const lower = text.toLowerCase();
 
       const norm = lower.replace(/[\s_-]+/g, "");
+
+      // คำสั่งสำหรับ Admin ดูรายการคำขอที่รออนุมัติทั้งหมดแบบแยกการ์ดรายคนในแชท LINE OA
+      if (
+        lower === "รายการรออนุมัติ" ||
+        lower === "รออนุมัติ" ||
+        lower === "อนุมัติคำขอ" ||
+        lower === "pending" ||
+        lower === "admin pending"
+      ) {
+        if (!isLineUserAdmin(userId)) {
+          sendLineReplyMessage(replyToken, [{ type: "text", text: "⛔ คำสั่งนี้สำหรับผู้ดูแลระบบ (Admin / HR) เท่านั้นครับ" }]);
+          return;
+        }
+        const pendingCards = buildAdminPendingApprovalCards();
+        if (pendingCards.length === 0) {
+          sendLineReplyMessage(replyToken, [{ type: "text", text: "✅ ไม่มีคำขอที่รออนุมัติค้างอยู่ในขณะนี้ครับ" }]);
+        } else {
+          sendLineReplyMessage(replyToken, pendingCards.slice(0, 5));
+        }
+        return;
+      }
 
       // ตรวจสอบว่าเป็นการกดปุ่ม Rich Menu ทั้ง 6 หัวข้อหรือไม่ (รองรับทั้งข้อความตรงและคำสำคัญ)
       if (lower === "wfh" || lower === "ทำงานนอกสถานที่" || lower === "ลงเวลา wfh") {
@@ -2328,9 +2361,19 @@ function buildStandardApprovalFlexBubble(titleText, status, detailRows, approveP
         }
       ];
 
+  let requesterHint = "";
+  let reqIdHint = "";
+  detailRows.forEach(function(r) {
+    if (r.label === "พนักงาน" && r.value) requesterHint = String(r.value);
+    if (r.label === "เลขที่คำขอ" && r.value) reqIdHint = String(r.value);
+  });
+  const altParts = [titleText];
+  if (requesterHint) altParts.push(requesterHint);
+  if (reqIdHint) altParts.push(reqIdHint);
+
   return {
     type: "flex",
-    altText: titleText + " (" + badgeText + ")",
+    altText: altParts.join(" • ") + " (" + badgeText + ")",
     contents: {
       type: "bubble",
       size: "giga",
@@ -2612,6 +2655,84 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
     if (sendLinePushMessage(uid, [flexMsg])) sentCount++;
   });
   return sentCount;
+}
+
+/**
+ * ดึงคำขอที่รออนุมัติทั้งหมด (ทั้งใบลา, ขอยกเลิกวันลา, WFH, แก้ไขเวลา) ออกมาเป็นการ์ดแยกทีละใบสำหรับ Admin ในแชท LINE OA
+ */
+function buildAdminPendingApprovalCards() {
+  const cards = [];
+
+  // 1. ใบลาที่รออนุมัติ / ขอยกเลิกวันลา
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+  const leaveRows = leaveSheet.getDataRange().getValues();
+  for (let i = leaveRows.length - 1; i >= 1; i--) {
+    const leaveId = String(leaveRows[i][0] || "").trim();
+    if (!leaveId) continue;
+    const status = String(leaveRows[i][6] || "Pending").trim();
+    if (status !== "Pending" && status !== "รออนุมัติ" && status !== "CancelRequested") continue;
+
+    const empId = String(leaveRows[i][1]).trim();
+    const empName = String(leaveRows[i][2]).trim();
+    const leaveType = String(leaveRows[i][3]).trim();
+    const startDate = formatSheetDateISO(leaveRows[i][4]);
+    const endDate = formatSheetDateISO(leaveRows[i][5]);
+    const reason = String(leaveRows[i][7] || "-").trim();
+    const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
+    const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
+    const targetEmp = findEmployeeByEmpId(empId);
+
+    let remainingBalance = "-";
+    if (targetEmp && targetEmp.userId) {
+      const leaveData = handleGetLeaves(targetEmp.userId);
+      if (leaveData && leaveData.quota && leaveData.quota[leaveType] !== undefined) {
+        remainingBalance = leaveData.quota[leaveType];
+      }
+    }
+
+    cards.push(buildLeaveRequestFlexCard({
+      leaveId: leaveId,
+      empId: empId,
+      name: empName,
+      department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
+      leaveType: leaveType,
+      startDate: startDate,
+      endDate: endDate,
+      days: days,
+      remainingBalance: remainingBalance,
+      reason: reason,
+      status: status
+    }));
+  }
+
+  // 2. คำร้อง WFH / ลืมลงเวลา / แก้ไขเวลาที่รออนุมัติ
+  const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+  const corrRows = corrSheet.getDataRange().getValues();
+  for (let i = corrRows.length - 1; i >= 1; i--) {
+    const reqId = String(corrRows[i][0] || "").trim();
+    if (!reqId) continue;
+    const status = String(corrRows[i][8] || "Pending").trim();
+    if (status !== "Pending" && status !== "รออนุมัติ") continue;
+
+    const empId = String(corrRows[i][1]).trim();
+    const empName = String(corrRows[i][2]).trim();
+    const targetEmp = findEmployeeByEmpId(empId);
+
+    cards.push(buildCorrectionApprovalFlexCard({
+      reqId: reqId,
+      empId: empId,
+      name: empName,
+      department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
+      reqType: String(corrRows[i][3]).trim(),
+      targetDate: formatSheetDateISO(corrRows[i][4]),
+      targetTime: formatSheetTime(corrRows[i][5]),
+      workType: String(corrRows[i][6] || "Office").trim(),
+      reason: String(corrRows[i][7] || "-").trim(),
+      status: status
+    }));
+  }
+
+  return cards;
 }
 
 /**
