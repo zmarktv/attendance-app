@@ -1275,7 +1275,7 @@ function buildMissingCheckinSmartCard() {
                 borderColor: "#E2E8F0",
                 action: { type: "postback", label: "ลืมเช็กอิน", data: "action=corr_missing_in", displayText: "ลืมเช็กอิน" },
                 contents: [
-                  { type: "text", text: "ลืมเช็กอิน", size: "sm", color: "#15803D", align: "center", weight: "medium" }
+                  { type: "text", text: "ลืมเช็กอิน", size: "sm", color: "#15803D", align: "center", weight: "bold" }
                 ]
               },
               {
@@ -1355,7 +1355,7 @@ function buildMissingCheckoutSmartCard() {
                 borderColor: "#E2E8F0",
                 action: { type: "postback", label: "ลืมเช็กเอาต์", data: "action=corr_missing_out", displayText: "ลืมเช็กเอาต์" },
                 contents: [
-                  { type: "text", text: "ลืมเช็กเอาต์", size: "sm", color: "#15803D", align: "center", weight: "medium" }
+                  { type: "text", text: "ลืมเช็กเอาต์", size: "sm", color: "#15803D", align: "center", weight: "bold" }
                 ]
               },
               {
