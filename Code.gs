@@ -1100,7 +1100,7 @@ function handleLineWebhookEvents(events) {
 
 /**
  * สร้างและผูก LINE Rich Menu 6 ปุ่มเข้ากับ LINE OA โดยอัตโนมัติผ่าน LINE Messaging API
- * - ปุ่ม 1: URI เปิดกล้องสแกน QR ของ LINE (https://line.me/R/nv/QRCodeReader)
+ * - ปุ่ม 1: URI เปิดหน้าเว็บ Check-in / Check-out (LIFF: https://liff.line.me/2012876513-5YwLjsAl) สำหรับกดเข้า-ออกงานโดยไม่ต้องสแกน QR
  * - ปุ่ม 2: Postback WFH (แสดง Smart Message 3 ตัวเลือกในแชท)
  * - ปุ่ม 3: Postback Leave Request (แสดง Smart Message เลือกประเภทลา 3 ตัวเลือกในแชท -> กดแล้วเปิดเว็บใบลา)
  * - ปุ่ม 4: Postback Leave Balance (แสดง Smart Message วันลาคงเหลือในแชท)
@@ -1120,9 +1120,9 @@ function handleCreateLineRichMenu() {
     chatBarText: "Employee Menu",
     areas: [
       {
-        // ปุ่มที่ 1: CHECK-IN / OUT -> เด้งกล้องสแกน QR ของแอป LINE ทันที
+        // ปุ่มที่ 1: CHECK-IN / OUT -> เปิดหน้าเว็บ LIFF สำหรับกด Check-in / Check-out (หากต้องการสแกน QR ให้ใช้กล้อง LINE โดยตรง)
         bounds: { x: 0, y: 0, width: 833, height: 843 },
-        action: { type: "uri", label: "CHECK-IN / OUT", uri: "https://line.me/R/nv/QRCodeReader" }
+        action: { type: "uri", label: "CHECK-IN / OUT", uri: "https://liff.line.me/2012876513-5YwLjsAl" }
       },
       {
         // ปุ่มที่ 2: WFH -> ขึ้น Smart Message 3 ตัวเลือกในแชท
