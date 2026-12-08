@@ -754,6 +754,59 @@
           </button>
         </div>
       </div>
+
+      <!-- กล่องจัดการวันหยุดนักขัตฤกษ์ & วันหยุดบริษัท (Public & Company Holidays) -->
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">🏖️ จัดการวันหยุดนักขัตฤกษ์ & วันหยุดบริษัท</h2>
+            <p class="text-xs text-slate-400 mt-0.5">วันหยุดที่เพิ่มไว้จะไม่ถูกนับเป็นวันทำงาน, ไม่หักวันลาเมื่อลาคร่อมวันหยุด และงดส่งแจ้งเตือนลืมลงเวลา 13.01 น.</p>
+          </div>
+          <button onclick="seedThaiHolidays()" id="btn-seed-holidays" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold px-3.5 py-2 rounded-xl transition">
+            🇹🇭 เพิ่มวันหยุดนักขัตฤกษ์ไทยปีนี้อัตโนมัติ
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่หยุด <span class="text-rose-500">*</span></label>
+            <input type="date" id="holiday-date-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อวันหยุด <span class="text-rose-500">*</span></label>
+            <input type="text" id="holiday-name-input" placeholder="เช่น วันขึ้นปีใหม่, วันหยุดพิเศษบริษัท" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ประเภท</label>
+            <select id="holiday-type-input" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-medium">
+              <option value="วันหยุดนักขัตฤกษ์">วันหยุดนักขัตฤกษ์</option>
+              <option value="วันหยุดบริษัท">วันหยุดบริษัท</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button onclick="saveHoliday()" id="btn-save-holiday" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-semibold px-5 py-2.5 rounded-2xl shadow-sm">
+            ➕ เพิ่มวันหยุด
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400">
+                <th class="py-2.5 px-2">วันที่</th>
+                <th class="py-2.5 px-2">ชื่อวันหยุด</th>
+                <th class="py-2.5 px-2">ประเภท</th>
+                <th class="py-2.5 px-2 text-right">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="admin-holidays-tbody" class="divide-y divide-slate-50">
+              <tr><td colspan="4" class="text-center py-4 text-slate-400">ยังไม่มีวันหยุดที่กำหนด</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
   </main>
@@ -773,6 +826,7 @@
     let allLogsCache = [];
     let allLeavesCache = [];
     let allCorrectionsCache = [];
+    let allHolidaysCache = [];
     let currentReportRows = [];
     let isDailyDemoMode = false;
     let isMonthlyDemoMode = false;
@@ -1346,12 +1400,23 @@
       renderEmployeeMonthlyReportCard();
     }
 
+    function isHolidayDateIso(isoStr) {
+      return allHolidaysCache.some(h => h.date === isoStr);
+    }
+
+    function toLocalIsoDate(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
     function countScheduledWeekdaysInMonth(year, monthIndex0) {
       let count = 0;
       const date = new Date(year, monthIndex0, 1);
       while (date.getMonth() === monthIndex0) {
         const day = date.getDay();
-        if (day !== 0 && day !== 6) count++;
+        if (day !== 0 && day !== 6 && !isHolidayDateIso(toLocalIsoDate(date))) count++;
         date.setDate(date.getDate() + 1);
       }
       return count;
@@ -1367,7 +1432,7 @@
       const cur = new Date(s);
       while (cur <= e) {
         const d = cur.getDay();
-        if (d !== 0 && d !== 6) count++;
+        if (d !== 0 && d !== 6 && !isHolidayDateIso(toLocalIsoDate(cur))) count++;
         cur.setDate(cur.getDate() + 1);
       }
       return Math.max(1, count);
@@ -2029,6 +2094,7 @@
         allLogsCache = data.logs || [];
         allLeavesCache = data.leaves || [];
         allCorrectionsCache = data.corrections || [];
+        allHolidaysCache = data.holidays || [];
 
         const todayDate = data.todayDate || new Date().toLocaleDateString('th-TH');
         const todayLogs = allLogsCache.filter(l => l.date === todayDate);
@@ -2065,6 +2131,7 @@
         renderAdminCorrections(allCorrectionsCache);
         renderLateList(lateCheckins);
         renderLogsTable(allLogsCache);
+        renderHolidaysTable(allHolidaysCache);
         populateReportFilters();
         buildReportTable();
         renderDailyOverviewDashboard();
@@ -2073,6 +2140,112 @@
         console.warn('Admin data load warning:', err.message);
         renderDailyOverviewDashboard();
         renderEmployeeMonthlyReportCard();
+      }
+    }
+
+    function renderHolidaysTable(holidays) {
+      const tbody = document.getElementById('admin-holidays-tbody');
+      if (!tbody) return;
+      if (!holidays || holidays.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-slate-400">ยังไม่มีวันหยุดที่กำหนด (กดปุ่มเพิ่มวันหยุดไทยด้านบนได้ทันที)</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = holidays.map(h => {
+        const isComp = h.type === 'วันหยุดบริษัท';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-2 font-mono font-semibold text-slate-700">${h.date}</td>
+            <td class="py-2.5 px-2 font-medium text-slate-800">${h.name}</td>
+            <td class="py-2.5 px-2">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${isComp ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}">
+                ${h.type || 'วันหยุดนักขัตฤกษ์'}
+              </span>
+            </td>
+            <td class="py-2.5 px-2 text-right">
+              <button onclick="deleteHoliday('${h.holidayId}', '${h.name}')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2.5 py-1 rounded-lg text-[11px] font-medium">
+                🗑️ ลบ
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function saveHoliday() {
+      const date = document.getElementById('holiday-date-input').value;
+      const name = document.getElementById('holiday-name-input').value.trim();
+      const type = document.getElementById('holiday-type-input').value;
+      if (!date || !name) {
+        return showAlert('❌ กรุณาระบุวันที่และชื่อวันหยุดให้ครบถ้วน', 'error');
+      }
+
+      const btn = document.getElementById('btn-save-holiday');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังบันทึก...';
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'saveHoliday', date, name, type })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          document.getElementById('holiday-date-input').value = '';
+          document.getElementById('holiday-name-input').value = '';
+          showAlert(`✅ ${data.message}`, 'success');
+          await loadDashboardData();
+        } else {
+          showAlert('❌ ' + (data.message || 'บันทึกวันหยุดไม่สำเร็จ'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '➕ เพิ่มวันหยุด';
+      }
+    }
+
+    async function deleteHoliday(holidayId, holidayName) {
+      if (!confirm(`ต้องการลบวันหยุด "${holidayName}" ใช่หรือไม่?`)) return;
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'deleteHoliday', holidayId })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ ${data.message}`, 'success');
+          await loadDashboardData();
+        } else {
+          showAlert('❌ ' + (data.message || 'ลบไม่สำเร็จ'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
+    async function seedThaiHolidays() {
+      const year = new Date().getFullYear();
+      const btn = document.getElementById('btn-seed-holidays');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังเพิ่มวันหยุด...';
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'seedThaiHolidays', year })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showAlert(`✅ ${data.message}`, 'success');
+          await loadDashboardData();
+        } else {
+          showAlert('❌ ' + (data.message || 'ไม่สามารถเพิ่มวันหยุดได้'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '🇹🇭 เพิ่มวันหยุดนักขัตฤกษ์ไทยปีนี้อัตโนมัติ';
       }
     }
 
