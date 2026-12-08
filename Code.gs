@@ -51,6 +51,7 @@ function setupSheets() {
     "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"],
     "Corrections": ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"],
     "Requests": ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"],
+    "Holidays": ["HolidayID", "Date", "Name", "Type", "CreatedAt"],
     "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
   };
 
@@ -148,6 +149,9 @@ function doGet(e) {
     if (action === "getAdminData") {
       return jsonResponse(handleGetAdminData());
     }
+    if (action === "getHolidays") {
+      return jsonResponse(handleGetHolidays());
+    }
 
     return jsonResponse({ status: "ok", message: "MESATI — Smart HR System API is running" });
   } catch (err) {
@@ -174,6 +178,9 @@ function doPost(e) {
     if (action === "saveEmployee") return jsonResponse(handleSaveEmployee(body));
     if (action === "deleteEmployee") return jsonResponse(handleDeleteEmployee(body));
     if (action === "unbindEmployee") return jsonResponse(handleUnbindEmployee(body));
+    if (action === "saveHoliday") return jsonResponse(handleSaveHoliday(body));
+    if (action === "deleteHoliday") return jsonResponse(handleDeleteHoliday(body));
+    if (action === "seedThaiHolidays") return jsonResponse(handleSeedThaiHolidays(body));
     if (action === "submitLeave") return jsonResponse(handleSubmitLeave(body));
     if (action === "updateLeaveStatus") return jsonResponse(handleUpdateLeaveStatus(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
@@ -1404,6 +1411,10 @@ function handleSendMissingCheckinReminders() {
 
   const todayStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
   const todayIso = Utilities.formatDate(now, TIMEZONE, "yyyy-MM-dd");
+  const holidayName = isCompanyHolidayToday(todayIso);
+  if (holidayName) {
+    return { status: "success", remindedCount: 0, message: "วันนี้เป็นวันหยุด (" + holidayName + ") ระบบงดส่งแจ้งเตือนลืมเช็กอิน" };
+  }
 
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
   const logRows = logSheet.getDataRange().getValues();
@@ -3187,12 +3198,152 @@ function handleGetAdminData() {
   return {
     status: "success",
     todayDate: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy"),
+    todayIso: Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd"),
     geofence: getBranchGeofence("Office"),
     lineTokenConfigured: Boolean(getLineAccessToken()),
     employees: employees,
     logs: logs,
     leaves: leaves,
-    corrections: corrections
+    corrections: corrections,
+    holidays: getHolidaysList()
+  };
+}
+
+// ============================================================================
+// 🏖️ ระบบจัดการวันหยุดนักขัตฤกษ์ & วันหยุดบริษัท (Public & Company Holidays)
+// ============================================================================
+
+function getHolidaysList() {
+  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+  const rows = sheet.getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rows.length; i++) {
+    const id = String(rows[i][0] || "").trim();
+    const dateIso = formatSheetDateISO(rows[i][1]);
+    const name = String(rows[i][2] || "").trim();
+    if (!id || !dateIso || !name) continue;
+    list.push({
+      holidayId: id,
+      date: dateIso,
+      name: name,
+      type: String(rows[i][3] || "วันหยุดนักขัตฤกษ์").trim()
+    });
+  }
+  list.sort(function(a, b) { return a.date.localeCompare(b.date); });
+  return list;
+}
+
+function getHolidayDateMap() {
+  const map = {};
+  getHolidaysList().forEach(function(h) {
+    map[h.date] = h.name;
+  });
+  return map;
+}
+
+function isCompanyHolidayToday(todayIsoStr) {
+  const map = getHolidayDateMap();
+  return map[todayIsoStr] || "";
+}
+
+function handleGetHolidays() {
+  return {
+    status: "success",
+    holidays: getHolidaysList()
+  };
+}
+
+function handleSaveHoliday(body) {
+  const dateIso = String(body.date || "").trim();
+  const name = String(body.name || "").trim();
+  const type = String(body.type || "วันหยุดนักขัตฤกษ์").trim();
+
+  if (!dateIso || !name) {
+    return { status: "error", message: "กรุณาระบุวันที่และชื่อวันหยุดให้ครบถ้วน" };
+  }
+
+  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+  const rows = sheet.getDataRange().getValues();
+  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+
+  for (let i = 1; i < rows.length; i++) {
+    if (formatSheetDateISO(rows[i][1]) === dateIso) {
+      sheet.getRange(i + 1, 3, 1, 3).setValues([[name, type, nowStr]]);
+      return {
+        status: "success",
+        message: "อัปเดตวันหยุดวันที่ " + dateIso + " (" + name + ") เรียบร้อยแล้ว"
+      };
+    }
+  }
+
+  const holidayId = "HOL-" + dateIso.replace(/-/g, "");
+  sheet.appendRow([holidayId, "'" + dateIso, name, type, nowStr]);
+
+  return {
+    status: "success",
+    holidayId: holidayId,
+    message: "เพิ่มวันหยุด " + name + " (" + dateIso + ") เรียบร้อยแล้ว"
+  };
+}
+
+function handleDeleteHoliday(body) {
+  const holidayId = String(body.holidayId || "").trim();
+  const dateIso = String(body.date || "").trim();
+  if (!holidayId && !dateIso) {
+    return { status: "error", message: "กรุณาระบุรหัสหรือวันที่ของวันหยุดที่ต้องการลบ" };
+  }
+
+  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const rId = String(rows[i][0] || "").trim();
+    const rDate = formatSheetDateISO(rows[i][1]);
+    if ((holidayId && rId === holidayId) || (dateIso && rDate === dateIso)) {
+      sheet.deleteRow(i + 1);
+      return { status: "success", message: "ลบวันหยุดเรียบร้อยแล้ว" };
+    }
+  }
+  return { status: "error", message: "ไม่พบข้อมูลวันหยุดที่ต้องการลบ" };
+}
+
+function handleSeedThaiHolidays(body) {
+  const targetYear = parseInt((body && body.year) || new Date().getFullYear(), 10);
+  const presets = [
+    { md: "01-01", name: "วันขึ้นปีใหม่" },
+    { md: "04-06", name: "วันจักรี" },
+    { md: "04-13", name: "วันสงกรานต์" },
+    { md: "04-14", name: "วันสงกรานต์" },
+    { md: "04-15", name: "วันสงกรานต์" },
+    { md: "05-01", name: "วันแรงงานแห่งชาติ" },
+    { md: "05-04", name: "วันฉัตรมงคล" },
+    { md: "06-03", name: "วันเฉลิมพระชนมพรรษาพระราชินี" },
+    { md: "07-28", name: "วันเฉลิมพระชนมพรรษา ร.10" },
+    { md: "08-12", name: "วันแม่แห่งชาติ" },
+    { md: "10-13", name: "วันนวมินทรมหาราช" },
+    { md: "10-23", name: "วันปิยมหาราช" },
+    { md: "12-05", name: "วันพ่อแห่งชาติ" },
+    { md: "12-10", name: "วันรัฐธรรมนูญ" },
+    { md: "12-31", name: "วันสิ้นปี" }
+  ];
+
+  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+  const existingMap = getHolidayDateMap();
+  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+  let added = 0;
+
+  presets.forEach(function(item) {
+    const dateIso = targetYear + "-" + item.md;
+    if (!existingMap[dateIso]) {
+      const holidayId = "HOL-" + dateIso.replace(/-/g, "");
+      sheet.appendRow([holidayId, "'" + dateIso, item.name, "วันหยุดนักขัตฤกษ์", nowStr]);
+      added++;
+    }
+  });
+
+  return {
+    status: "success",
+    addedCount: added,
+    message: "เพิ่มวันหยุดนักขัตฤกษ์ไทย ประจำปี " + (targetYear + 543) + " จำนวน " + added + " วันเรียบร้อยแล้ว"
   };
 }
 
@@ -3285,11 +3436,13 @@ function countWorkingDays(startStr, endStr) {
   const s = new Date(startStr);
   const e = new Date(endStr);
   if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return 1;
+  const holidayMap = getHolidayDateMap();
   let workDays = 0;
   const cur = new Date(s.getTime());
   while (cur <= e) {
     const d = cur.getDay();
-    if (d !== 0 && d !== 6) workDays++;
+    const iso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
+    if (d !== 0 && d !== 6 && !holidayMap[iso]) workDays++;
     cur.setDate(cur.getDate() + 1);
   }
   return workDays > 0 ? workDays : 1;
