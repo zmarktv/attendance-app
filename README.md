@@ -48,7 +48,7 @@ attendance-app/
 
 | ปุ่มเมนู | การทำงาน (LINE vs Web) | ลิงก์สำหรับตั้งค่าใน LINE Official Account Manager |
 | :--- | :--- | :--- |
-| **1. Check-in / Out** | เปิดกล้องสแกน QR Code / หน้าหลัก | `https://liff.line.me/2012876513-5YwLjsAl` |
+| **1. Check-in / Out** | เปิดกล้องสแกน QR Code / หน้าหลัก | `https://liff.line.me/2013099942-yViZrXCF` |
 | **2. WFH** | ลงเวลานอกสถานที่และขออนุญาต WFH | `https://zmarktv.github.io/attendance-app/wfh.html` |
 | **3. Leave Request** | เปิด Employee Web App สำหรับยื่นใบลา | `https://zmarktv.github.io/attendance-app/leave.html` |
 | **4. Leave Balance** | ส่งวันลาคงเหลือกลับเป็น **LINE Message** ทันที | `https://zmarktv.github.io/attendance-app/index.html?quickView=leaveBalance` |

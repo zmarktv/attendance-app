@@ -338,10 +338,61 @@
     }
 
     // สร้าง Flex Card สำหรับปุ่ม 4: My Leave Balance (โครงสร้างเดียวกับ My Attendance + แสดงข้อมูลตามรูปตัวอย่าง)
-    function buildClientLeaveBalanceFlexCard(quota, pendingDays) {
+    function buildClientLeaveBalanceFlexCard(quota, pendingDays, extraInfo) {
       const thaiYear = new Date().getFullYear() + 543;
-      const q = quota || { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
+      const baseQ = (extraInfo && extraInfo.baseQuota) || { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
+      const q = quota || baseQ;
       const pDays = pendingDays ?? 0;
+      const tenure = (extraInfo && extraInfo.tenure) || null;
+      const elig = (extraInfo && extraInfo.eligibility) || {};
+      const annualElig = elig['ลาพักร้อน'] || { eligible: true, reason: '' };
+
+      const headerContents = [
+        { type: 'text', text: 'My Leave Balance', weight: 'bold', size: 'md', color: '#0F172A' },
+        { type: 'text', text: 'สิทธิ์วันลาประจำปี ' + thaiYear, size: 'xs', color: '#64748B' }
+      ];
+      if (tenure && tenure.label) {
+        headerContents.push({ type: 'text', text: 'อายุงาน: ' + tenure.label, size: 'xs', color: '#0284C7', weight: 'bold' });
+      }
+
+      const quotaRows = [
+        {
+          type: 'box',
+          layout: 'horizontal',
+          contents: [
+            { type: 'text', text: 'ลากิจ', size: 'xs', color: '#0F172A', flex: 3 },
+            { type: 'text', text: (q['ลากิจ'] ?? baseQ['ลากิจ']) + ' / ' + baseQ['ลากิจ'] + ' วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+          ]
+        },
+        {
+          type: 'box',
+          layout: 'horizontal',
+          contents: [
+            { type: 'text', text: 'ลาป่วยที่ได้รับค่าจ้าง', size: 'xs', color: '#0F172A', flex: 3 },
+            { type: 'text', text: (q['ลาป่วย'] ?? baseQ['ลาป่วย']) + ' / ' + baseQ['ลาป่วย'] + ' วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
+          ]
+        },
+        {
+          type: 'box',
+          layout: 'horizontal',
+          contents: [
+            { type: 'text', text: 'ลาพักร้อน', size: 'xs', color: '#0F172A', flex: 3 },
+            {
+              type: 'text',
+              text: annualElig.eligible ? ((q['ลาพักร้อน'] ?? baseQ['ลาพักร้อน']) + ' / ' + baseQ['ลาพักร้อน'] + ' วัน') : 'ยังไม่ครบกำหนด',
+              size: 'sm',
+              weight: 'bold',
+              color: annualElig.eligible ? '#15803D' : '#DC2626',
+              align: 'end',
+              flex: 2
+            }
+          ]
+        }
+      ];
+      if (!annualElig.eligible && annualElig.reason) {
+        quotaRows.push({ type: 'text', text: 'หมายเหตุลาพักร้อน: ' + annualElig.reason, size: 'xxs', color: '#DC2626', wrap: true });
+      }
+
       return {
         type: 'flex',
         altText: 'My Leave Balance — สิทธิ์วันลาประจำปี ' + thaiYear,
@@ -357,42 +408,14 @@
                 type: 'box',
                 layout: 'vertical',
                 spacing: 'xs',
-                contents: [
-                  { type: 'text', text: 'My Leave Balance', weight: 'bold', size: 'md', color: '#0F172A' },
-                  { type: 'text', text: 'สิทธิ์วันลาประจำปี ' + thaiYear, size: 'xs', color: '#64748B' }
-                ]
+                contents: headerContents
               },
               { type: 'separator', color: '#F1F5F9' },
               {
                 type: 'box',
                 layout: 'vertical',
                 spacing: 'md',
-                contents: [
-                  {
-                    type: 'box',
-                    layout: 'horizontal',
-                    contents: [
-                      { type: 'text', text: 'ลากิจ', size: 'xs', color: '#0F172A', flex: 3 },
-                      { type: 'text', text: (q['ลากิจ'] ?? 5) + ' / 5 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
-                    ]
-                  },
-                  {
-                    type: 'box',
-                    layout: 'horizontal',
-                    contents: [
-                      { type: 'text', text: 'ลาป่วยที่ได้รับค่าจ้าง', size: 'xs', color: '#0F172A', flex: 3 },
-                      { type: 'text', text: (q['ลาป่วย'] ?? 30) + ' / 30 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
-                    ]
-                  },
-                  {
-                    type: 'box',
-                    layout: 'horizontal',
-                    contents: [
-                      { type: 'text', text: 'ลาพักร้อน', size: 'xs', color: '#0F172A', flex: 3 },
-                      { type: 'text', text: (q['ลาพักร้อน'] ?? 10) + ' / 10 วัน', size: 'sm', weight: 'bold', color: '#15803D', align: 'end', flex: 2 }
-                    ]
-                  }
-                ]
+                contents: quotaRows
               },
               { type: 'separator', color: '#F1F5F9' },
               {
@@ -649,13 +672,31 @@
       } catch (e) {}
 
       // 2. หาก Backend ยังเป็นเวอร์ชันเก่า ให้ดึงจาก getLeaves ซึ่งมีอยู่ทุกเวอร์ชัน
+      let extraInfo = null;
       if (!textSummary) {
+        let baseQ = { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
+        let annualElig = { eligible: true, reason: '' };
+        let tenureLabel = '';
         try {
           const resLeaves = await fetch(`${API_URL}?action=getLeaves&userId=${encodeURIComponent(currentUserId)}`);
           const leaveData = await resLeaves.json();
           if (leaveData && leaveData.quota) {
             quota = leaveData.quota;
           }
+          if (leaveData && leaveData.baseQuota) {
+            baseQ = leaveData.baseQuota;
+          }
+          if (leaveData && leaveData.tenure && leaveData.tenure.label) {
+            tenureLabel = leaveData.tenure.label;
+          }
+          if (leaveData && leaveData.eligibility && leaveData.eligibility['ลาพักร้อน']) {
+            annualElig = leaveData.eligibility['ลาพักร้อน'];
+          }
+          extraInfo = {
+            baseQuota: baseQ,
+            tenure: leaveData ? leaveData.tenure : null,
+            eligibility: leaveData ? leaveData.eligibility : null
+          };
           if (leaveData && Array.isArray(leaveData.leaves)) {
             pendingDays = leaveData.leaves
               .filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ')
@@ -666,16 +707,18 @@
         const thaiYear = new Date().getFullYear() + 543;
         textSummary =
           `My Leave Balance\nสิทธิ์วันลาประจำปี ${thaiYear}\n` +
+          (tenureLabel ? `อายุงาน: ${tenureLabel}\n` : '') +
           `━━━━━━━━━━━━━━\n` +
-          `ลากิจ : ${quota['ลากิจ'] ?? 5} / 5 วัน\n` +
-          `ลาป่วยที่ได้รับค่าจ้าง : ${quota['ลาป่วย'] ?? 30} / 30 วัน\n` +
-          `ลาพักร้อน : ${quota['ลาพักร้อน'] ?? 10} / 10 วัน\n` +
+          `ลากิจ : ${quota['ลากิจ'] ?? baseQ['ลากิจ']} / ${baseQ['ลากิจ']} วัน\n` +
+          `ลาป่วยที่ได้รับค่าจ้าง : ${quota['ลาป่วย'] ?? baseQ['ลาป่วย']} / ${baseQ['ลาป่วย']} วัน\n` +
+          `ลาพักร้อน : ${annualElig.eligible ? ((quota['ลาพักร้อน'] ?? baseQ['ลาพักร้อน']) + ' / ' + baseQ['ลาพักร้อน'] + ' วัน') : 'ยังไม่ครบกำหนด'}\n` +
+          (!annualElig.eligible && annualElig.reason ? `(${annualElig.reason})\n` : '') +
           `━━━━━━━━━━━━━━\n` +
           `รออนุมัติ : ${pendingDays} วัน`;
       }
 
       if (!flexCard) {
-        flexCard = buildClientLeaveBalanceFlexCard(quota, pendingDays);
+        flexCard = buildClientLeaveBalanceFlexCard(quota, pendingDays, extraInfo);
       }
 
       if (window.liff && liff.isInClient()) {

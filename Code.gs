@@ -45,7 +45,7 @@ function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   const schema = {
-    "Employees": ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"],
+    "Employees": ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"],
     "QR_Tokens": ["Token", "ExpireTime", "Branch"],
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"],
     "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"],
@@ -152,6 +152,9 @@ function doGet(e) {
     if (action === "getHolidays") {
       return jsonResponse(handleGetHolidays());
     }
+    if (action === "getLeaveRules") {
+      return jsonResponse({ status: "success", leaveRules: getLeaveRules() });
+    }
 
     return jsonResponse({ status: "ok", message: "MESATI — Smart HR System API is running" });
   } catch (err) {
@@ -181,6 +184,7 @@ function doPost(e) {
     if (action === "saveHoliday") return jsonResponse(handleSaveHoliday(body));
     if (action === "deleteHoliday") return jsonResponse(handleDeleteHoliday(body));
     if (action === "seedThaiHolidays") return jsonResponse(handleSeedThaiHolidays(body));
+    if (action === "saveLeaveRules") return jsonResponse(handleSaveLeaveRules(body));
     if (action === "submitLeave") return jsonResponse(handleSubmitLeave(body));
     if (action === "updateLeaveStatus") return jsonResponse(handleUpdateLeaveStatus(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
@@ -458,16 +462,81 @@ function buildLeaveBalanceSmartCard(userId) {
   const leaveData = handleGetLeaves(userId);
   const now = new Date();
   const thaiYear = now.getFullYear() + 543;
-  const q = (leaveData && leaveData.quota) ? leaveData.quota : DEFAULT_QUOTA;
-  const personalLeft = q["ลากิจ"] !== undefined ? q["ลากิจ"] : DEFAULT_QUOTA["ลากิจ"];
-  const sickLeft = q["ลาป่วย"] !== undefined ? q["ลาป่วย"] : DEFAULT_QUOTA["ลาป่วย"];
-  const annualLeft = q["ลาพักร้อน"] !== undefined ? q["ลาพักร้อน"] : DEFAULT_QUOTA["ลาพักร้อน"];
+  const baseQ = (leaveData && leaveData.baseQuota) ? leaveData.baseQuota : DEFAULT_QUOTA;
+  const q = (leaveData && leaveData.quota) ? leaveData.quota : baseQ;
+  const elig = (leaveData && leaveData.eligibility) ? leaveData.eligibility : {};
+  const tenure = (leaveData && leaveData.tenure) ? leaveData.tenure : null;
+
+  const personalLeft = q["ลากิจ"] !== undefined ? q["ลากิจ"] : baseQ["ลากิจ"];
+  const sickLeft = q["ลาป่วย"] !== undefined ? q["ลาป่วย"] : baseQ["ลาป่วย"];
+  const annualLeft = q["ลาพักร้อน"] !== undefined ? q["ลาพักร้อน"] : baseQ["ลาพักร้อน"];
+  const annualElig = elig["ลาพักร้อน"] || { eligible: true, reason: "" };
+
   const pendingDays = (leaveData && leaveData.leaves ? leaveData.leaves : [])
     .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
     .reduce(function(sum, l) {
       const isHalf = String(l.reason || "").indexOf("ครึ่งวัน") !== -1;
       return sum + (isHalf ? 0.5 : countWorkingDays(l.startDate, l.endDate));
     }, 0);
+
+  const headerContents = [
+    { type: "text", text: "My Leave Balance", weight: "bold", size: "md", color: "#0F172A" },
+    { type: "text", text: "สิทธิ์วันลาประจำปี " + thaiYear, size: "xs", color: "#64748B" }
+  ];
+  if (tenure && tenure.label) {
+    headerContents.push({
+      type: "text",
+      text: "อายุงาน: " + tenure.label,
+      size: "xs",
+      color: "#0284C7",
+      weight: "bold"
+    });
+  }
+
+  const quotaRows = [
+    {
+      type: "box",
+      layout: "horizontal",
+      contents: [
+        { type: "text", text: "ลากิจ", size: "xs", color: "#0F172A", flex: 3 },
+        { type: "text", text: personalLeft + " / " + baseQ["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+      ]
+    },
+    {
+      type: "box",
+      layout: "horizontal",
+      contents: [
+        { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "xs", color: "#0F172A", flex: 3 },
+        { type: "text", text: sickLeft + " / " + baseQ["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+      ]
+    },
+    {
+      type: "box",
+      layout: "horizontal",
+      contents: [
+        { type: "text", text: "ลาพักร้อน", size: "xs", color: "#0F172A", flex: 3 },
+        {
+          type: "text",
+          text: annualElig.eligible ? (annualLeft + " / " + baseQ["ลาพักร้อน"] + " วัน") : "ยังไม่ครบกำหนด",
+          size: "sm",
+          weight: "bold",
+          color: annualElig.eligible ? "#15803D" : "#DC2626",
+          align: "end",
+          flex: 2
+        }
+      ]
+    }
+  ];
+
+  if (!annualElig.eligible && annualElig.reason) {
+    quotaRows.push({
+      type: "text",
+      text: "หมายเหตุลาพักร้อน: " + annualElig.reason,
+      size: "xxs",
+      color: "#DC2626",
+      wrap: true
+    });
+  }
 
   return {
     type: "flex",
@@ -484,42 +553,14 @@ function buildLeaveBalanceSmartCard(userId) {
             type: "box",
             layout: "vertical",
             spacing: "xs",
-            contents: [
-              { type: "text", text: "My Leave Balance", weight: "bold", size: "md", color: "#0F172A" },
-              { type: "text", text: "สิทธิ์วันลาประจำปี " + thaiYear, size: "xs", color: "#64748B" }
-            ]
+            contents: headerContents
           },
           { type: "separator", color: "#F1F5F9" },
           {
             type: "box",
             layout: "vertical",
             spacing: "md",
-            contents: [
-              {
-                type: "box",
-                layout: "horizontal",
-                contents: [
-                  { type: "text", text: "ลากิจ", size: "xs", color: "#0F172A", flex: 3 },
-                  { type: "text", text: personalLeft + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
-                ]
-              },
-              {
-                type: "box",
-                layout: "horizontal",
-                contents: [
-                  { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "xs", color: "#0F172A", flex: 3 },
-                  { type: "text", text: sickLeft + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
-                ]
-              },
-              {
-                type: "box",
-                layout: "horizontal",
-                contents: [
-                  { type: "text", text: "ลาพักร้อน", size: "xs", color: "#0F172A", flex: 3 },
-                  { type: "text", text: annualLeft + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
-                ]
-              }
-            ]
+            contents: quotaRows
           },
           { type: "separator", color: "#F1F5F9" },
           {
@@ -1107,7 +1148,7 @@ function handleLineWebhookEvents(events) {
 
 /**
  * สร้างและผูก LINE Rich Menu 6 ปุ่มเข้ากับ LINE OA โดยอัตโนมัติผ่าน LINE Messaging API
- * - ปุ่ม 1: URI เปิดหน้าเว็บ Check-in / Check-out (LIFF: https://liff.line.me/2012876513-5YwLjsAl) สำหรับกดเข้า-ออกงานโดยไม่ต้องสแกน QR
+ * - ปุ่ม 1: URI เปิดหน้าเว็บ Check-in / Check-out (LIFF: https://liff.line.me/2013099942-yViZrXCF) สำหรับกดเข้า-ออกงานโดยไม่ต้องสแกน QR
  * - ปุ่ม 2: Postback WFH (แสดง Smart Message 3 ตัวเลือกในแชท)
  * - ปุ่ม 3: Postback Leave Request (แสดง Smart Message เลือกประเภทลา 3 ตัวเลือกในแชท -> กดแล้วเปิดเว็บใบลา)
  * - ปุ่ม 4: Postback Leave Balance (แสดง Smart Message วันลาคงเหลือในแชท)
@@ -1129,7 +1170,7 @@ function handleCreateLineRichMenu() {
       {
         // ปุ่มที่ 1: CHECK-IN / OUT -> เปิดหน้าเว็บ LIFF สำหรับกด Check-in / Check-out (หากต้องการสแกน QR ให้ใช้กล้อง LINE โดยตรง)
         bounds: { x: 0, y: 0, width: 833, height: 843 },
-        action: { type: "uri", label: "CHECK-IN / OUT", uri: "https://liff.line.me/2012876513-5YwLjsAl" }
+        action: { type: "uri", label: "CHECK-IN / OUT", uri: "https://liff.line.me/2013099942-yViZrXCF" }
       },
       {
         // ปุ่มที่ 2: WFH -> ขึ้น Smart Message 3 ตัวเลือกในแชท
@@ -1505,7 +1546,12 @@ function handleSendLeaveBalanceMessage(body) {
   const leaveData = handleGetLeaves(body.userId);
   const now = new Date();
   const thaiYear = now.getFullYear() + 543;
-  const q = (leaveData && leaveData.quota) ? leaveData.quota : DEFAULT_QUOTA;
+  const baseQ = (leaveData && leaveData.baseQuota) ? leaveData.baseQuota : DEFAULT_QUOTA;
+  const q = (leaveData && leaveData.quota) ? leaveData.quota : baseQ;
+  const elig = (leaveData && leaveData.eligibility) ? leaveData.eligibility : {};
+  const tenure = (leaveData && leaveData.tenure) ? leaveData.tenure : null;
+  const annualElig = elig["ลาพักร้อน"] || { eligible: true, reason: "" };
+
   const pendingDays = (leaveData && leaveData.leaves ? leaveData.leaves : [])
     .filter(function(l) { return l.status === "Pending" || l.status === "รออนุมัติ"; })
     .reduce(function(sum, l) {
@@ -1515,11 +1561,13 @@ function handleSendLeaveBalanceMessage(body) {
 
   const textMsg =
     "My Leave Balance\n\n" +
-    "สิทธิ์วันลาประจำปี " + thaiYear + "\n\n" +
-    "ลากิจ: " + q["ลากิจ"] + " / " + DEFAULT_QUOTA["ลากิจ"] + " วัน\n" +
-    "ลาป่วยที่ได้รับค่าจ้าง: " + q["ลาป่วย"] + " / " + DEFAULT_QUOTA["ลาป่วย"] + " วัน\n" +
-    "ลาพักร้อน: " + q["ลาพักร้อน"] + " / " + DEFAULT_QUOTA["ลาพักร้อน"] + " วัน\n\n" +
-    "รออนุมัติ: " + pendingDays + " วัน";
+    "สิทธิ์วันลาประจำปี " + thaiYear + "\n" +
+    (tenure && tenure.label ? ("อายุงาน: " + tenure.label + "\n") : "") + "\n" +
+    "ลากิจ: " + q["ลากิจ"] + " / " + baseQ["ลากิจ"] + " วัน\n" +
+    "ลาป่วยที่ได้รับค่าจ้าง: " + q["ลาป่วย"] + " / " + baseQ["ลาป่วย"] + " วัน\n" +
+    "ลาพักร้อน: " + (annualElig.eligible ? (q["ลาพักร้อน"] + " / " + baseQ["ลาพักร้อน"] + " วัน") : "ยังไม่ครบกำหนด") + "\n" +
+    (!annualElig.eligible && annualElig.reason ? ("(" + annualElig.reason + ")\n") : "") +
+    "\nรออนุมัติ: " + pendingDays + " วัน";
 
   return {
     status: "success",
@@ -1660,11 +1708,12 @@ function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
 
 function findEmployeeByUserId(userId) {
   if (!userId) return null;
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === String(userId).trim()) {
+      const startDate = formatSheetDateISO(rows[i][8]);
       return {
         rowIndex: i + 1,
         userId: String(rows[i][0]).trim(),
@@ -1674,7 +1723,8 @@ function findEmployeeByUserId(userId) {
         pin: String(rows[i][4] || "1234").replace(/^'/, "").trim(),
         baseSalary: Number(rows[i][5] || 18000),
         allowance: Number(rows[i][6] || 0),
-        department: String(rows[i][7] || "General").trim()
+        department: String(rows[i][7] || "General").trim(),
+        startDate: startDate
       };
     }
   }
@@ -1683,7 +1733,7 @@ function findEmployeeByUserId(userId) {
 
 function findEmployeeByEmpId(empId) {
   if (!empId) return null;
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
@@ -1693,7 +1743,8 @@ function findEmployeeByEmpId(empId) {
         empId: String(rows[i][1]).trim(),
         name: String(rows[i][2]).trim(),
         role: String(rows[i][3] || "Employee").trim(),
-        department: String(rows[i][7] || "General").trim()
+        department: String(rows[i][7] || "General").trim(),
+        startDate: formatSheetDateISO(rows[i][8])
       };
     }
   }
@@ -1708,13 +1759,16 @@ function handleGetUserInfo(userId, branch) {
   }
 
   const stats = getEmployeeMonthlyStats(emp.empId);
+  const tenure = calculateEmployeeTenure(emp.startDate);
   return {
     status: "success",
     emp: {
       empId: emp.empId,
       name: emp.name,
       role: emp.role,
-      department: emp.department
+      department: emp.department,
+      startDate: emp.startDate,
+      tenure: tenure
     },
     stats: stats,
     geofence: geofence
@@ -1729,7 +1783,7 @@ function handleBindAccount(body) {
     return { status: "error", message: "ข้อมูลไม่ครบถ้วน กรุณาลองใหม่อีกครั้ง" };
   }
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
@@ -1757,12 +1811,13 @@ function handleSaveEmployee(body) {
   const pin = String(body.pin || "1234").trim();
   const baseSalary = Number(body.baseSalary || 0);
   const allowance = Number(body.allowance || 0);
+  const startDate = String(body.startDate || "").trim();
 
   if (!empId || !name) {
     return { status: "error", message: "กรุณากรอกรหัสพนักงานและชื่อ-นามสกุลให้ครบถ้วน" };
   }
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
   const rows = sheet.getDataRange().getValues();
 
   let targetRowIndex = -1;
@@ -1776,7 +1831,9 @@ function handleSaveEmployee(body) {
 
   if (targetRowIndex !== -1) {
     const existingUserId = String(rows[targetRowIndex - 1][0] || "").trim();
-    sheet.getRange(targetRowIndex, 1, 1, 8).setValues([[
+    const existingStartDate = formatSheetDateISO(rows[targetRowIndex - 1][8]);
+    const finalStartDate = startDate || existingStartDate;
+    sheet.getRange(targetRowIndex, 1, 1, 9).setValues([[
       existingUserId,
       empId,
       name,
@@ -1784,13 +1841,186 @@ function handleSaveEmployee(body) {
       "'" + pin,
       baseSalary,
       allowance,
-      department
+      department,
+      finalStartDate ? ("'" + finalStartDate) : ""
     ]]);
     return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + name + ") เรียบร้อยแล้ว" };
   }
 
-  sheet.appendRow(["", empId, name, role, "'" + pin, baseSalary, allowance, department]);
+  sheet.appendRow(["", empId, name, role, "'" + pin, baseSalary, allowance, department, startDate ? ("'" + startDate) : ""]);
   return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+}
+
+function addMonthsToIso(isoDate, monthsToAdd) {
+  if (!isoDate) return "";
+  const parts = String(isoDate).split("-");
+  if (parts.length !== 3) return "";
+  const y = Number(parts[0]);
+  const m = Number(parts[1]) - 1;
+  const d = Number(parts[2]);
+  if (!y || isNaN(m) || !d) return "";
+  const dt = new Date(y, m + Number(monthsToAdd || 0), d, 12, 0, 0);
+  return Utilities.formatDate(dt, TIMEZONE, "yyyy-MM-dd");
+}
+
+function calculateEmployeeTenure(startDateIso) {
+  const cleanStart = String(startDateIso || "").trim();
+  if (!cleanStart || !/^\d{4}-\d{2}-\d{2}$/.test(cleanStart)) {
+    return {
+      startDate: "",
+      years: 0,
+      months: 0,
+      days: 0,
+      totalMonths: 0,
+      totalDays: 0,
+      label: "ยังไม่ระบุวันเริ่มงาน",
+      annualEligibleDateIso: ""
+    };
+  }
+
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  const sParts = cleanStart.split("-").map(Number);
+  const tParts = todayIso.split("-").map(Number);
+  const sDate = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
+  const tDate = new Date(tParts[0], tParts[1] - 1, tParts[2], 12, 0, 0);
+  const annualEligibleDateIso = addMonthsToIso(cleanStart, 12);
+
+  if (tDate.getTime() < sDate.getTime()) {
+    return {
+      startDate: cleanStart,
+      years: 0,
+      months: 0,
+      days: 0,
+      totalMonths: 0,
+      totalDays: 0,
+      label: "ยังไม่เริ่มงาน",
+      annualEligibleDateIso: annualEligibleDateIso
+    };
+  }
+
+  let years = tParts[0] - sParts[0];
+  let months = tParts[1] - sParts[1];
+  let days = tParts[2] - sParts[2];
+
+  if (days < 0) {
+    const prevMonthLastDay = new Date(tParts[0], tParts[1] - 1, 0).getDate();
+    days += prevMonthLastDay;
+    months -= 1;
+  }
+  if (months < 0) {
+    months += 12;
+    years -= 1;
+  }
+
+  const totalMonths = years * 12 + months;
+  const totalDays = Math.floor((tDate.getTime() - sDate.getTime()) / (24 * 60 * 60 * 1000));
+
+  const labelParts = [];
+  if (years > 0) labelParts.push(years + " ปี");
+  if (months > 0) labelParts.push(months + " เดือน");
+  if (years === 0 && months === 0) labelParts.push(days + " วัน");
+  else if (years === 0 && days > 0) labelParts.push(days + " วัน");
+
+  return {
+    startDate: cleanStart,
+    years: years,
+    months: months,
+    days: days,
+    totalMonths: totalMonths,
+    totalDays: totalDays,
+    label: labelParts.join(" "),
+    annualEligibleDateIso: annualEligibleDateIso
+  };
+}
+
+function getLeaveRules() {
+  const defaults = {
+    annualMinMonths: 12,
+    personalMinMonths: 0,
+    sickMinMonths: 0,
+    personalQuota: DEFAULT_QUOTA["ลากิจ"] !== undefined ? DEFAULT_QUOTA["ลากิจ"] : 5,
+    sickQuota: DEFAULT_QUOTA["ลาป่วย"] !== undefined ? DEFAULT_QUOTA["ลาป่วย"] : 30,
+    annualQuota: DEFAULT_QUOTA["ลาพักร้อน"] !== undefined ? DEFAULT_QUOTA["ลาพักร้อน"] : 10
+  };
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty("LEAVE_RULES_JSON");
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      annualMinMonths: parsed.annualMinMonths !== undefined ? Number(parsed.annualMinMonths) : defaults.annualMinMonths,
+      personalMinMonths: parsed.personalMinMonths !== undefined ? Number(parsed.personalMinMonths) : defaults.personalMinMonths,
+      sickMinMonths: parsed.sickMinMonths !== undefined ? Number(parsed.sickMinMonths) : defaults.sickMinMonths,
+      personalQuota: parsed.personalQuota !== undefined ? Number(parsed.personalQuota) : defaults.personalQuota,
+      sickQuota: parsed.sickQuota !== undefined ? Number(parsed.sickQuota) : defaults.sickQuota,
+      annualQuota: parsed.annualQuota !== undefined ? Number(parsed.annualQuota) : defaults.annualQuota
+    };
+  } catch (err) {
+    return defaults;
+  }
+}
+
+function handleSaveLeaveRules(body) {
+  const rules = {
+    annualMinMonths: Math.max(0, Number(body.annualMinMonths !== undefined ? body.annualMinMonths : 12)),
+    personalMinMonths: Math.max(0, Number(body.personalMinMonths !== undefined ? body.personalMinMonths : 0)),
+    sickMinMonths: Math.max(0, Number(body.sickMinMonths !== undefined ? body.sickMinMonths : 0)),
+    personalQuota: Math.max(0, Number(body.personalQuota !== undefined ? body.personalQuota : 5)),
+    sickQuota: Math.max(0, Number(body.sickQuota !== undefined ? body.sickQuota : 30)),
+    annualQuota: Math.max(0, Number(body.annualQuota !== undefined ? body.annualQuota : 10))
+  };
+  PropertiesService.getScriptProperties().setProperty("LEAVE_RULES_JSON", JSON.stringify(rules));
+  return {
+    status: "success",
+    message: "บันทึกเงื่อนไขสิทธิ์การลาและโควตาเรียบร้อยแล้ว",
+    leaveRules: rules
+  };
+}
+
+function evaluateLeaveEligibility(emp, leaveRules) {
+  const rules = leaveRules || getLeaveRules();
+  const startDate = emp && emp.startDate ? String(emp.startDate).trim() : "";
+  const tenure = calculateEmployeeTenure(startDate);
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+
+  function checkType(requiredMonths) {
+    const reqM = Math.max(0, Number(requiredMonths || 0));
+    if (reqM <= 0) {
+      return { eligible: true, requiredMonths: 0, unlockDate: "", reason: "ใช้สิทธิ์ได้ทันที" };
+    }
+    if (!startDate) {
+      return {
+        eligible: false,
+        requiredMonths: reqM,
+        unlockDate: "",
+        reason: "ยังไม่ได้ระบุวันเริ่มงาน กรุณาติดต่อ HR เพื่อบันทึกวันเริ่มงาน"
+      };
+    }
+    const unlockDate = addMonthsToIso(startDate, reqM);
+    if (unlockDate && todayIso >= unlockDate) {
+      return {
+        eligible: true,
+        requiredMonths: reqM,
+        unlockDate: unlockDate,
+        reason: "ครบกำหนดอายุงาน " + reqM + " เดือนแล้ว"
+      };
+    }
+    return {
+      eligible: false,
+      requiredMonths: reqM,
+      unlockDate: unlockDate,
+      reason: "ต้องมีอายุงานครบ " + reqM + " เดือน (ปัจจุบัน " + tenure.label + (unlockDate ? " • ใช้สิทธิ์ได้วันที่ " + formatThaiShortDate(unlockDate) : "") + ")"
+    };
+  }
+
+  return {
+    tenure: tenure,
+    rules: rules,
+    eligibility: {
+      "ลากิจ": checkType(rules.personalMinMonths),
+      "ลาป่วย": checkType(rules.sickMinMonths),
+      "ลาพักร้อน": checkType(rules.annualMinMonths)
+    }
+  };
 }
 
 function handleUnbindEmployee(body) {
@@ -2878,10 +3108,18 @@ function handleGetLeaves(userId) {
   const emp = findEmployeeByUserId(userId);
   if (!emp) return { status: "unregistered" };
 
+  const rules = getLeaveRules();
+  const eligInfo = evaluateLeaveEligibility(emp, rules);
+  const baseQuota = {
+    "ลากิจ": Number(rules.personalQuota),
+    "ลาป่วย": Number(rules.sickQuota),
+    "ลาพักร้อน": Number(rules.annualQuota)
+  };
+
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const rows = leaveSheet.getDataRange().getValues();
 
-  const quota = Object.assign({}, DEFAULT_QUOTA);
+  const quota = Object.assign({}, baseQuota);
   const myLeaves = [];
 
   for (let i = rows.length - 1; i >= 1; i--) {
@@ -2913,7 +3151,11 @@ function handleGetLeaves(userId) {
 
   return {
     status: "success",
-    emp: { empId: emp.empId, name: emp.name, role: emp.role, department: emp.department },
+    emp: { empId: emp.empId, name: emp.name, role: emp.role, department: emp.department, startDate: emp.startDate || "" },
+    tenure: eligInfo.tenure,
+    leaveRules: rules,
+    eligibility: eligInfo.eligibility,
+    baseQuota: baseQuota,
     quota: quota,
     leaves: myLeaves
   };
@@ -2931,6 +3173,13 @@ function handleSubmitLeave(body) {
 
   if (!startDate || !endDate) {
     return { status: "error", message: "กรุณาระบุวันที่ลาให้ครบถ้วน" };
+  }
+
+  const rules = getLeaveRules();
+  const eligInfo = evaluateLeaveEligibility(emp, rules);
+  const typeElig = eligInfo.eligibility[leaveType];
+  if (typeElig && !typeElig.eligible) {
+    return { status: "error", message: "ไม่สามารถยื่น" + leaveType + "ได้: " + typeElig.reason };
   }
 
   const lock = LockService.getScriptLock();
@@ -3125,7 +3374,7 @@ function handleUpdateLeaveStatus(body) {
 // ============================================================================
 
 function handleGetAdminData() {
-  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
@@ -3134,6 +3383,7 @@ function handleGetAdminData() {
   const employees = [];
   for (let i = 1; i < empRows.length; i++) {
     if (!empRows[i][1]) continue;
+    const startDate = formatSheetDateISO(empRows[i][8]);
     employees.push({
       bound: Boolean(String(empRows[i][0]).trim()),
       userId: String(empRows[i][0] || "").trim(),
@@ -3143,7 +3393,9 @@ function handleGetAdminData() {
       pin: String(empRows[i][4] || "1234").replace(/^'/, "").trim(),
       baseSalary: Number(empRows[i][5] || 18000),
       allowance: Number(empRows[i][6] || 0),
-      department: String(empRows[i][7] || "General").trim()
+      department: String(empRows[i][7] || "General").trim(),
+      startDate: startDate,
+      tenure: calculateEmployeeTenure(startDate)
     });
   }
 
@@ -3205,7 +3457,8 @@ function handleGetAdminData() {
     logs: logs,
     leaves: leaves,
     corrections: corrections,
-    holidays: getHolidaysList()
+    holidays: getHolidaysList(),
+    leaveRules: getLeaveRules()
   };
 }
 
