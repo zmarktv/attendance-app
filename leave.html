@@ -49,6 +49,12 @@
         <span class="text-xs text-brand-muted">หน่วย: วัน</span>
       </div>
 
+      <div id="tenure-banner" class="hidden mb-3 inline-flex items-center gap-1.5 rounded-full bg-brand-soft border border-brand-200 px-3 py-1 text-xs font-medium text-brand-ink">
+        <span id="icon-tenure-banner" class="text-brand-primary inline-flex"></span>
+        <span>อายุงาน:</span>
+        <span id="tenure-label" class="font-bold">-</span>
+      </div>
+
       <div id="quota-grid" class="grid grid-cols-3 gap-2.5">
         <!-- Skeleton placeholders until API loads -->
         <div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider text-center space-y-2">
@@ -84,6 +90,11 @@
             <option value="ลากิจ">ลากิจ (Personal Leave)</option>
             <option value="ลาพักร้อน">ลาพักร้อน (Annual Leave)</option>
           </select>
+        </div>
+
+        <div id="eligibility-warning-box" class="hidden rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-800 font-medium flex items-start gap-2.5" role="alert" aria-live="polite">
+          <span id="icon-eligibility-warning" class="text-rose-600 shrink-0 mt-0.5 inline-flex"></span>
+          <span id="eligibility-warning-text" class="leading-relaxed"></span>
         </div>
 
         <div class="ms-field">
@@ -167,6 +178,8 @@
       let currentUserId = '';
       let currentEmp = { empId: '', name: '' };
       let currentQuota = null;
+      let currentEligibility = {};
+      let currentTenure = null;
       let isSessionReady = false;
       let isSubmitting = false;
 
@@ -180,9 +193,13 @@
         backBtn: document.getElementById('header-back-btn'),
         empBadge: document.getElementById('emp-badge'),
         empSub: document.getElementById('emp-name-sub'),
+        tenureBanner: document.getElementById('tenure-banner'),
+        tenureLabel: document.getElementById('tenure-label'),
         quotaGrid: document.getElementById('quota-grid'),
         form: document.getElementById('leave-form'),
         leaveType: document.getElementById('leave-type'),
+        eligibilityWarningBox: document.getElementById('eligibility-warning-box'),
+        eligibilityWarningText: document.getElementById('eligibility-warning-text'),
         leaveDuration: document.getElementById('leave-duration'),
         durationSegmented: document.getElementById('duration-segmented'),
         dateFieldsGrid: document.getElementById('date-fields-grid'),
@@ -205,15 +222,34 @@
       function mountStaticIcons() {
         el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
         document.getElementById('icon-quota-heading').innerHTML = MesatiUI.icon('calendar', 'w-4 h-4');
+        document.getElementById('icon-tenure-banner').innerHTML = MesatiUI.icon('clock', 'w-3.5 h-3.5');
+        document.getElementById('icon-eligibility-warning').innerHTML = MesatiUI.icon('lock', 'w-4 h-4');
         document.getElementById('icon-leave-warning').innerHTML = MesatiUI.icon('alert-triangle', 'w-4 h-4');
         document.getElementById('icon-refresh-leaves').innerHTML = MesatiUI.icon('refresh', 'w-4 h-4');
         MesatiUI.renderBottomNav('leave', '#bottom-nav-root');
       }
 
+      function updateLeaveEligibilityUI() {
+        const selectedType = el.leaveType.value;
+        const elig = currentEligibility ? currentEligibility[selectedType] : null;
+
+        if (elig && elig.eligible === false) {
+          el.eligibilityWarningText.textContent = 'ไม่สามารถยื่น' + selectedType + 'ได้: ' + (elig.reason || '');
+          el.eligibilityWarningBox.classList.remove('hidden');
+          el.submitBtn.disabled = true;
+        } else {
+          el.eligibilityWarningBox.classList.add('hidden');
+          el.eligibilityWarningText.textContent = '';
+          if (isSessionReady && !isSubmitting) {
+            el.submitBtn.disabled = false;
+          }
+        }
+      }
+
       function setSubmitReadyState() {
-        el.submitBtn.disabled = false;
         el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งใบลา &amp; แจ้งเตือนหัวหน้างาน</span>';
         el.refreshBtn.disabled = false;
+        updateLeaveEligibilityUI();
       }
 
       function parseLocalIso(isoStr) {
@@ -351,24 +387,29 @@
         el.warningBox.classList.remove('hidden');
       }
 
-      function renderQuotaCards(quota) {
+      function renderQuotaCards(quota, baseQuota, eligibility) {
         currentQuota = quota || {};
+        const eligMap = eligibility || {};
         const items = [
-          { key: 'ลากิจ', label: 'ลากิจคงเหลือ' },
-          { key: 'ลาป่วย', label: 'ลาป่วยคงเหลือ' },
-          { key: 'ลาพักร้อน', label: 'พักร้อนคงเหลือ' }
+          { key: 'ลากิจ', label: 'ลากิจคงเหลือ', quotaId: 'quota-personal', baseId: 'base-personal' },
+          { key: 'ลาป่วย', label: 'ลาป่วยคงเหลือ', quotaId: 'quota-sick', baseId: 'base-sick' },
+          { key: 'ลาพักร้อน', label: 'พักร้อนคงเหลือ', quotaId: 'quota-vacation', baseId: 'base-vacation' }
         ];
 
         el.quotaGrid.innerHTML = items.map(function (item) {
           const rawVal = currentQuota[item.key];
           const remaining = rawVal !== undefined && rawVal !== null ? Number(rawVal) : (DEFAULT_MAX_QUOTA[item.key] || 0);
-          const defaultDenom = DEFAULT_MAX_QUOTA[item.key] || remaining;
-          const total = Math.max(remaining, defaultDenom);
+          const hasBase = baseQuota && baseQuota[item.key] !== undefined && baseQuota[item.key] !== null;
+          const total = hasBase ? Number(baseQuota[item.key]) : Math.max(remaining, DEFAULT_MAX_QUOTA[item.key] || remaining);
+          const isVacLocked = item.key === 'ลาพักร้อน' && eligMap['ลาพักร้อน'] && eligMap['ลาพักร้อน'].eligible === false;
           return (
             '<div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider border-t-2 border-t-brand-primary text-center">' +
               '<p class="text-xs font-medium text-brand-sub leading-snug">' + MesatiUI.escapeHtml(item.label) + '</p>' +
-              '<p class="text-xl font-bold mt-1 tabular-nums text-brand-ink">' + MesatiUI.escapeHtml(remaining) + '</p>' +
-              '<p class="text-xs text-brand-muted tabular-nums">จาก ' + MesatiUI.escapeHtml(total) + ' วัน</p>' +
+              '<p class="text-xl font-bold mt-1 tabular-nums text-brand-ink"><span id="' + item.quotaId + '">' + MesatiUI.escapeHtml(remaining) + '</span></p>' +
+              '<p class="text-xs text-brand-muted tabular-nums">จาก <span id="' + item.baseId + '">' + MesatiUI.escapeHtml(total) + '</span> วัน</p>' +
+              (item.key === 'ลาพักร้อน'
+                ? '<p id="vacation-lock-note" class="' + (isVacLocked ? '' : 'hidden ') + 'text-xs text-rose-700 font-medium mt-1">ยังไม่ครบกำหนด</p>'
+                : '') +
             '</div>'
           );
         }).join('');
@@ -471,7 +512,18 @@
             el.empSub.textContent = 'พนักงาน: ' + (data.emp.name || '-');
           }
 
-          renderQuotaCards(data.quota || {});
+          if (data.tenure && data.tenure.label) {
+            currentTenure = data.tenure;
+            el.tenureLabel.textContent = data.tenure.label;
+            el.tenureBanner.classList.remove('hidden');
+          } else {
+            currentTenure = null;
+            el.tenureBanner.classList.add('hidden');
+          }
+
+          currentEligibility = data.eligibility || {};
+          renderQuotaCards(data.quota || {}, data.baseQuota || null, currentEligibility);
+          updateLeaveEligibilityUI();
           renderLeaveHistory(data.leaves || []);
         } catch (err) {
           renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
@@ -609,6 +661,12 @@
         if (!isSessionReady || isSubmitting) return;
 
         const leaveType = el.leaveType.value;
+        const elig = currentEligibility ? currentEligibility[leaveType] : null;
+        if (elig && elig.eligible === false) {
+          updateLeaveEligibilityUI();
+          MesatiUI.showToast('ไม่สามารถยื่น' + leaveType + 'ได้: ' + (elig.reason || ''), 'warning');
+          return;
+        }
         const duration = el.leaveDuration.value;
         const startDate = el.startDate.value;
         const endDate = (duration === 'เต็มวัน') ? el.endDate.value : startDate;
@@ -688,6 +746,7 @@
         } finally {
           isSubmitting = false;
           MesatiUI.setButtonLoading(el.submitBtn, false);
+          updateLeaveEligibilityUI();
         }
       }
 
@@ -711,7 +770,10 @@
           setDurationMode(btn.getAttribute('data-duration'));
         });
 
-        el.leaveType.addEventListener('change', calculateDays);
+        el.leaveType.addEventListener('change', function () {
+          calculateDays();
+          updateLeaveEligibilityUI();
+        });
         el.startDate.addEventListener('change', calculateDays);
         el.endDate.addEventListener('change', calculateDays);
         el.reason.addEventListener('input', function () {

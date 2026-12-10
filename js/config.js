@@ -7,7 +7,7 @@ const CONFIG = {
   APP_NAME: "MESATI — Smart HR System",
 
   // รหัส LINE LIFF ID จาก LINE Developers Console
-  LIFF_ID: "2012876513-5YwLjsAl",
+  LIFF_ID: "2013099942-yViZrXCF",
 
   // Web App URL (/exec) จากการ Deploy Google Apps Script
   API_URL: "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec",

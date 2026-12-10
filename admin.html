@@ -967,13 +967,14 @@
                     <th>ชื่อ-นามสกุล</th>
                     <th>แผนก</th>
                     <th>สิทธิ์ (Role)</th>
+                    <th>อายุงาน / ลาพักร้อน</th>
                     <th>เงินเดือน</th>
                     <th>สถานะ LINE</th>
                     <th class="text-right">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody id="admin-emp-tbody">
-                  <tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลพนักงาน...</td></tr>
+                  <tr><td colspan="8" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลพนักงาน...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1136,48 +1137,103 @@
             </div>
           </div>
 
-          <!-- Sub-panel 4: Work Schedule Policy (Read-only info) -->
-          <div id="set-panel-policy" role="tabpanel" aria-labelledby="set-tab-policy" class="ms-card space-y-4 hidden">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-brand-divider pb-4">
-              <div>
-                <h2 class="text-base font-bold text-brand-ink">นโยบายเวลาทำงาน &amp; โควตาวันลา</h2>
-                <p class="text-xs text-brand-muted mt-0.5">ข้อมูลอ้างอิงจากไฟล์ตั้งค่ากลาง (<code class="px-1.5 py-0.5 rounded bg-brand-surface text-brand-sub">js/config.js</code> และ Google Apps Script)</p>
+          <!-- Sub-panel 4: Work Schedule Policy & Leave Eligibility Rules -->
+          <div id="set-panel-policy" role="tabpanel" aria-labelledby="set-tab-policy" class="space-y-5 hidden">
+            <div class="ms-card space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-brand-divider pb-4">
+                <div>
+                  <h2 class="text-base font-bold text-brand-ink">นโยบายเวลาทำงาน &amp; โควตาวันลา</h2>
+                  <p class="text-xs text-brand-muted mt-0.5">ข้อมูลอ้างอิงจากไฟล์ตั้งค่ากลาง (<code class="px-1.5 py-0.5 rounded bg-brand-surface text-brand-sub">js/config.js</code> และ Google Apps Script)</p>
+                </div>
+                <span class="ms-badge ms-badge-neutral">อ่านอย่างเดียว (Read-only)</span>
               </div>
-              <span class="ms-badge ms-badge-neutral">อ่านอย่างเดียว (Read-only)</span>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">Early Bird (เข้าเช้า)</p>
+                  <p class="text-base font-bold text-emerald-700 mt-1 tabular-nums">ก่อน 09:30 น.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">เข้างานปกติ / ผ่อนผัน</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">09:30 – 10:15 น.</p>
+                  <p class="text-xs text-brand-muted mt-0.5">หลัง 10:15 น. นับสายจาก 10:00 น.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">เวลาเลิกงานปกติ</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">18:00 – 19:00 น.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">Extra Effort</p>
+                  <p class="text-base font-bold text-indigo-700 mt-1 tabular-nums">หลัง 19:00 น.</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">โควตาลากิจประจำปี</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">5 วัน / ปี</p>
+                </div>
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">โควตาลาป่วย (รับค่าจ้าง)</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">30 วัน / ปี</p>
+                </div>
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
+                  <p class="text-xs text-brand-muted">โควตาลาพักร้อนประจำปี</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">10 วัน / ปี</p>
+                </div>
+              </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">Early Bird (เข้าเช้า)</p>
-                <p class="text-base font-bold text-emerald-700 mt-1 tabular-nums">ก่อน 09:30 น.</p>
+            <!-- เงื่อนไขสิทธิ์การลาตามอายุงาน (Leave Eligibility Rules) -->
+            <div class="ms-card space-y-5">
+              <div class="border-b border-brand-divider pb-4">
+                <h2 class="text-base font-bold text-brand-ink">เงื่อนไขสิทธิ์การลาตามอายุงาน (Leave Eligibility Rules)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">กำหนดอายุงานขั้นต่ำ (เดือน) ก่อนมีสิทธิ์ยื่นลาแต่ละประเภท และโควตาวันลาประจำปี (เช่น ลาพักร้อนต้องทำงานครบ 12 เดือน = 1 ปี)</p>
               </div>
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">เข้างานปกติ / ผ่อนผัน</p>
-                <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">09:30 – 10:15 น.</p>
-                <p class="text-xs text-brand-muted mt-0.5">หลัง 10:15 น. นับสายจาก 10:00 น.</p>
-              </div>
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">เวลาเลิกงานปกติ</p>
-                <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">18:00 – 19:00 น.</p>
-              </div>
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">Extra Effort</p>
-                <p class="text-base font-bold text-indigo-700 mt-1 tabular-nums">หลัง 19:00 น.</p>
-              </div>
-            </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">โควตาลากิจประจำปี</p>
-                <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">5 วัน / ปี</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider space-y-3">
+                  <p class="text-xs font-bold text-brand-ink">ลาพักร้อน (Annual Leave)</p>
+                  <div class="ms-field">
+                    <label for="rule-annual-months" class="ms-label text-xs">อายุงานขั้นต่ำ (เดือน)</label>
+                    <input type="number" id="rule-annual-months" value="12" min="0" max="120" class="ms-input tabular-nums font-semibold">
+                  </div>
+                  <div class="ms-field">
+                    <label for="rule-annual-quota" class="ms-label text-xs">โควตาต่อปี (วัน)</label>
+                    <input type="number" id="rule-annual-quota" value="10" min="0" max="60" class="ms-input tabular-nums font-semibold">
+                  </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider space-y-3">
+                  <p class="text-xs font-bold text-brand-ink">ลากิจ (Personal Leave)</p>
+                  <div class="ms-field">
+                    <label for="rule-personal-months" class="ms-label text-xs">อายุงานขั้นต่ำ (เดือน)</label>
+                    <input type="number" id="rule-personal-months" value="0" min="0" max="120" class="ms-input tabular-nums font-semibold">
+                  </div>
+                  <div class="ms-field">
+                    <label for="rule-personal-quota" class="ms-label text-xs">โควตาต่อปี (วัน)</label>
+                    <input type="number" id="rule-personal-quota" value="5" min="0" max="60" class="ms-input tabular-nums font-semibold">
+                  </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider space-y-3">
+                  <p class="text-xs font-bold text-brand-ink">ลาป่วย (Sick Leave)</p>
+                  <div class="ms-field">
+                    <label for="rule-sick-months" class="ms-label text-xs">อายุงานขั้นต่ำ (เดือน)</label>
+                    <input type="number" id="rule-sick-months" value="0" min="0" max="120" class="ms-input tabular-nums font-semibold">
+                  </div>
+                  <div class="ms-field">
+                    <label for="rule-sick-quota" class="ms-label text-xs">โควตาต่อปี (วัน)</label>
+                    <input type="number" id="rule-sick-quota" value="30" min="0" max="90" class="ms-input tabular-nums font-semibold">
+                  </div>
+                </div>
               </div>
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">โควตาลาป่วย (รับค่าจ้าง)</p>
-                <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">30 วัน / ปี</p>
-              </div>
-              <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
-                <p class="text-xs text-brand-muted">โควตาลาพักร้อนประจำปี</p>
-                <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">10 วัน / ปี</p>
+
+              <div class="flex justify-end">
+                <button type="button" id="btn-save-leave-rules" class="ms-btn ms-btn-primary">
+                  <span data-icon="check" data-icon-class="w-4 h-4"></span>
+                  <span>บันทึกเงื่อนไขวันลา</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1243,6 +1299,11 @@
               <option value="Super Admin">Super Admin (จัดการระบบทั้งหมด)</option>
             </select>
           </div>
+        </div>
+
+        <div class="ms-field">
+          <label for="emp-startdate-input" class="ms-label text-xs">วันเริ่มงาน (Start Date)</label>
+          <input type="date" id="emp-startdate-input" class="ms-input">
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1323,6 +1384,8 @@
         dailyKpiFilter: 'ALL',
         lastSyncedAt: null
       };
+
+      let allLeaveRulesCache = { annualMinMonths: 12, personalMinMonths: 0, sickMinMonths: 0, personalQuota: 5, sickQuota: 30, annualQuota: 10 };
 
       // --- Hydrate Static SVG Icons ---
       function hydrateIcons(root) {
@@ -2671,6 +2734,7 @@
           document.getElementById('emp-name-input').value = emp.name || '';
           document.getElementById('emp-dept-input').value = emp.department || 'General';
           document.getElementById('emp-role-input').value = emp.role || 'Staff';
+          document.getElementById('emp-startdate-input').value = emp.startDate || '';
           document.getElementById('emp-pin-input').value = emp.pin || '1234';
           document.getElementById('emp-salary-input').value = emp.baseSalary ?? 18000;
           document.getElementById('emp-allowance-input').value = emp.allowance ?? 0;
@@ -2682,6 +2746,7 @@
           document.getElementById('emp-name-input').value = '';
           document.getElementById('emp-dept-input').value = 'General';
           document.getElementById('emp-role-input').value = 'Staff';
+          document.getElementById('emp-startdate-input').value = '';
           document.getElementById('emp-pin-input').value = '1234';
           document.getElementById('emp-salary-input').value = '18000';
           document.getElementById('emp-allowance-input').value = '0';
@@ -2720,6 +2785,7 @@
         const name = document.getElementById('emp-name-input').value.trim();
         const department = document.getElementById('emp-dept-input').value.trim() || 'General';
         const role = document.getElementById('emp-role-input').value;
+        const startDate = document.getElementById('emp-startdate-input').value;
         const pin = document.getElementById('emp-pin-input').value.trim() || '1234';
         const baseSalary = Number(document.getElementById('emp-salary-input').value || 0);
         const allowance = Number(document.getElementById('emp-allowance-input').value || 0);
@@ -2739,6 +2805,7 @@
             name,
             department,
             role,
+            startDate,
             pin,
             baseSalary,
             allowance
@@ -2830,13 +2897,26 @@
         const tbody = document.getElementById('admin-emp-tbody');
         if (!tbody) return;
         if (!employees || employees.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-brand-muted">ไม่พบรายชื่อพนักงาน</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-brand-muted">ไม่พบรายชื่อพนักงาน</td></tr>`;
           return;
         }
+
+        const reqMonths = Number((allLeaveRulesCache && allLeaveRulesCache.annualMinMonths) ?? 12);
 
         tbody.innerHTML = employees.map(emp => {
           const salaryText = UI.formatCurrency(emp.baseSalary ?? 18000, { decimals: 0 });
           const isAdmin = String(emp.role || '').toLowerCase().includes('admin');
+          const tenureLabel = (emp.tenure && emp.tenure.label)
+            ? emp.tenure.label
+            : (emp.startDate ? emp.startDate : 'ยังไม่ระบุวันเริ่มงาน');
+          const totalMonths = (emp.tenure && emp.tenure.totalMonths !== undefined) ? Number(emp.tenure.totalMonths) : 0;
+          const annualEligible = reqMonths <= 0 || (Boolean(emp.startDate) && totalMonths >= reqMonths);
+          const eligBadge = !emp.startDate && reqMonths > 0
+            ? '<span class="ms-badge ms-badge-neutral">รอระบุวันเริ่มงาน</span>'
+            : (annualEligible
+              ? '<span class="ms-badge ms-badge-success">ใช้ลาพักร้อนได้</span>'
+              : `<span class="ms-badge ms-badge-warning">ยังไม่ครบ ${UI.escapeHtml(String(reqMonths))} เดือน</span>`);
+
           return `
             <tr>
               <td class="font-mono font-bold text-brand-ink">${UI.escapeHtml(emp.empId)}</td>
@@ -2844,6 +2924,10 @@
               <td class="text-brand-sub">${UI.escapeHtml(emp.department || 'General')}</td>
               <td>
                 <span class="ms-badge ${isAdmin ? 'ms-badge-info' : 'ms-badge-neutral'}">${UI.escapeHtml(emp.role || 'Staff')}</span>
+              </td>
+              <td>
+                <div class="text-xs font-semibold text-brand-ink">${UI.escapeHtml(tenureLabel)}</div>
+                <div class="mt-1">${eligBadge}</div>
               </td>
               <td class="font-semibold text-brand-sub tabular-nums">${UI.escapeHtml(salaryText)}</td>
               <td>
@@ -3145,6 +3229,34 @@
         }
       }
 
+      async function saveLeaveRules() {
+        const btn = document.getElementById('btn-save-leave-rules');
+        UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const payload = {
+            action: 'saveLeaveRules',
+            annualMinMonths: Number(document.getElementById('rule-annual-months').value || 0),
+            personalMinMonths: Number(document.getElementById('rule-personal-months').value || 0),
+            sickMinMonths: Number(document.getElementById('rule-sick-months').value || 0),
+            annualQuota: Number(document.getElementById('rule-annual-quota').value || 0),
+            personalQuota: Number(document.getElementById('rule-personal-quota').value || 0),
+            sickQuota: Number(document.getElementById('rule-sick-quota').value || 0)
+          };
+          const data = await Session.apiPost(payload);
+          if (data.status === 'success') {
+            allLeaveRulesCache = data.leaveRules || payload;
+            UI.showToast(data.message || 'บันทึกเงื่อนไขวันลาเรียบร้อยแล้ว', 'success');
+            filterEmployeeTable();
+          } else {
+            UI.showToast(data.message || 'ไม่สามารถบันทึกได้', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
       // ======================================================================
       // CORE DATA LOADER & LINE QUICK APPROVAL
       // ======================================================================
@@ -3187,6 +3299,21 @@
           state.allLeaves = data.leaves || [];
           state.allCorrections = data.corrections || [];
           state.allHolidays = data.holidays || [];
+          if (data.leaveRules) {
+            allLeaveRulesCache = data.leaveRules;
+            const annualM = document.getElementById('rule-annual-months');
+            const personalM = document.getElementById('rule-personal-months');
+            const sickM = document.getElementById('rule-sick-months');
+            const annualQ = document.getElementById('rule-annual-quota');
+            const personalQ = document.getElementById('rule-personal-quota');
+            const sickQ = document.getElementById('rule-sick-quota');
+            if (annualM) annualM.value = data.leaveRules.annualMinMonths ?? 12;
+            if (personalM) personalM.value = data.leaveRules.personalMinMonths ?? 0;
+            if (sickM) sickM.value = data.leaveRules.sickMinMonths ?? 0;
+            if (annualQ) annualQ.value = data.leaveRules.annualQuota ?? 10;
+            if (personalQ) personalQ.value = data.leaveRules.personalQuota ?? 5;
+            if (sickQ) sickQ.value = data.leaveRules.sickQuota ?? 30;
+          }
           state.lastSyncedAt = new Date();
 
           const syncedLabel = document.getElementById('last-synced-label');
@@ -3532,6 +3659,7 @@
         document.getElementById('btn-save-geo')?.addEventListener('click', saveGeofenceSettings);
         document.getElementById('btn-save-holiday')?.addEventListener('click', saveHoliday);
         document.getElementById('btn-seed-holidays')?.addEventListener('click', seedThaiHolidays);
+        document.getElementById('btn-save-leave-rules')?.addEventListener('click', saveLeaveRules);
         document.getElementById('btn-save-token')?.addEventListener('click', saveLineTokenSettings);
         document.getElementById('btn-toggle-token-visibility')?.addEventListener('click', () => {
           const inp = document.getElementById('line-oa-token');
