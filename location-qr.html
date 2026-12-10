@@ -104,7 +104,7 @@
       }
 
       try {
-        const res = await fetch(`${API_URL}?action=getToken&branch=${encodeURIComponent(project)}&workType=OnLocation`);
+        const res = await fetch(`${API_URL}?action=getToken&branch=${encodeURIComponent(project)}&workType=OnLocation&projectName=${encodeURIComponent(project)}&projStart=${encodeURIComponent(projStart)}`);
         const data = await res.json();
         const token = (data && data.token) ? data.token : ('LOC-' + Math.random().toString(36).substring(2, 8).toUpperCase());
         const scanUrl = `https://liff.line.me/${LIFF_ID}?token=${encodeURIComponent(token)}&branch=${encodeURIComponent(project)}&workType=OnLocation&autoType=${encodeURIComponent(mode)}&projStart=${encodeURIComponent(projStart)}&projEnd=${encodeURIComponent(projEnd)}`;
