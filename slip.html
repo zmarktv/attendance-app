@@ -2,371 +2,783 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>สลิปเงินเดือนดิจิทัล (e-Slip)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4B400">
+  <title>MESATI — สลิปเงินเดือน (e-Slip)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.min.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="js/ui.js"></script>
+  <script src="js/liff-session.js"></script>
   <style>
-    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
+    .pin-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      border: 2px solid var(--border-strong);
+      background-color: transparent;
+      transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+    }
+    .pin-dot.is-filled {
+      background-color: var(--brand-500);
+      border-color: var(--brand-500);
+      box-shadow: 0 0 0 3px var(--brand-ring);
+      transform: scale(1.12);
+    }
+    .pin-dot.is-error {
+      border-color: var(--status-danger-solid);
+      background-color: var(--status-danger-solid);
+      box-shadow: none;
+    }
+    .pin-key {
+      min-height: 52px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-default);
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      font-size: 1.25rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 120ms ease, transform 100ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .pin-key:hover:not(:disabled) {
+      background-color: var(--brand-50);
+      border-color: var(--brand-500);
+    }
+    .pin-key:active:not(:disabled) {
+      background-color: var(--brand-500);
+      border-color: var(--brand-500);
+      color: var(--brand-ink);
+      transform: scale(0.95);
+    }
+    .pin-key:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
     @media print {
-      .no-print { display: none !important; }
-      body { background-color: #FFFFFF; }
+      #slip-card-printable {
+        border: 1px solid #E5E7EB !important;
+        border-radius: 12px !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      #slip-banner-header {
+        background-color: #222222 !important;
+        color: #FFFFFF !important;
+        border-top: 4px solid #F4B400 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .slip-print-only {
+        display: block !important;
+      }
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+<body class="ms-page has-bottom-nav">
 
-  <!-- Header -->
-  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100 no-print">
-    <div class="flex items-center justify-between mb-3">
-      <a href="index.html" class="text-xs font-medium text-slate-500 hover:text-slate-800 flex items-center space-x-1 bg-slate-100 px-3 py-1.5 rounded-full transition">
-        <span>← กลับหน้าลงเวลา</span>
-      </a>
-      <span class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-200">
-        🔒 PIN Protected
+  <!-- Sticky Header -->
+  <header class="ms-header no-print">
+    <div class="ms-header-inner">
+      <div class="ms-header-left">
+        <a href="index.html" class="ms-back-btn" aria-label="กลับหน้าหลัก" title="กลับหน้าหลัก" id="header-back-btn">
+          <span class="sr-only">กลับหน้าหลัก</span>
+        </a>
+        <div class="min-w-0">
+          <h1 class="ms-header-title">สลิปเงินเดือน (e-Slip)</h1>
+          <p id="user-subtitle" class="ms-header-subtitle">กำลังโหลดข้อมูลพนักงาน...</p>
+        </div>
+      </div>
+      <span id="emp-badge" class="ms-badge ms-badge-neutral shrink-0" aria-live="polite">
+        <span class="ms-skeleton inline-block w-14 h-3.5 rounded"></span>
       </span>
     </div>
-    <h1 class="text-lg font-bold text-slate-800">💳 สลิปเงินเดือนดิจิทัล (e-Slip)</h1>
-    <p id="user-subtitle" class="text-xs text-slate-400 mt-0.5">กรุณายืนยันรหัส PIN 4 หลักเพื่อเปิดดูและส่งสลิปเข้าแชท LINE</p>
-  </div>
+  </header>
 
   <!-- Main Workspace -->
-  <div class="p-6 flex-1 flex flex-col justify-center">
+  <main class="ms-container py-5 space-y-5">
 
-    <div id="alert-box" class="mb-4 p-4 rounded-2xl text-center text-sm font-medium hidden no-print"></div>
+    <!-- กล่องยืนยันรหัส PIN -->
+    <section id="pin-section" aria-labelledby="pin-heading" class="ms-card ms-card-accent text-center space-y-5 no-print">
+      <div class="w-14 h-14 mx-auto bg-brand-soft text-brand-ink border border-brand-primary/40 rounded-2xl flex items-center justify-center" id="icon-pin-lock"></div>
 
-    <!-- กล่องใส่รหัส PIN -->
-    <div id="pin-section" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 text-center space-y-5">
-      <div class="w-14 h-14 mx-auto bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center text-2xl">
-        🔐
-      </div>
       <div>
-        <h2 class="text-base font-bold text-slate-800">ยืนยันรหัสผ่านส่วนบุคคล (PIN)</h2>
-        <p class="text-xs text-slate-400 mt-1">ระบุรหัส PIN ที่กำหนดไว้ในทะเบียนพนักงาน (ค่าเริ่มต้นเช่น 1234)</p>
+        <h2 id="pin-heading" class="text-base font-bold text-brand-ink m-0">ยืนยันรหัสผ่านส่วนบุคคล (PIN)</h2>
+        <p class="text-xs text-brand-muted mt-1.5 m-0">ระบุรหัส PIN 4 หลักที่ลงทะเบียนไว้เพื่อเปิดดูสลิปเงินเดือน (ติดต่อ HR หากลืมรหัส)</p>
       </div>
 
-      <!-- จุดแสดงสถานะตัวเลข PIN 4 หลัก -->
-      <div class="flex justify-center space-x-3 py-2">
-        <input id="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="••••"
-          class="w-44 text-center text-2xl tracking-[0.5em] font-bold px-4 py-3 rounded-2xl border-2 border-slate-200 focus:outline-none focus:border-indigo-500 bg-slate-50">
+      <form id="pin-form" novalidate class="space-y-5">
+        <label for="pin-input" class="sr-only">รหัส PIN 4 หลัก</label>
+        <input id="pin-input" type="password" readonly inputmode="none" autocomplete="off" maxlength="6" class="sr-only" aria-describedby="pin-error">
+
+        <!-- 4-dot visual PIN indicator -->
+        <div id="pin-dots" class="flex items-center justify-center gap-4 py-2" aria-live="polite" aria-label="สถานะการกรอกรหัส PIN">
+          <span class="pin-dot" data-dot="0"></span>
+          <span class="pin-dot" data-dot="1"></span>
+          <span class="pin-dot" data-dot="2"></span>
+          <span class="pin-dot" data-dot="3"></span>
+        </div>
+
+        <p id="pin-error" class="ms-field-error hidden text-center" role="alert"></p>
+
+        <!-- Custom Numeric Keypad -->
+        <div id="pin-keypad" class="grid grid-cols-3 gap-2.5 max-w-xs mx-auto" role="group" aria-label="แป้นพิมพ์ตัวเลข PIN">
+          <button type="button" class="pin-key tabular-nums" data-digit="1" disabled>1</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="2" disabled>2</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="3" disabled>3</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="4" disabled>4</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="5" disabled>5</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="6" disabled>6</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="7" disabled>7</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="8" disabled>8</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="9" disabled>9</button>
+          <button type="button" class="pin-key text-sm font-medium text-rose-700 bg-rose-50 border-rose-200" data-pin-action="clear" disabled>ล้าง</button>
+          <button type="button" class="pin-key tabular-nums" data-digit="0" disabled>0</button>
+          <button type="button" class="pin-key text-sm font-medium text-brand-sub" data-pin-action="backspace" aria-label="ลบตัวเลขล่าสุด" disabled>ลบ</button>
+        </div>
+
+        <button type="submit" id="btn-verify-pin" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block" disabled>
+          <span class="ms-spinner ms-spinner-sm" aria-hidden="true"></span>
+          <span>กำลังเตรียมข้อมูล...</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- กล่องแสดงสลิปเงินเดือนดิจิทัล -->
+    <section id="slip-section" class="hidden space-y-4" aria-labelledby="slip-emp-name">
+
+      <!-- Toolbar: Period selector & Privacy Toggle -->
+      <div class="ms-card p-4 flex flex-wrap items-end justify-between gap-3 no-print">
+        <div class="ms-field flex-1 min-w-[170px]">
+          <label for="slip-period-select" class="ms-label text-xs text-brand-sub">งวดประจำเดือน</label>
+          <select id="slip-period-select" class="ms-select min-h-[44px]"></select>
+        </div>
+        <button type="button" id="btn-toggle-privacy" class="ms-btn ms-btn-secondary shrink-0" aria-pressed="false">
+          <span id="icon-privacy-toggle" class="inline-flex"></span>
+          <span id="label-privacy-toggle">ซ่อนตัวเลข</span>
+        </button>
       </div>
 
-      <!-- ปุ่มกดตัวเลข Quick Keypad -->
-      <div class="grid grid-cols-3 gap-2.5 max-w-xs mx-auto pt-1">
-        <button onclick="appendPin('1')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">1</button>
-        <button onclick="appendPin('2')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">2</button>
-        <button onclick="appendPin('3')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">3</button>
-        <button onclick="appendPin('4')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">4</button>
-        <button onclick="appendPin('5')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">5</button>
-        <button onclick="appendPin('6')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">6</button>
-        <button onclick="appendPin('7')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">7</button>
-        <button onclick="appendPin('8')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">8</button>
-        <button onclick="appendPin('9')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">9</button>
-        <button onclick="clearPin()" class="py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-medium text-xs">ล้าง</button>
-        <button onclick="appendPin('0')" class="py-3 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 font-semibold text-slate-700 text-base border border-slate-200/60">0</button>
-        <button onclick="backspacePin()" class="py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium text-xs">⌫ ลบ</button>
+      <!-- Empty state when no slip issued yet -->
+      <div id="slip-empty-state" class="hidden ms-card no-print">
+        <div class="ms-empty">
+          <span id="icon-slip-empty" class="text-brand-primary inline-flex"></span>
+          <p class="font-semibold text-brand-ink m-0">ยังไม่มีข้อมูลสลิปเงินเดือนในงวดนี้</p>
+          <p class="text-xs text-brand-muted m-0">หากฝ่ายบุคคลออกสลิปเรียบร้อยแล้ว ข้อมูลจะปรากฏที่นี่โดยอัตโนมัติ</p>
+        </div>
       </div>
 
-      <button id="btn-verify-pin" onclick="verifyPinAndLoadSlip()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-indigo-100 text-sm">
-        ปลดล็อกสลิปเงินเดือน & แจ้งเตือนทาง LINE
-      </button>
-    </div>
-
-    <!-- กล่องแสดงสลิปเงินเดือนดิจิทัล (แสดงเมื่อปลดล็อก PIN สำเร็จ) -->
-    <div id="slip-section" class="hidden space-y-4">
-      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <!-- Printable Payslip Card -->
+      <div id="slip-card-printable" class="bg-white rounded-3xl shadow-sm border border-brand-divider overflow-hidden">
         <!-- Slip Header Banner -->
-        <div class="bg-slate-900 text-white p-6">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-[10px] uppercase tracking-widest text-emerald-400 font-semibold">Digital Payslip • e-Slip</p>
-              <h2 id="slip-emp-name" class="text-lg font-bold mt-0.5">-</h2>
-              <p class="text-xs text-slate-400">รหัสพนักงาน: <span id="slip-emp-id" class="text-slate-200 font-mono">-</span> • ตำแหน่ง: <span id="slip-emp-role" class="text-slate-200">-</span></p>
+        <div id="slip-banner-header" class="bg-brand-ink text-white border-t-4 border-brand-primary p-5 sm:p-6">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="ms-badge ms-badge-brand text-xs uppercase tracking-wider font-semibold">MESATI Digital Payslip &bull; e-Slip</span>
+              <h2 id="slip-emp-name" class="text-lg font-bold mt-2 m-0 break-words text-white">-</h2>
+              <p class="text-xs text-brand-divider mt-1 m-0">
+                รหัสพนักงาน: <span id="slip-emp-id" class="font-semibold tabular-nums text-white">-</span>
+                &bull; ตำแหน่ง: <span id="slip-emp-role" class="font-medium text-white">-</span>
+              </p>
             </div>
-            <div class="text-right">
-              <span class="text-[11px] text-slate-400">งวดประจำเดือน</span>
-              <p id="slip-period" class="text-sm font-semibold text-white">-</p>
+            <div class="text-right shrink-0">
+              <span class="text-xs text-brand-divider block">งวดประจำเดือน</span>
+              <p id="slip-period" class="text-sm font-semibold text-brand-secondary mt-0.5 m-0">-</p>
             </div>
           </div>
         </div>
 
         <!-- Attendance Summary inside Slip -->
-        <div class="grid grid-cols-3 divide-x divide-slate-100 bg-slate-50 border-b border-slate-100 text-center py-3">
+        <div class="grid grid-cols-3 divide-x divide-brand-divider bg-brand-surface border-b border-brand-divider text-center py-3.5 px-2">
           <div>
-            <p class="text-[10px] text-slate-400">วันทำงานเดือนนี้</p>
-            <p class="text-sm font-bold text-slate-800"><span id="slip-work-days">0</span> วัน</p>
+            <p class="text-xs text-brand-muted m-0">วันทำงานเดือนนี้</p>
+            <p class="text-sm font-bold text-brand-ink mt-0.5 m-0 tabular-nums"><span id="slip-work-days">0</span> วัน</p>
           </div>
           <div>
-            <p class="text-[10px] text-slate-400">วันลาที่อนุมัติ</p>
-            <p class="text-sm font-bold text-amber-600"><span id="slip-leave-days">0</span> ครั้ง</p>
+            <p class="text-xs text-brand-muted m-0">วันลาที่อนุมัติ</p>
+            <p class="text-sm font-bold text-amber-700 mt-0.5 m-0 tabular-nums"><span id="slip-leave-days">0</span> วัน</p>
           </div>
           <div>
-            <p class="text-[10px] text-slate-400">สถานะการจ่าย</p>
-            <p class="text-xs font-semibold text-emerald-600 mt-0.5">โอนเข้าบัญชี</p>
+            <p class="text-xs text-brand-muted m-0">สถานะการจ่าย</p>
+            <p id="slip-pay-status" class="text-xs font-semibold text-emerald-700 mt-1 m-0">โอนเข้าบัญชี</p>
           </div>
         </div>
 
         <!-- Earnings & Deductions Breakdown -->
-        <div class="p-6 space-y-4 text-xs">
+        <div class="bg-white p-5 sm:p-6 space-y-5 text-sm">
+          <!-- Earnings -->
           <div>
-            <h3 class="font-bold text-emerald-700 uppercase tracking-wider text-[11px] mb-2">รายการได้ (Earnings)</h3>
-            <div class="space-y-2">
-              <div class="flex justify-between">
-                <span class="text-slate-600">เงินเดือนพื้นฐาน (Base Salary)</span>
-                <span id="slip-base-salary" class="font-semibold text-slate-800">0.00 ฿</span>
+            <h3 class="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-2.5 m-0">รายการได้ (Earnings)</h3>
+            <div class="space-y-2.5">
+              <div class="flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">เงินเดือนพื้นฐาน (Base Salary)</span>
+                <span id="slip-base-salary" class="font-semibold text-brand-ink tabular-nums shrink-0">฿0.00</span>
               </div>
-              <div class="flex justify-between">
-                <span class="text-slate-600">เบี้ยขยัน / ค่าล่วงเวลา (OT & Allowance)</span>
-                <span id="slip-allowance" class="font-semibold text-slate-800">0.00 ฿</span>
+              <div class="flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">เบี้ยขยัน / ค่าล่วงเวลา (OT &amp; Allowance)</span>
+                <span id="slip-allowance" class="font-semibold text-brand-ink tabular-nums shrink-0">฿0.00</span>
               </div>
-            </div>
-          </div>
-
-          <div class="border-t border-slate-100 pt-3">
-            <h3 class="font-bold text-rose-600 uppercase tracking-wider text-[11px] mb-2">รายการหัก (Deductions)</h3>
-            <div class="space-y-2">
-              <div class="flex justify-between">
-                <span class="text-slate-600">ประกันสังคม (Social Security 5%)</span>
-                <span id="slip-sso" class="font-semibold text-rose-600">-0.00 ฿</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-slate-600">ภาษีหัก ณ ที่จ่าย / อื่นๆ</span>
-                <span id="slip-tax" class="font-semibold text-rose-600">-0.00 ฿</span>
+              <div class="flex items-baseline justify-between gap-3 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2.5">
+                <span class="font-semibold text-emerald-800">รวมรายได้ (Total Earnings)</span>
+                <span id="slip-total-earnings" class="font-bold text-emerald-800 tabular-nums shrink-0">฿0.00</span>
               </div>
             </div>
           </div>
 
-          <!-- Net Pay Box -->
-          <div class="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex items-center justify-between mt-4">
+          <!-- Deductions -->
+          <div class="border-t border-brand-divider pt-4">
+            <h3 class="text-xs font-bold text-rose-800 uppercase tracking-wider mb-2.5 m-0">รายการหัก (Deductions)</h3>
+            <div class="space-y-2.5">
+              <div class="flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">ประกันสังคม (Social Security 5%)</span>
+                <span id="slip-sso" class="font-semibold text-rose-700 tabular-nums shrink-0">-฿0.00</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">ภาษีหัก ณ ที่จ่าย / อื่นๆ</span>
+                <span id="slip-tax" class="font-semibold text-rose-700 tabular-nums shrink-0">-฿0.00</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2.5">
+                <span class="font-semibold text-rose-800">รวมรายการหัก (Total Deductions)</span>
+                <span id="slip-total-deductions" class="font-bold text-rose-800 tabular-nums shrink-0">-฿0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Net Pay Hero Box -->
+          <div class="bg-brand-soft border-2 border-brand-primary rounded-2xl p-4 flex items-center justify-between gap-3">
             <div>
-              <p class="text-[11px] text-emerald-700 font-medium">รายรับสุทธิ (Net Pay)</p>
-              <p class="text-[10px] text-emerald-600/80">โอนเข้าบัญชีธนาคารพนักงาน</p>
+              <p class="text-sm text-brand-ink font-bold m-0">รายรับสุทธิ (Net Pay)</p>
+              <p class="text-xs text-brand-muted mt-0.5 m-0">โอนเข้าบัญชีธนาคารพนักงาน</p>
             </div>
-            <div id="slip-net-pay" class="text-xl font-bold text-emerald-700">
-              0.00 ฿
+            <div id="slip-net-pay" class="text-xl font-bold text-brand-ink tabular-nums shrink-0">
+              ฿0.00
             </div>
           </div>
+
+          <p class="hidden slip-print-only text-xs text-brand-muted text-center pt-2 m-0">
+            เอกสารอิเล็กทรอนิกส์ออกโดยระบบ MESATI Smart HR (e-Slip)
+          </p>
         </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div class="space-y-2.5 no-print">
-        <button onclick="sendSlipToLineChat(true)" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-semibold py-3 rounded-2xl text-xs transition shadow-sm flex items-center justify-center space-x-1.5">
-          <span>💬 ส่งการ์ดสลิปเงินเดือนเข้าแชท LINE OA</span>
+      <!-- Opt-in Actions (No auto-send on unlock!) -->
+      <div class="ms-card p-4 space-y-3 no-print">
+        <button type="button" id="btn-send-line" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
+          <span id="icon-send-line" class="inline-flex"></span>
+          <span>ส่งสลิปเข้าแชท LINE</span>
         </button>
-        <div class="flex space-x-3">
-          <button onclick="window.print()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-medium py-3 rounded-2xl text-xs transition">
-            🖨️ พิมพ์ / บันทึก PDF
+        <p class="text-xs text-brand-muted text-center m-0">
+          การกดปุ่มนี้จะส่งการ์ดสลิปเงินเดือนเข้าสู่ห้องแชท LINE ที่เปิดหน้านี้ไว้เท่านั้น (ไม่ส่งอัตโนมัติ)
+        </p>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button type="button" id="btn-print-slip" class="ms-btn ms-btn-secondary">
+            <span id="icon-print-slip" class="inline-flex"></span>
+            <span>พิมพ์ / PDF</span>
           </button>
-          <button onclick="lockSlip()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium px-5 py-3 rounded-2xl text-xs transition">
-            🔒 ล็อกหน้าจอ
+          <button type="button" id="btn-lock-slip" class="ms-btn ms-btn-secondary">
+            <span id="icon-lock-slip" class="inline-flex"></span>
+            <span>ล็อกหน้าจอ</span>
+          </button>
+        </div>
+
+        <div id="liff-print-hint" class="hidden rounded-xl bg-brand-surface border border-brand-divider p-3 text-xs text-brand-sub space-y-2">
+          <p class="m-0">เบราว์เซอร์ภายในแอป LINE บนมือถือไม่รองรับคำสั่งพิมพ์โดยตรง กรุณาเปิดในเบราว์เซอร์ภายนอกเพื่อบันทึกเป็น PDF ขนาด A4</p>
+          <button type="button" id="btn-open-external" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft px-2">
+            <span id="icon-open-external" class="inline-flex text-brand-primary"></span>
+            <span>เปิดในเบราว์เซอร์ภายนอกเพื่อพิมพ์ / PDF</span>
           </button>
         </div>
       </div>
-    </div>
+    </section>
 
-  </div>
+  </main>
 
-  <div class="text-center pb-4 text-[11px] text-slate-400 no-print">
-    e-Slip Verification • Powered by LINE LIFF
-  </div>
+  <footer class="ms-container pb-4 pt-1 text-center text-xs text-brand-muted no-print">
+    MESATI Smart HR &bull; สลิปเงินเดือนดิจิทัล (e-Slip)
+  </footer>
+
+  <div id="bottom-nav-root"></div>
 
   <script>
-    let currentUserId = "";
-    let currentSlipData = null;
+    (function () {
+      'use strict';
 
-    function appendPin(digit) {
-      const input = document.getElementById('pin-input');
-      if (input.value.length < 6) {
-        input.value += digit;
-      }
-    }
+      let currentUserId = '';
+      let currentEmp = { empId: '', name: '' };
+      let currentSlips = [];
+      let currentSlipData = null;
+      let isSessionReady = false;
+      let isVerifying = false;
+      let isSendingLine = false;
+      let isAmountHidden = false;
+      let pinValue = '';
+      const PIN_AUTO_SUBMIT_LENGTH = 4;
+      const PIN_MAX_LENGTH = 6;
 
-    function backspacePin() {
-      const input = document.getElementById('pin-input');
-      input.value = input.value.slice(0, -1);
-    }
-
-    function clearPin() {
-      document.getElementById('pin-input').value = '';
-    }
-
-    function formatCurrency(num) {
-      return Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ฿';
-    }
-
-    async function initSlipPage() {
-      try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) {
-          liff.login();
-          return;
-        }
-        const profile = await liff.getProfile();
-        currentUserId = profile.userId;
-        document.getElementById('user-subtitle').innerText = `บัญชี LINE: ${profile.displayName}`;
-      } catch (err) {
-        showAlert('ไม่สามารถเชื่อมต่อ LINE LIFF: ' + err.message, 'error');
-      }
-    }
-
-    // ส่งการ์ด Flex Message สลิปเงินเดือนเข้าแชท LINE OA
-    async function sendSlipToLineChat(showSuccessAlert) {
-      if (!currentSlipData || !liff.isInClient()) {
-        if (showSuccessAlert) showAlert('💡 ฟีเจอร์ส่งเข้าแชทใช้งานได้เมื่อเปิดผ่านแอป LINE บนมือถือ', 'error');
-        return;
-      }
-
-      const s = currentSlipData;
-      const flexMsg = {
-        type: "flex",
-        altText: `💳 สลิปเงินเดือนดิจิทัล (${s.period}) - ${s.name}`,
-        contents: {
-          type: "bubble",
-          header: {
-            type: "box",
-            layout: "vertical",
-            backgroundColor: "#1E1B4B",
-            paddingAll: "16px",
-            contents: [
-              { type: "text", text: "DIGITAL PAYSLIP • e-Slip", color: "#818CF8", size: "xxs", weight: "bold" },
-              { type: "text", text: `${s.name} (${s.empId})`, color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" },
-              { type: "text", text: `งวดประจำเดือน ${s.period}`, color: "#CBD5E1", size: "xs", margin: "xxs" }
-            ]
-          },
-          body: {
-            type: "box",
-            layout: "vertical",
-            spacing: "sm",
-            paddingAll: "16px",
-            contents: [
-              {
-                type: "box",
-                layout: "horizontal",
-                contents: [
-                  { type: "text", text: "เงินเดือนพื้นฐาน", size: "xs", color: "#64748B", flex: 3 },
-                  { type: "text", text: formatCurrency(s.baseSalary), size: "xs", color: "#0F172A", weight: "bold", align: "end", flex: 2 }
-                ]
-              },
-              {
-                type: "box",
-                layout: "horizontal",
-                contents: [
-                  { type: "text", text: "เบี้ยขยัน / OT", size: "xs", color: "#64748B", flex: 3 },
-                  { type: "text", text: formatCurrency(s.allowance), size: "xs", color: "#0F172A", weight: "bold", align: "end", flex: 2 }
-                ]
-              },
-              {
-                type: "box",
-                layout: "horizontal",
-                contents: [
-                  { type: "text", text: "หักประกันสังคม", size: "xs", color: "#E11D48", flex: 3 },
-                  { type: "text", text: "-" + formatCurrency(s.sso), size: "xs", color: "#E11D48", weight: "bold", align: "end", flex: 2 }
-                ]
-              },
-              { type: "separator", margin: "md" },
-              {
-                type: "box",
-                layout: "horizontal",
-                margin: "md",
-                contents: [
-                  { type: "text", text: "รายรับสุทธิ (Net Pay)", size: "sm", color: "#059669", weight: "bold", flex: 3 },
-                  { type: "text", text: formatCurrency(s.netPay), size: "sm", color: "#059669", weight: "bold", align: "end", flex: 2 }
-                ]
-              }
-            ]
-          }
-        }
+      const el = {
+        backBtn: document.getElementById('header-back-btn'),
+        empBadge: document.getElementById('emp-badge'),
+        userSub: document.getElementById('user-subtitle'),
+        pinSection: document.getElementById('pin-section'),
+        pinForm: document.getElementById('pin-form'),
+        pinInput: document.getElementById('pin-input'),
+        pinDots: document.getElementById('pin-dots'),
+        pinError: document.getElementById('pin-error'),
+        pinKeypad: document.getElementById('pin-keypad'),
+        btnVerify: document.getElementById('btn-verify-pin'),
+        slipSection: document.getElementById('slip-section'),
+        periodSelect: document.getElementById('slip-period-select'),
+        btnPrivacy: document.getElementById('btn-toggle-privacy'),
+        iconPrivacy: document.getElementById('icon-privacy-toggle'),
+        labelPrivacy: document.getElementById('label-privacy-toggle'),
+        slipEmpty: document.getElementById('slip-empty-state'),
+        slipCard: document.getElementById('slip-card-printable'),
+        empName: document.getElementById('slip-emp-name'),
+        empId: document.getElementById('slip-emp-id'),
+        empRole: document.getElementById('slip-emp-role'),
+        period: document.getElementById('slip-period'),
+        workDays: document.getElementById('slip-work-days'),
+        leaveDays: document.getElementById('slip-leave-days'),
+        payStatus: document.getElementById('slip-pay-status'),
+        baseSalary: document.getElementById('slip-base-salary'),
+        allowance: document.getElementById('slip-allowance'),
+        totalEarnings: document.getElementById('slip-total-earnings'),
+        sso: document.getElementById('slip-sso'),
+        tax: document.getElementById('slip-tax'),
+        totalDeductions: document.getElementById('slip-total-deductions'),
+        netPay: document.getElementById('slip-net-pay'),
+        btnSendLine: document.getElementById('btn-send-line'),
+        btnPrint: document.getElementById('btn-print-slip'),
+        btnLock: document.getElementById('btn-lock-slip'),
+        liffPrintHint: document.getElementById('liff-print-hint'),
+        btnOpenExternal: document.getElementById('btn-open-external')
       };
 
-      try {
-        await liff.sendMessages([flexMsg]);
-        if (showSuccessAlert) {
-          showAlert('✅ ส่งการ์ดสลิปเงินเดือนเข้าแชท LINE OA เรียบร้อยแล้ว', 'success');
+      function mountStaticIcons() {
+        el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
+        document.getElementById('icon-pin-lock').innerHTML = MesatiUI.icon('lock', 'w-7 h-7');
+        document.getElementById('icon-slip-empty').innerHTML = MesatiUI.icon('receipt', 'w-8 h-8');
+        document.getElementById('icon-send-line').innerHTML = MesatiUI.icon('send', 'w-4 h-4');
+        document.getElementById('icon-print-slip').innerHTML = MesatiUI.icon('printer', 'w-4 h-4');
+        document.getElementById('icon-lock-slip').innerHTML = MesatiUI.icon('lock', 'w-4 h-4');
+        document.getElementById('icon-open-external').innerHTML = MesatiUI.icon('maximize', 'w-4 h-4');
+        updatePrivacyToggleUi();
+        MesatiUI.renderBottomNav('slip', '#bottom-nav-root');
+      }
+
+      function enablePinControls() {
+        const keys = el.pinKeypad.querySelectorAll('button');
+        keys.forEach(function (k) { k.disabled = false; });
+        el.btnVerify.disabled = false;
+        el.btnVerify.innerHTML = MesatiUI.icon('lock', 'w-4 h-4') + '<span>ปลดล็อกดูสลิปเงินเดือน</span>';
+      }
+
+      function setPinError(msg) {
+        if (!msg) {
+          el.pinError.textContent = '';
+          el.pinError.classList.add('hidden');
+          el.pinDots.querySelectorAll('.pin-dot').forEach(function (d) { d.classList.remove('is-error'); });
+          return;
         }
-      } catch (err) {
-        if (showSuccessAlert) {
-          showAlert('⚠️ ไม่สามารถส่งการ์ดเข้าแชทได้ (กรุณาเปิดสิทธิ์ chat_message.write ใน LINE Console)', 'error');
+        el.pinError.textContent = msg;
+        el.pinError.classList.remove('hidden');
+        el.pinDots.querySelectorAll('.pin-dot').forEach(function (d) { d.classList.add('is-error'); });
+      }
+
+      function syncPinDots() {
+        el.pinInput.value = pinValue;
+        const dots = el.pinDots.querySelectorAll('.pin-dot');
+        dots.forEach(function (dot, idx) {
+          dot.classList.toggle('is-filled', idx < pinValue.length);
+          dot.classList.remove('is-error');
+        });
+      }
+
+      function appendPin(digit) {
+        if (!isSessionReady || isVerifying) return;
+        if (pinValue.length >= PIN_MAX_LENGTH) return;
+        setPinError('');
+        pinValue += String(digit);
+        syncPinDots();
+
+        if (pinValue.length === PIN_AUTO_SUBMIT_LENGTH) {
+          setTimeout(function () {
+            if (pinValue.length === PIN_AUTO_SUBMIT_LENGTH && !isVerifying) {
+              verifyPinAndLoadSlip();
+            }
+          }, 120);
         }
       }
-    }
 
-    async function verifyPinAndLoadSlip() {
-      const pin = document.getElementById('pin-input').value.trim();
-      if (!pin) return showAlert('กรุณากรอกรหัส PIN', 'error');
+      function backspacePin() {
+        if (!isSessionReady || isVerifying) return;
+        setPinError('');
+        pinValue = pinValue.slice(0, -1);
+        syncPinDots();
+      }
 
-      const btn = document.getElementById('btn-verify-pin');
-      btn.disabled = true;
-      btn.innerText = '⏳ กำลังตรวจสอบรหัส PIN...';
+      function clearPin() {
+        pinValue = '';
+        setPinError('');
+        syncPinDots();
+      }
 
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+      function formatAmount(num, isNegative) {
+        if (isAmountHidden) {
+          return isNegative ? '-฿••••••' : '฿••••••';
+        }
+        const formatted = MesatiUI.formatCurrency(Math.abs(Number(num) || 0));
+        return isNegative ? ('-' + formatted) : formatted;
+      }
+
+      function formatFlexCurrency(num) {
+        return Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ฿';
+      }
+
+      function updatePrivacyToggleUi() {
+        el.btnPrivacy.setAttribute('aria-pressed', isAmountHidden ? 'true' : 'false');
+        el.iconPrivacy.innerHTML = MesatiUI.icon(isAmountHidden ? 'eye' : 'eye-off', 'w-4 h-4');
+        el.labelPrivacy.textContent = isAmountHidden ? 'แสดงตัวเลข' : 'ซ่อนตัวเลข';
+      }
+
+      function renderSlipData(slip) {
+        currentSlipData = slip || null;
+
+        const hasSlipContent = slip && (
+          Number(slip.baseSalary || 0) > 0 ||
+          Number(slip.allowance || 0) > 0 ||
+          Number(slip.netPay || 0) > 0 ||
+          Number(slip.workDays || 0) > 0
+        );
+
+        if (!hasSlipContent) {
+          el.slipCard.classList.add('hidden');
+          el.slipEmpty.classList.remove('hidden');
+          el.btnSendLine.disabled = true;
+          el.btnPrint.disabled = true;
+          return;
+        }
+
+        el.slipEmpty.classList.add('hidden');
+        el.slipCard.classList.remove('hidden');
+        el.btnSendLine.disabled = false;
+        el.btnPrint.disabled = false;
+
+        const now = new Date();
+        const defaultPeriod = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+        const base = Number(slip.baseSalary || 0);
+        const allow = Number(slip.allowance || 0);
+        const ssoVal = Number(slip.sso || 0);
+        const taxVal = Number(slip.tax || 0);
+        const totalEarn = base + allow;
+        const totalDeduct = ssoVal + taxVal;
+        const net = slip.netPay !== undefined && slip.netPay !== null ? Number(slip.netPay) : (totalEarn - totalDeduct);
+
+        el.empName.textContent = slip.name || currentEmp.name || '-';
+        el.empId.textContent = slip.empId || currentEmp.empId || '-';
+        el.empRole.textContent = slip.role || 'Staff';
+        el.period.textContent = slip.period || defaultPeriod;
+        el.workDays.textContent = slip.workDays ?? 0;
+        el.leaveDays.textContent = slip.leaveCount ?? 0;
+        el.payStatus.textContent = slip.paymentStatus || 'โอนเข้าบัญชี';
+
+        el.baseSalary.textContent = formatAmount(base, false);
+        el.allowance.textContent = formatAmount(allow, false);
+        el.totalEarnings.textContent = formatAmount(totalEarn, false);
+        el.sso.textContent = formatAmount(ssoVal, true);
+        el.tax.textContent = formatAmount(taxVal, true);
+        el.totalDeductions.textContent = formatAmount(totalDeduct, true);
+        el.netPay.textContent = formatAmount(net, false);
+      }
+
+      function populatePeriodSelector(slips) {
+        currentSlips = Array.isArray(slips) ? slips : [];
+        if (currentSlips.length === 0) {
+          el.periodSelect.innerHTML = '<option value="0">ไม่มีงวดสลิป</option>';
+          el.periodSelect.disabled = true;
+          renderSlipData(null);
+          return;
+        }
+
+        const now = new Date();
+        const fallbackPeriod = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+        el.periodSelect.innerHTML = currentSlips.map(function (s, idx) {
+          return '<option value="' + idx + '">' + MesatiUI.escapeHtml(s.period || fallbackPeriod) + '</option>';
+        }).join('');
+        el.periodSelect.disabled = currentSlips.length <= 1;
+        renderSlipData(currentSlips[0]);
+      }
+
+      async function verifyPinAndLoadSlip() {
+        if (!isSessionReady || isVerifying) return;
+
+        const pin = pinValue.trim();
+        if (!pin) {
+          setPinError('กรุณากรอกรหัส PIN 4 หลัก');
+          return;
+        }
+
+        isVerifying = true;
+        setPinError('');
+        MesatiUI.setButtonLoading(el.btnVerify, true, 'กำลังตรวจสอบรหัส PIN...');
+
+        try {
+          const data = await MesatiSession.apiPost({
             action: 'verifyPin',
             userId: currentUserId,
             pin: pin
-          })
-        });
-        const data = await res.json();
+          });
 
-        if (data.status === 'success') {
-          currentSlipData = data.slip;
-          renderSlipData(data.slip);
-          document.getElementById('pin-section').classList.add('hidden');
-          document.getElementById('slip-section').classList.remove('hidden');
-          document.getElementById('alert-box').classList.add('hidden');
+          if (data.status === 'success') {
+            const slipsList = Array.isArray(data.slips) && data.slips.length > 0
+              ? data.slips
+              : (data.slip ? [data.slip] : []);
+            populatePeriodSelector(slipsList);
 
-          // ส่งการ์ดสลิปเข้าห้องแชท LINE OA อัตโนมัติทันทีที่เปิดดูสลิปสำเร็จ
-          await sendSlipToLineChat(false);
-        } else {
-          showAlert('❌ ' + (data.message || 'รหัส PIN ไม่ถูกต้อง'), 'error');
-          clearPin();
+            el.pinSection.classList.add('hidden');
+            el.slipSection.classList.remove('hidden');
+
+            if (window.liff && liff.isInClient()) {
+              el.liffPrintHint.classList.remove('hidden');
+            }
+            MesatiUI.showToast('ปลดล็อกสลิปเงินเดือนเรียบร้อยแล้ว', 'success', 3000);
+          } else {
+            setPinError(data.message || 'รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+            pinValue = '';
+            el.pinInput.value = '';
+            el.pinDots.querySelectorAll('.pin-dot').forEach(function (d) { d.classList.remove('is-filled'); });
+          }
+        } catch (err) {
+          MesatiUI.showToast('ไม่สามารถเชื่อมต่อเพื่อตรวจสอบ PIN ได้ กรุณาลองใหม่อีกครั้ง', 'error');
+        } finally {
+          isVerifying = false;
+          MesatiUI.setButtonLoading(el.btnVerify, false);
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาดในการตรวจสอบ PIN: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.innerText = 'ปลดล็อกสลิปเงินเดือน & แจ้งเตือนทาง LINE';
       }
-    }
 
-    function renderSlipData(slip) {
-      const now = new Date();
-      const defaultPeriod = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+      async function sendSlipToLineChat() {
+        if (isSendingLine || !currentSlipData) return;
 
-      document.getElementById('slip-emp-name').innerText = slip.name || '-';
-      document.getElementById('slip-emp-id').innerText = slip.empId || '-';
-      document.getElementById('slip-emp-role').innerText = slip.role || 'Staff';
-      document.getElementById('slip-period').innerText = slip.period || defaultPeriod;
-      document.getElementById('slip-work-days').innerText = slip.workDays ?? 0;
-      document.getElementById('slip-leave-days').innerText = slip.leaveCount ?? 0;
+        if (!window.liff || !liff.isInClient()) {
+          MesatiUI.showToast('ฟีเจอร์ส่งเข้าแชทใช้งานได้เมื่อเปิดผ่านแอป LINE บนมือถือ', 'warning', 4500);
+          return;
+        }
 
-      document.getElementById('slip-base-salary').innerText = formatCurrency(slip.baseSalary);
-      document.getElementById('slip-allowance').innerText = formatCurrency(slip.allowance);
-      document.getElementById('slip-sso').innerText = '-' + formatCurrency(slip.sso);
-      document.getElementById('slip-tax').innerText = '-' + formatCurrency(slip.tax);
-      document.getElementById('slip-net-pay').innerText = formatCurrency(slip.netPay);
-    }
+        isSendingLine = true;
+        MesatiUI.setButtonLoading(el.btnSendLine, true, 'กำลังส่งสลิปเข้าแชท...');
 
-    function lockSlip() {
-      clearPin();
-      currentSlipData = null;
-      document.getElementById('slip-section').classList.add('hidden');
-      document.getElementById('pin-section').classList.remove('hidden');
-    }
+        const s = currentSlipData;
+        const baseSalary = Number(s.baseSalary || 0);
+        const allowance = Number(s.allowance || 0);
+        const sso = Number(s.sso || 0);
+        const tax = Number(s.tax || 0);
+        const netPay = s.netPay !== undefined && s.netPay !== null
+          ? Number(s.netPay)
+          : (baseSalary + allowance - sso - tax);
 
-    function showAlert(msg, type) {
-      const box = document.getElementById('alert-box');
-      box.innerText = msg;
-      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700');
-      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
-      else box.classList.add('bg-rose-50', 'text-rose-700');
-    }
+        const flexMsg = {
+          type: 'flex',
+          altText: '💳 สลิปเงินเดือนดิจิทัล (' + (s.period || '-') + ') - ' + (s.name || ''),
+          contents: {
+            type: 'bubble',
+            header: {
+              type: 'box',
+              layout: 'vertical',
+              backgroundColor: '#1E1B4B',
+              paddingAll: '16px',
+              contents: [
+                { type: 'text', text: 'DIGITAL PAYSLIP • e-Slip', color: '#818CF8', size: 'xxs', weight: 'bold' },
+                { type: 'text', text: (s.name || '-') + ' (' + (s.empId || '-') + ')', color: '#FFFFFF', size: 'md', weight: 'bold', margin: 'xs' },
+                { type: 'text', text: 'งวดประจำเดือน ' + (s.period || '-'), color: '#CBD5E1', size: 'xs', margin: 'xxs' }
+              ]
+            },
+            body: {
+              type: 'box',
+              layout: 'vertical',
+              spacing: 'sm',
+              paddingAll: '16px',
+              contents: [
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: 'เงินเดือนพื้นฐาน', size: 'xs', color: '#64748B', flex: 3 },
+                    { type: 'text', text: formatFlexCurrency(baseSalary), size: 'xs', color: '#0F172A', weight: 'bold', align: 'end', flex: 2 }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: 'เบี้ยขยัน / OT', size: 'xs', color: '#64748B', flex: 3 },
+                    { type: 'text', text: formatFlexCurrency(allowance), size: 'xs', color: '#0F172A', weight: 'bold', align: 'end', flex: 2 }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: 'หักประกันสังคม', size: 'xs', color: '#E11D48', flex: 3 },
+                    { type: 'text', text: '-' + formatFlexCurrency(sso), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: 'ภาษีหัก ณ ที่จ่าย', size: 'xs', color: '#E11D48', flex: 3 },
+                    { type: 'text', text: '-' + formatFlexCurrency(tax), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+                  ]
+                },
+                { type: 'separator', margin: 'md' },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  margin: 'md',
+                  contents: [
+                    { type: 'text', text: 'รายรับสุทธิ (Net Pay)', size: 'sm', color: '#059669', weight: 'bold', flex: 3 },
+                    { type: 'text', text: formatFlexCurrency(netPay), size: 'sm', color: '#059669', weight: 'bold', align: 'end', flex: 2 }
+                  ]
+                }
+              ]
+            }
+          }
+        };
 
-    initSlipPage();
+        try {
+          await liff.sendMessages([flexMsg]);
+          MesatiUI.showToast('ส่งการ์ดสลิปเงินเดือนเข้าแชท LINE เรียบร้อยแล้ว', 'success');
+        } catch (err) {
+          MesatiUI.showToast('ไม่สามารถส่งการ์ดเข้าแชทได้ กรุณาตรวจสอบสิทธิ์การส่งข้อความใน LINE', 'error', 5000);
+        } finally {
+          isSendingLine = false;
+          MesatiUI.setButtonLoading(el.btnSendLine, false);
+        }
+      }
+
+      function lockSlip() {
+        clearPin();
+        currentSlipData = null;
+        currentSlips = [];
+        isAmountHidden = false;
+        updatePrivacyToggleUi();
+        el.slipSection.classList.add('hidden');
+        el.pinSection.classList.remove('hidden');
+      }
+
+      function handlePrint() {
+        if (window.liff && liff.isInClient()) {
+          MesatiUI.showToast('เบราว์เซอร์ใน LINE ไม่รองรับการพิมพ์โดยตรง กรุณากด "เปิดในเบราว์เซอร์ภายนอก" ด้านล่าง', 'info', 5000);
+          el.liffPrintHint.classList.remove('hidden');
+          return;
+        }
+        window.print();
+      }
+
+      function openInExternalBrowser() {
+        if (window.liff && typeof liff.openWindow === 'function') {
+          liff.openWindow({ url: window.location.href, external: true });
+        } else {
+          window.open(window.location.href, '_blank', 'noopener');
+        }
+      }
+
+      function handleDesktopKeydown(e) {
+        if (el.pinSection.classList.contains('hidden')) return;
+        if (!isSessionReady || isVerifying) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          appendPin(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          backspacePin();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          clearPin();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          verifyPinAndLoadSlip();
+        }
+      }
+
+      async function initSlipPage() {
+        mountStaticIcons();
+
+        el.pinKeypad.addEventListener('click', function (e) {
+          const btn = e.target.closest('button');
+          if (!btn || btn.disabled) return;
+          const digit = btn.getAttribute('data-digit');
+          const action = btn.getAttribute('data-pin-action');
+          if (digit !== null) appendPin(digit);
+          else if (action === 'clear') clearPin();
+          else if (action === 'backspace') backspacePin();
+        });
+
+        el.pinForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          verifyPinAndLoadSlip();
+        });
+
+        document.addEventListener('keydown', handleDesktopKeydown);
+
+        el.periodSelect.addEventListener('change', function () {
+          const idx = Number(el.periodSelect.value);
+          if (currentSlips[idx]) renderSlipData(currentSlips[idx]);
+        });
+
+        el.btnPrivacy.addEventListener('click', function () {
+          isAmountHidden = !isAmountHidden;
+          updatePrivacyToggleUi();
+          if (currentSlipData) renderSlipData(currentSlipData);
+        });
+
+        el.btnSendLine.addEventListener('click', sendSlipToLineChat);
+        el.btnPrint.addEventListener('click', handlePrint);
+        el.btnLock.addEventListener('click', lockSlip);
+        el.btnOpenExternal.addEventListener('click', openInExternalBrowser);
+
+        try {
+          const session = await MesatiSession.init({ requireRegistered: true });
+          if (session.redirecting) return;
+
+          currentUserId = session.userId || '';
+          if (session.emp) {
+            currentEmp = session.emp;
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
+            el.empBadge.textContent = session.emp.empId || 'พนักงาน';
+            el.userSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
+          } else if (session.profile && session.profile.displayName) {
+            el.userSub.textContent = 'บัญชี LINE: ' + session.profile.displayName;
+          }
+
+          isSessionReady = true;
+          enablePinControls();
+        } catch (err) {
+          el.userSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
+          el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
+          el.empBadge.textContent = 'ออฟไลน์';
+          el.btnVerify.disabled = true;
+          el.btnVerify.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
+          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+        }
+      }
+
+      initSlipPage();
+    })();
   </script>
 </body>
 </html>

@@ -2,250 +2,600 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4B400">
   <title>MESATI — Smart HR System</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.min.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="js/ui.js"></script>
+  <script src="js/liff-session.js"></script>
   <style>
-    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
+    .ms-hero-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-top: 4px solid var(--brand-500);
+      border-radius: var(--radius-2xl);
+      padding: 20px;
+      box-shadow: var(--shadow-md);
+    }
+    .ms-avatar-wrap {
+      width: 46px;
+      height: 46px;
+      border-radius: var(--radius-full);
+      border: 2px solid var(--brand-500);
+      background: var(--brand-50);
+      color: var(--brand-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .ms-avatar-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .ms-service-tile {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 60px;
+      padding: 12px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-default);
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      text-decoration: none;
+      text-align: left;
+      width: 100%;
+      cursor: pointer;
+      transition: background-color var(--duration-fast) var(--ease-out),
+                  border-color var(--duration-fast) var(--ease-out),
+                  transform var(--duration-fast) var(--ease-out);
+    }
+    .ms-service-tile:hover:not(:disabled) {
+      background-color: var(--bg-surface);
+      border-color: var(--brand-500);
+    }
+    .ms-service-tile:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .ms-service-tile:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .ms-service-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ms-step-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+      background-color: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      transition: background-color var(--duration-base) var(--ease-out),
+                  border-color var(--duration-base) var(--ease-out),
+                  color var(--duration-base) var(--ease-out);
+    }
+    .ms-step-row.is-active {
+      background-color: var(--brand-50);
+      border-color: var(--brand-500);
+      color: var(--brand-ink);
+      font-weight: 600;
+    }
+    .ms-step-row.is-done {
+      background-color: var(--status-success-bg);
+      border-color: var(--status-success-border);
+      color: var(--status-success-text);
+      font-weight: 500;
+    }
+    .ms-step-row.is-error {
+      background-color: var(--status-danger-bg);
+      border-color: var(--status-danger-border);
+      color: var(--status-danger-text);
+      font-weight: 600;
+    }
+    .ms-step-indicator {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-full);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+    }
+    .ms-step-row.is-active .ms-step-indicator {
+      background-color: var(--brand-500);
+      border-color: var(--brand-500);
+      color: var(--brand-ink);
+    }
+    .ms-step-row.is-done .ms-step-indicator {
+      background-color: var(--status-success-solid);
+      border-color: var(--status-success-solid);
+      color: #FFFFFF;
+    }
+    .ms-step-row.is-error .ms-step-indicator {
+      background-color: var(--status-danger-solid);
+      border-color: var(--status-danger-solid);
+      color: #FFFFFF;
+    }
+    #clock-modal.hidden {
+      display: none !important;
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+<body class="ms-page has-bottom-nav">
 
-  <!-- Header โปรไฟล์พนักงาน -->
-  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <img id="avatar" src="https://via.placeholder.com/50" class="w-12 h-12 rounded-full border-2 border-emerald-500 object-cover">
-        <div>
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">MESATI • Smart HR</p>
-          <h1 id="emp-name" class="text-base font-semibold text-slate-800">กำลังโหลดข้อมูล...</h1>
-          <span id="emp-id-badge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full hidden"></span>
+  <!-- Sticky Top Header -->
+  <header class="ms-header">
+    <div class="ms-header-inner">
+      <div class="ms-header-left">
+        <div id="avatar-wrap" class="ms-avatar-wrap" aria-hidden="true">
+          <img id="avatar" alt="" class="hidden">
+          <span id="avatar-fallback">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </span>
+        </div>
+        <div class="min-w-0">
+          <p class="text-xs font-semibold uppercase tracking-wider text-brand-sub leading-tight flex items-center gap-1.5">
+            <span class="inline-block w-2 h-2 rounded-full bg-brand-primary shrink-0" aria-hidden="true"></span>
+            <span>MESATI • Smart HR</span>
+          </p>
+          <h1 id="emp-name" class="ms-header-title">กำลังเชื่อมต่อ...</h1>
+          <span id="emp-id-badge" class="hidden inline-block mt-0.5 text-xs font-semibold bg-brand-secondary/35 border border-brand-primary/50 text-brand-ink px-2.5 py-0.5 rounded-full"></span>
         </div>
       </div>
-      <div class="text-right">
-        <div id="clock" class="text-xl font-bold text-slate-800 tracking-tight">00:00:00</div>
-        <div id="date-display" class="text-xs text-slate-400">-</div>
+
+      <div class="text-right shrink-0">
+        <div id="clock" class="text-lg font-bold text-brand-ink tracking-tight tabular-nums leading-tight">--:--:--</div>
+        <div id="date-display" class="text-xs text-brand-muted leading-snug">-</div>
       </div>
     </div>
+  </header>
 
-    <!-- การ์ดสรุปสถิติเดือนนี้ (Section 08: My Attendance) -->
-    <div id="stats-card" class="grid grid-cols-4 gap-2 mt-5 hidden">
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">วันทำงาน</p>
-        <p class="text-sm font-bold text-slate-800 mt-0.5"><span id="stat-days">0</span> <span class="text-[10px] font-normal text-slate-500">วัน</span></p>
-      </div>
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">Early Bird</p>
-        <p class="text-sm font-bold text-emerald-600 mt-0.5"><span id="stat-early">0</span> <span class="text-[10px] font-normal text-slate-500">ครั้ง ☀️</span></p>
-      </div>
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">Late</p>
-        <p class="text-sm font-bold text-rose-500 mt-0.5"><span id="stat-late-count">0</span> <span class="text-[9px] font-normal text-slate-500">(<span id="stat-late-mins">0</span>น.)</span></p>
-      </div>
-      <div class="bg-slate-50 p-2 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">Extra Effort</p>
-        <p class="text-sm font-bold text-amber-500 mt-0.5"><span id="stat-extra">0</span> <span class="text-[10px] font-normal text-slate-500">ครั้ง 💛</span></p>
-      </div>
-    </div>
+  <!-- Main Content -->
+  <main class="ms-container py-4 space-y-4">
 
-    <!-- แถบแสดงสถานะพิกัด GPS (Geofencing Status) -->
-    <div id="gps-status-card" class="mt-3 p-3 rounded-2xl border border-slate-100 bg-slate-50 flex items-center justify-between hidden">
-      <div class="flex items-center space-x-2.5">
-        <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
-        <div>
-          <p id="gps-status-title" class="text-xs font-semibold text-slate-700">กำลังตรวจสอบพิกัด GPS...</p>
-          <p id="gps-status-detail" class="text-[11px] text-slate-400">โหมดการทำงาน: <span id="work-mode-label">Office</span></p>
-        </div>
-      </div>
-      <button onclick="checkUserLocation()" class="text-[11px] font-medium text-emerald-600 bg-white border border-slate-200 px-2.5 py-1 rounded-xl hover:bg-slate-100 transition">
-        📍 เช็กพิกัด
-      </button>
-    </div>
-  </div>
-
-  <!-- พื้นที่ทำงานหลัก -->
-  <div class="p-6 flex-1 flex flex-col justify-center">
-    
-    <!-- ฟอร์มผูกบัญชีครั้งแรก (Section 02) -->
-    <div id="bind-section" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 hidden">
-      <h2 class="text-lg font-semibold text-slate-800 mb-1">ลงทะเบียนพนักงาน MESATI</h2>
-      <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสพนักงานเพื่อเชื่อมบัญชี LINE กับข้อมูลพนักงาน (ไม่ต้อง Login ใหม่ในครั้งถัดไป)</p>
-      <input type="text" id="input-emp-id" placeholder="เช่น EMP01" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500 text-center uppercase font-semibold mb-3">
-      <button onclick="bindAccount()" id="btn-bind" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-medium py-3.5 rounded-xl transition">ยืนยันรหัสพนักงาน</button>
-    </div>
-
-    <!-- กล่องแจ้งเตือนสถานะ / ข้อความ Smart Messaging -->
-    <div id="alert-box" class="mb-4 p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
-
-    <!-- กล่องแจ้งเตือนกรณีลืม Check-in แต่สแกน Check-out (Section 6.2) -->
-    <div id="missing-checkin-box" class="mb-4 bg-amber-50 border border-amber-200 p-4 rounded-3xl space-y-2.5 hidden">
-      <p class="text-xs font-bold text-amber-800">⚠️ เช็กเอาต์สำเร็จ แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?</p>
-      <div class="grid grid-cols-1 gap-2 pt-1">
-        <a href="correction.html?mode=missing_in" class="bg-amber-600 text-white text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
-          ☀️ ลืมเช็กอิน — ระบุเวลาเข้างานจริง
-        </a>
-        <a href="leave.html" class="bg-white text-slate-700 border border-amber-200 text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
-          📝 วันนี้ฉันลา — เข้าสู่หน้าระบบแจ้งลา
-        </a>
-        <a href="correction.html" class="bg-white text-slate-700 border border-amber-200 text-xs font-semibold py-2.5 px-4 rounded-xl text-center">
-          ✏️ ขอแก้ไขข้อมูล — ระบุรายละเอียดเพิ่มเติม
-        </a>
-      </div>
-    </div>
-
-    <!-- เมนูหลักพนักงานครบ 6 ปุ่มตาม Section 09 & 17 (LINE Rich Menu & Functional Boundaries) -->
-    <div id="checkin-section" class="hidden space-y-4">
-      <div class="grid grid-cols-2 gap-3.5">
-        <button id="btn-checkin" onclick="submitClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-4 rounded-3xl shadow-md shadow-emerald-100 flex flex-col items-center justify-center space-y-1">
-          <div class="w-10 h-10 bg-white/20 rounded-2xl flex items-center justify-center text-xl">☀️</div>
-          <span class="font-semibold text-sm">Check-in (เข้างาน)</span>
-          <span class="text-[10px] text-emerald-100">เวลาเริ่มงาน 10.00 น.</span>
-        </button>
-
-        <button id="btn-checkout" onclick="submitClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-4 rounded-3xl shadow-md shadow-rose-100 flex flex-col items-center justify-center space-y-1">
-          <div class="w-10 h-10 bg-white/20 rounded-2xl flex items-center justify-center text-xl">🌙</div>
-          <span class="font-semibold text-sm">Check-out (เลิกงาน)</span>
-          <span class="text-[10px] text-rose-100">เวลาเลิกงาน 18.00 น.</span>
-        </button>
-      </div>
-
-      <!-- 6 ปุ่มหลักตามตาราง Section 09: LINE Rich Menu & Section 25: LINE vs Web -->
-      <div class="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm space-y-2.5">
+    <!-- Skeleton Loading State (shown during LIFF/GAS init) -->
+    <section id="loading-skeleton" aria-label="กำลังโหลดข้อมูล" aria-busy="true" class="space-y-4">
+      <div class="ms-card space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">บริการพนักงาน (LINE & Web Self-Service)</h3>
-          <button onclick="openLineQrScanner()" class="text-[11px] font-semibold text-emerald-600 hover:underline">📷 สแกน QR Code</button>
+          <div class="space-y-2 w-2/3">
+            <div class="ms-skeleton ms-skeleton-text w-24"></div>
+            <div class="ms-skeleton h-6 w-44"></div>
+          </div>
+          <div class="ms-skeleton h-7 w-20 rounded-full"></div>
+        </div>
+        <div class="ms-skeleton h-13 w-full rounded-2xl" style="height:52px;"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="ms-skeleton h-16 rounded-2xl"></div>
+          <div class="ms-skeleton h-16 rounded-2xl"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="ms-card space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-16"></div>
+          <div class="ms-skeleton h-7 w-20"></div>
+        </div>
+        <div class="ms-card space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-20"></div>
+          <div class="ms-skeleton h-7 w-16"></div>
+        </div>
+        <div class="ms-card space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-16"></div>
+          <div class="ms-skeleton h-7 w-24"></div>
+        </div>
+        <div class="ms-card space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-20"></div>
+          <div class="ms-skeleton h-7 w-16"></div>
+        </div>
+      </div>
+
+      <div class="ms-card space-y-3">
+        <div class="ms-skeleton ms-skeleton-text w-36"></div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="ms-skeleton h-15 rounded-xl" style="height:60px;"></div>
+          <div class="ms-skeleton h-15 rounded-xl" style="height:60px;"></div>
+          <div class="ms-skeleton h-15 rounded-xl" style="height:60px;"></div>
+          <div class="ms-skeleton h-15 rounded-xl" style="height:60px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Friendly Init Error Card with Retry -->
+    <section id="init-error-card" class="hidden ms-card text-center space-y-4 py-8" role="alert">
+      <div id="init-error-icon" class="w-14 h-14 mx-auto rounded-full bg-rose-50 text-rose-700 flex items-center justify-center"></div>
+      <div class="space-y-1.5">
+        <h2 class="text-base font-semibold text-brand-ink">ไม่สามารถเชื่อมต่อระบบได้</h2>
+        <p id="init-error-msg" class="text-sm text-brand-muted">กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง</p>
+      </div>
+      <button type="button" id="btn-retry-init" onclick="retryInit()" class="ms-btn ms-btn-primary ms-btn-block">
+        ลองเชื่อมต่อใหม่อีกครั้ง
+      </button>
+    </section>
+
+    <!-- First-Time Account Binding Form -->
+    <section id="bind-section" class="hidden ms-card ms-card-accent space-y-4" aria-labelledby="bind-heading">
+      <div class="space-y-1">
+        <h2 id="bind-heading" class="text-lg font-semibold text-brand-ink">ลงทะเบียนพนักงาน MESATI</h2>
+        <p class="text-sm text-brand-muted">กรอกรหัสพนักงานเพื่อเชื่อมบัญชี LINE กับข้อมูลพนักงานของคุณ (เชื่อมต่อครั้งเดียว ไม่ต้องเข้าสู่ระบบใหม่)</p>
+      </div>
+      <form id="bind-form" class="space-y-4" novalidate>
+        <div class="ms-field">
+          <label for="input-emp-id" class="ms-label">รหัสพนักงาน (Employee ID)</label>
+          <input
+            type="text"
+            id="input-emp-id"
+            name="empId"
+            autocomplete="username"
+            autocapitalize="characters"
+            placeholder="เช่น EMP01"
+            required
+            class="ms-input text-center uppercase font-semibold tracking-wide"
+          >
+          <p id="bind-error-text" class="ms-field-error hidden" role="alert"></p>
+        </div>
+        <button type="submit" id="btn-bind" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
+          ยืนยันรหัสพนักงาน
+        </button>
+      </form>
+    </section>
+
+    <!-- Missing Check-in Recovery Card -->
+    <section id="missing-checkin-box" class="hidden rounded-3xl bg-brand-50 border border-brand-primary p-4 space-y-3" role="status">
+      <div class="flex items-start gap-2.5">
+        <span id="missing-checkin-icon" class="text-brand-ink shrink-0 mt-0.5"></span>
+        <p class="text-sm font-semibold text-brand-ink leading-snug">
+          เช็กเอาต์สำเร็จ แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?
+        </p>
+      </div>
+      <div class="grid grid-cols-1 gap-2">
+        <a href="correction.html?mode=missing_in" class="ms-btn ms-btn-primary ms-btn-block">
+          ลืมเช็กอิน — ระบุเวลาเข้างานจริง
+        </a>
+        <a href="leave.html" class="ms-btn ms-btn-secondary ms-btn-block">
+          วันนี้ฉันลา — เข้าสู่หน้าระบบแจ้งลา
+        </a>
+        <a href="correction.html" class="ms-btn ms-btn-secondary ms-btn-block">
+          ขอแก้ไขข้อมูล — ระบุรายละเอียดเพิ่มเติม
+        </a>
+      </div>
+    </section>
+
+    <!-- Main Employee Dashboard -->
+    <div id="checkin-section" class="hidden space-y-4">
+
+      <!-- Smart Today's Status Hero Card -->
+      <section class="ms-hero-card space-y-4" aria-labelledby="today-status-heading">
+        <div class="flex items-start justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <p class="text-xs font-semibold text-brand-sub">สถานะการลงเวลาวันนี้</p>
+            <h2 id="today-status-heading" class="text-lg font-bold text-brand-ink leading-snug">ยังไม่ได้ลงเวลาเข้างาน</h2>
+            <p id="today-status-sub" class="text-xs text-brand-muted tabular-nums">เวลาทำงานปกติ 10.00–18.00 น.</p>
+          </div>
+          <div id="today-status-badge" class="shrink-0"></div>
+        </div>
+
+        <!-- Prominent Thumb-Zone Primary CTA: QR Scan -->
+        <button type="button" id="btn-scan-qr" onclick="openLineQrScanner()" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block shadow-sm">
+          <span id="icon-scan-qr" class="inline-flex"></span>
+          <span>สแกน QR ลงเวลา</span>
+        </button>
+
+        <!-- Contextual Check-in / Check-out Actions -->
+        <div class="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            id="btn-checkin"
+            onclick="submitClock('เข้างาน')"
+            class="min-h-[68px] p-3.5 rounded-2xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-xs"
+          >
+            <span class="inline-flex items-center gap-1.5 font-semibold text-sm">
+              <span id="icon-checkin" class="inline-flex"></span>
+              <span>เข้างาน</span>
+            </span>
+            <span id="schedule-start-label" class="text-xs text-emerald-50 tabular-nums">เริ่มงาน 10.00 น.</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-checkout"
+            onclick="submitClock('ออกงาน')"
+            class="min-h-[68px] p-3.5 rounded-2xl border border-rose-600 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-xs"
+          >
+            <span class="inline-flex items-center gap-1.5 font-semibold text-sm">
+              <span id="icon-checkout" class="inline-flex"></span>
+              <span>เลิกงาน</span>
+            </span>
+            <span id="schedule-end-label" class="text-xs text-rose-50 tabular-nums">เลิกงาน 18.00 น.</span>
+          </button>
+        </div>
+
+        <!-- Compact GPS Geofence Status Bar -->
+        <div id="gps-status-card" class="hidden rounded-2xl bg-brand-surface border border-brand-divider p-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-brand-primary animate-pulse shrink-0" aria-hidden="true"></span>
+            <div class="min-w-0">
+              <p id="gps-status-title" class="text-xs font-semibold text-brand-ink truncate">กำลังตรวจสอบพิกัด GPS...</p>
+              <p id="gps-status-detail" class="text-xs text-brand-muted truncate">โหมดการทำงาน: <span id="work-mode-label">Office</span></p>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="btn-check-gps"
+            onclick="checkUserLocation()"
+            class="ms-btn ms-btn-secondary shrink-0 px-3 text-xs"
+            style="min-height:44px;"
+          >
+            <span id="icon-gps-btn" class="inline-flex text-brand-ink"></span>
+            <span>เช็กพิกัด</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Monthly Attendance Stats (Roomy 2x2 Grid) -->
+      <section id="stats-card" class="hidden ms-card space-y-3" aria-labelledby="stats-heading">
+        <h2 id="stats-heading" class="ms-section-title mb-0">สถิติการลงเวลาเดือนนี้</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl bg-brand-surface border border-brand-divider p-3.5">
+            <p class="text-xs font-medium text-brand-muted">วันทำงาน</p>
+            <p class="mt-1 text-xl font-bold text-brand-ink tabular-nums">
+              <span id="stat-days">0</span>
+              <span class="text-xs font-normal text-brand-muted">วัน</span>
+            </p>
+          </div>
+          <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5">
+            <p class="text-xs font-medium text-emerald-800">Early Bird</p>
+            <p class="mt-1 text-xl font-bold text-emerald-700 tabular-nums">
+              <span id="stat-early">0</span>
+              <span class="text-xs font-normal text-emerald-800">ครั้ง</span>
+            </p>
+          </div>
+          <div class="rounded-2xl bg-rose-50/70 border border-rose-200 p-3.5">
+            <p class="text-xs font-medium text-rose-800">มาสาย (Late)</p>
+            <p class="mt-1 text-xl font-bold text-rose-700 tabular-nums">
+              <span id="stat-late-count">0</span>
+              <span class="text-xs font-normal text-rose-800">ครั้ง (<span id="stat-late-mins">0</span> น.)</span>
+            </p>
+          </div>
+          <div class="rounded-2xl bg-brand-50 border border-brand-200 p-3.5">
+            <p class="text-xs font-medium text-brand-sub">Extra Effort</p>
+            <p class="mt-1 text-xl font-bold text-brand-ink tabular-nums">
+              <span id="stat-extra">0</span>
+              <span class="text-xs font-normal text-brand-sub">ครั้ง</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Employee Self-Service Grid (6 Services) -->
+      <section class="ms-card space-y-3" aria-labelledby="services-heading">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="services-heading" class="ms-section-title mb-0">บริการพนักงาน</h2>
+          <span class="text-xs text-brand-muted">LINE &amp; Web</span>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
-          <!-- ปุ่ม 2: WFH -->
-          <a href="wfh.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-emerald-100 text-emerald-700 rounded-xl flex items-center justify-center text-base">🏠</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">WFH</p>
-              <p class="text-[10px] text-slate-400">ลงเวลา / ขออนุญาต WFH</p>
+          <!-- WFH -->
+          <a href="wfh.html" class="ms-service-tile">
+            <span id="svc-icon-wfh" class="ms-service-icon bg-brand-100 text-brand-ink"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-brand-ink leading-tight">WFH</p>
+              <p class="text-xs text-brand-muted truncate">ลงเวลา / ขออนุญาต</p>
             </div>
           </a>
 
-          <!-- ปุ่ม 3: Leave Request (แสดง Smart Message 3 ประเภทการลาในแชท LINE -> กดแล้วเปิด Web App) -->
-          <button onclick="sendLeaveRequestCardToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
-            <div class="w-9 h-9 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center text-base">📝</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">Leave Request</p>
-              <p class="text-[10px] text-slate-400">เลือกประเภทลา / ยื่นใบลา</p>
+          <!-- Leave Request -->
+          <button type="button" id="btn-svc-leave-req" onclick="sendLeaveRequestCardToLine(this)" class="ms-service-tile">
+            <span id="svc-icon-leave" class="ms-service-icon bg-brand-100 text-brand-ink"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-brand-ink leading-tight">แจ้งลางาน</p>
+              <p class="text-xs text-brand-muted truncate">เลือกประเภทลา</p>
             </div>
           </button>
 
-          <!-- ปุ่ม 4: Leave Balance (ส่งผลกลับเป็น LINE Message โดยตรง ตาม Section 7.4) -->
-          <button onclick="sendLeaveBalanceToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
-            <div class="w-9 h-9 bg-sky-100 text-sky-700 rounded-xl flex items-center justify-center text-base">💬</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">Leave Balance</p>
-              <p class="text-[10px] text-slate-400">ส่งวันลาคงเหลือเข้า LINE</p>
+          <!-- Leave Balance -->
+          <button type="button" id="btn-svc-leave-bal" onclick="sendLeaveBalanceToLine(this)" class="ms-service-tile">
+            <span id="svc-icon-balance" class="ms-service-icon bg-sky-50 text-sky-700"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-brand-ink leading-tight">วันลาคงเหลือ</p>
+              <p class="text-xs text-brand-muted truncate">ส่งเข้าแชท LINE</p>
             </div>
           </button>
 
-          <!-- ปุ่ม 5: My Attendance (ส่งสถิติรายเดือนเข้า LINE Message โดยตรง ตาม Section 08) -->
-          <button onclick="sendMyAttendanceToLine()" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5 text-left">
-            <div class="w-9 h-9 bg-indigo-100 text-indigo-700 rounded-xl flex items-center justify-center text-base">📊</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">My Attendance</p>
-              <p class="text-[10px] text-slate-400">ส่งสถิติเดือนนี้เข้า LINE</p>
+          <!-- My Attendance -->
+          <button type="button" id="btn-svc-attendance" onclick="sendMyAttendanceToLine(this)" class="ms-service-tile">
+            <span id="svc-icon-attendance" class="ms-service-icon bg-indigo-50 text-indigo-700"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-brand-ink leading-tight">สถิติของฉัน</p>
+              <p class="text-xs text-brand-muted truncate">ส่งสรุปเข้า LINE</p>
             </div>
           </button>
 
-          <!-- ปุ่ม 6: Correction (Web App แจ้งลืมลงเวลา/ขอแก้ไขข้อมูล ตาม Section 6.5) -->
-          <a href="correction.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-rose-100 text-rose-700 rounded-xl flex items-center justify-center text-base">🛠️</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">Correction</p>
-              <p class="text-[10px] text-slate-400">แจ้งลืมลงเวลา / แก้เวลา</p>
+          <!-- Correction -->
+          <a href="correction.html" class="ms-service-tile">
+            <span id="svc-icon-correction" class="ms-service-icon bg-rose-50 text-rose-700"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-brand-ink leading-tight">แก้เวลา</p>
+              <p class="text-xs text-brand-muted truncate">แจ้งลืมลงเวลา</p>
             </div>
           </a>
 
-          <!-- ปุ่มเสริม: e-Slip สลิปเงินเดือนดิจิทัล -->
-          <a href="slip.html" class="bg-slate-50 hover:bg-slate-100 active:scale-95 transition p-3 rounded-2xl border border-slate-100 flex items-center space-x-2.5">
-            <div class="w-9 h-9 bg-purple-100 text-purple-700 rounded-xl flex items-center justify-center text-base">💳</div>
-            <div>
-              <p class="text-xs font-semibold text-slate-800">e-Slip</p>
-              <p class="text-[10px] text-slate-400">ดูสลิปเงินเดือน (PIN)</p>
+          <!-- e-Slip -->
+          <a href="slip.html" class="ms-service-tile">
+            <span id="svc-icon-slip" class="ms-service-icon bg-purple-50 text-purple-700"></span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-brand-ink leading-tight">สลิปเงินเดือน</p>
+              <p class="text-xs text-brand-muted truncate">ดู e-Slip (PIN)</p>
             </div>
           </a>
         </div>
 
-        <!-- กล่องเลือกประเภทการลาบนหน้าจอ (แสดงเมื่อกด Leave Request เพื่อให้กดเข้าหน้าเว็บได้ทันทีควบคู่กับการ์ดในแชท) -->
-        <div id="leave-request-chooser" class="hidden mt-3 pt-3 border-t border-slate-100 space-y-2">
-          <div class="flex items-center justify-between">
+        <!-- Inline Leave Request Chooser -->
+        <div id="leave-request-chooser" class="hidden mt-3 pt-3 border-t border-brand-divider space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
             <div>
-              <p class="text-xs font-bold text-slate-800">Leave Request</p>
-              <p class="text-[11px] text-slate-500">เลือกประเภทการลาที่ต้องการยื่นคำร้อง</p>
+              <p class="text-sm font-semibold text-brand-ink">เลือกประเภทการลา</p>
+              <p class="text-xs text-brand-muted">แตะประเภทที่ต้องการเพื่อเปิดแบบฟอร์มยื่นใบลา</p>
             </div>
-            <button onclick="document.getElementById('leave-request-chooser').classList.add('hidden')" class="text-[11px] text-slate-400 hover:text-slate-600">✕ ปิด</button>
+            <button
+              type="button"
+              onclick="document.getElementById('leave-request-chooser').classList.add('hidden')"
+              class="ms-btn ms-btn-ghost px-3 text-xs"
+              style="min-height:44px; min-width:44px;"
+              aria-label="ปิดตัวเลือกประเภทการลา"
+            >
+              <span id="icon-close-leave" class="inline-flex"></span>
+              <span>ปิด</span>
+            </button>
           </div>
-          <div class="space-y-1.5">
-            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%81%E0%B8%B4%E0%B8%88" class="block w-full p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 transition">
-              ลากิจ — Personal Leave
+          <div class="space-y-2">
+            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%81%E0%B8%B4%E0%B8%88" class="ms-btn ms-btn-secondary ms-btn-block justify-between">
+              <span>ลากิจ — Personal Leave</span>
+              <span class="text-brand-accent" aria-hidden="true">→</span>
             </a>
-            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%9B%E0%B9%88%E0%B8%A7%E0%B8%A2" class="block w-full p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 transition">
-              ลาป่วย — Sick Leave
+            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%9B%E0%B9%88%E0%B8%A7%E0%B8%A2" class="ms-btn ms-btn-secondary ms-btn-block justify-between">
+              <span>ลาป่วย — Sick Leave</span>
+              <span class="text-brand-accent" aria-hidden="true">→</span>
             </a>
-            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%9E%E0%B8%B1%E0%B8%81%E0%B8%A3%E0%B9%89%E0%B8%AD%E0%B8%99" class="block w-full p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 transition">
-              ลาพักร้อน — Annual Leave
+            <a href="leave.html?type=%E0%B8%A5%E0%B8%B2%E0%B8%9E%E0%B8%B1%E0%B8%81%E0%B8%A3%E0%B9%89%E0%B8%AD%E0%B8%99" class="ms-btn ms-btn-secondary ms-btn-block justify-between">
+              <span>ลาพักร้อน — Annual Leave</span>
+              <span class="text-brand-accent" aria-hidden="true">→</span>
             </a>
           </div>
-          <p class="text-[10px] text-slate-400">ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด</p>
+        </div>
+      </section>
+
+      <!-- Role Links: Project Leader & Admin -->
+      <a id="leader-qr-link" href="location-qr.html" class="hidden min-h-[60px] bg-brand-primary hover:bg-brand-secondary text-brand-ink p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm transition">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="icon-leader-qr" class="w-10 h-10 rounded-xl bg-brand-ink/10 text-brand-ink flex items-center justify-center shrink-0"></span>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold leading-snug text-brand-ink">On Location QR — ออกกองถ่าย</p>
+            <p class="text-xs text-brand-sub truncate">สร้าง QR Code มือถือกำหนดชื่อโปรเจกต์และเวลานัดหมาย</p>
+          </div>
+        </div>
+        <span id="icon-leader-arrow" class="shrink-0 text-brand-ink"></span>
+      </a>
+
+      <a id="admin-link" href="admin.html" class="hidden min-h-[60px] bg-brand-ink hover:bg-brand-sub text-white p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm transition">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="icon-admin-dash" class="w-10 h-10 rounded-xl bg-brand-primary/20 text-brand-primary flex items-center justify-center shrink-0"></span>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold leading-snug">MESATI Admin Web Dashboard</p>
+            <p class="text-xs text-brand-divider truncate">Daily Overview, จัดการพนักงาน, อนุมัติคำร้อง &amp; Export</p>
+          </div>
+        </div>
+        <span id="icon-admin-arrow" class="shrink-0 text-brand-primary"></span>
+      </a>
+
+      <!-- Recent Attendance Logs -->
+      <section class="ms-card space-y-3" aria-labelledby="recent-heading">
+        <h2 id="recent-heading" class="ms-section-title mb-0">ประวัติการลงเวลาล่าสุดของคุณ</h2>
+        <div id="recent-list" class="divide-y divide-brand-divider">
+          <p class="text-sm text-brand-muted text-center py-4">ยังไม่มีประวัติการลงเวลา</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="ms-container text-center py-4">
+    <p class="text-xs text-brand-muted">MESATI — Smart HR System • Simple, Friendly &amp; Flexible</p>
+  </footer>
+
+  <!-- Unified Employee Bottom Nav -->
+  <div id="bottom-nav-root"></div>
+
+  <!-- Step-Progress & Celebration Modal for Check-in / Check-out -->
+  <div id="clock-modal" class="hidden ms-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clock-modal-title">
+    <div class="ms-modal">
+      <div class="ms-modal-header">
+        <h3 id="clock-modal-title" class="ms-modal-title">กำลังลงเวลา...</h3>
+        <button type="button" id="clock-modal-close-x" onclick="closeClockModal()" class="hidden ms-btn ms-btn-ghost p-2" style="min-height:44px; min-width:44px;" aria-label="ปิดหน้าต่าง"></button>
+      </div>
+
+      <!-- Progress Steps View -->
+      <div id="clock-steps-view" class="space-y-2.5 mt-3">
+        <div id="step-gps" class="ms-step-row">
+          <span class="ms-step-indicator">1</span>
+          <span class="flex-1">กำลังจับพิกัด GPS</span>
+        </div>
+        <div id="step-geo" class="ms-step-row">
+          <span class="ms-step-indicator">2</span>
+          <span class="flex-1">ตรวจสอบพื้นที่เช็กอิน</span>
+        </div>
+        <div id="step-save" class="ms-step-row">
+          <span class="ms-step-indicator">3</span>
+          <span class="flex-1">บันทึกข้อมูลลงเวลา</span>
         </div>
       </div>
 
-      <!-- ปุ่มเปิด QR Code ออกกองถ่าย (สำหรับ Project Leader หรือ Admin - Section 4.2) -->
-      <a id="leader-qr-link" href="location-qr.html" class="hidden bg-amber-500 hover:bg-amber-600 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm transition">
-        <div class="flex items-center space-x-3">
-          <span class="text-lg">🎬</span>
-          <div>
-            <p class="text-xs font-semibold">On Location QR — สำหรับออกกองถ่าย</p>
-            <p class="text-[10px] text-amber-100">เปิด QR Code มือถือกำหนดชื่อโปรเจกต์และเวลานัดหมายเฉพาะกอง</p>
-          </div>
+      <!-- Celebration Success View -->
+      <div id="clock-success-view" class="hidden text-center space-y-4 py-2">
+        <div id="clock-success-icon" class="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center"></div>
+        <div class="space-y-1">
+          <p id="clock-success-badge" class="text-xs font-semibold uppercase tracking-wide text-emerald-700"></p>
+          <p id="clock-success-time" class="text-3xl font-bold text-brand-ink tabular-nums"></p>
         </div>
-        <span class="text-xs">→</span>
-      </a>
+        <p id="clock-success-msg" class="text-sm text-brand-sub whitespace-pre-line leading-relaxed bg-brand-surface border border-brand-divider rounded-2xl p-4"></p>
+        <div class="space-y-2 pt-1">
+          <button type="button" id="btn-clock-done" onclick="finishClockSuccess()" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
+            เสร็จสิ้น / ปิดหน้าต่าง
+          </button>
+        </div>
+      </div>
 
-      <!-- ปุ่มสำหรับ HR / Admin (แสดงเฉพาะ Role Admin / Super Admin) -->
-      <a id="admin-link" href="admin.html" class="hidden bg-slate-800 hover:bg-slate-900 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm transition">
-        <div class="flex items-center space-x-3">
-          <span class="text-lg">⚙️</span>
-          <div>
-            <p class="text-xs font-semibold">MESATI Admin Web Dashboard</p>
-            <p class="text-[10px] text-slate-300">Daily Overview, จัดการพนักงาน, อนุมัติคำร้อง & Export Excel</p>
-          </div>
+      <!-- Error & Recovery View -->
+      <div id="clock-error-view" class="hidden text-center space-y-4 py-2">
+        <div id="clock-error-icon" class="w-14 h-14 mx-auto rounded-full bg-rose-100 text-rose-700 flex items-center justify-center"></div>
+        <div class="space-y-1.5">
+          <h4 id="clock-error-heading" class="text-base font-semibold text-brand-ink">ไม่สามารถลงเวลาได้</h4>
+          <p id="clock-error-msg" class="text-sm text-brand-sub whitespace-pre-line leading-relaxed"></p>
         </div>
-        <span class="text-xs text-slate-300">→</span>
-      </a>
-
-      <!-- ประวัติล่าสุด -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-100">
-        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">ประวัติการลงเวลาล่าสุดของคุณ</h3>
-        <div id="recent-list" class="space-y-2.5 text-sm">
-          <p class="text-xs text-slate-400 text-center py-2">ยังไม่มีประวัติการลงเวลา</p>
-        </div>
+        <div id="clock-error-actions" class="space-y-2 pt-1"></div>
       </div>
     </div>
   </div>
 
-  <div class="text-center pb-4 text-[11px] text-slate-400">
-    MESATI — Smart HR System • Simple, Friendly & Flexible
-  </div>
-
   <script>
-    let currentUserId = "";
+    let currentUserId = '';
     let cachedUserStats = null;
+    let cachedEmp = null;
+    let lastClockType = 'เข้างาน';
+    let lastClockWasMissingIn = false;
+    let currentCoords = null;
+    let currentCoordsAt = 0;
+
     const urlParams = new URLSearchParams(window.location.search);
     const qrToken = urlParams.get('token');
     const branchParam = urlParams.get('branch') || (window.APP_CONFIG ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office');
     const workTypeParam = urlParams.get('workType') || 'Office';
     const autoTypeParam = urlParams.get('autoType');
-    // รองรับทั้ง ?quickView=..., ?chatAction=..., ?tab=..., ?menu=... จาก LINE Rich Menu
     const rawQuickAction = (urlParams.get('quickView') || urlParams.get('chatAction') || urlParams.get('tab') || urlParams.get('menu') || '').trim();
     const quickActionNorm = rawQuickAction.toLowerCase().replace(/[\s_-]+/g, '');
     const projStartParam = urlParams.get('projStart') || '';
@@ -258,20 +608,193 @@
       radius: (window.APP_CONFIG && window.APP_CONFIG.GEOFENCE) ? window.APP_CONFIG.GEOFENCE.RADIUS_METERS : 100
     };
 
-    let currentCoords = null;
+    // --- Helper: Format schedule HH:MM:SS -> HH.MM ---
+    function formatScheduleTime(timeStr, fallback) {
+      const raw = (timeStr && String(timeStr).length >= 5) ? String(timeStr).slice(0, 5) : fallback;
+      return raw.replace(':', '.');
+    }
 
-    setInterval(() => {
+    function getScheduleDisplay() {
+      const sched = (window.APP_CONFIG && window.APP_CONFIG.SCHEDULE) ? window.APP_CONFIG.SCHEDULE : {};
+      return {
+        start: formatScheduleTime(sched.WORK_START_TIME, '10:00'),
+        end: formatScheduleTime(sched.WORK_END_TIME, '18:00')
+      };
+    }
+
+    // --- Immediate Clock & Date Render ---
+    function updateClock() {
       const now = new Date();
-      document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
-      document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    }, 1000);
+      const clockEl = document.getElementById('clock');
+      const dateEl = document.getElementById('date-display');
+      if (clockEl) clockEl.textContent = now.toLocaleTimeString('th-TH', { hour12: false });
+      if (dateEl) dateEl.textContent = now.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // --- Mount Static SVG Icons & Bottom Nav ---
+    function hydrateStaticUI() {
+      const setIcon = function (id, name, cls) {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = MesatiUI.icon(name, cls || 'w-5 h-5');
+      };
+
+      setIcon('icon-scan-qr', 'qr-code', 'w-5 h-5');
+      setIcon('icon-checkin', 'log-in', 'w-4 h-4');
+      setIcon('icon-checkout', 'log-out', 'w-4 h-4');
+      setIcon('icon-gps-btn', 'map-pin', 'w-4 h-4');
+      setIcon('svc-icon-wfh', 'home', 'w-5 h-5');
+      setIcon('svc-icon-leave', 'calendar', 'w-5 h-5');
+      setIcon('svc-icon-balance', 'file-text', 'w-5 h-5');
+      setIcon('svc-icon-attendance', 'clock', 'w-5 h-5');
+      setIcon('svc-icon-correction', 'edit', 'w-5 h-5');
+      setIcon('svc-icon-slip', 'receipt', 'w-5 h-5');
+      setIcon('icon-close-leave', 'x', 'w-4 h-4');
+      setIcon('icon-leader-qr', 'camera', 'w-5 h-5');
+      setIcon('icon-leader-arrow', 'chevron-right', 'w-5 h-5');
+      setIcon('icon-admin-dash', 'settings', 'w-5 h-5');
+      setIcon('icon-admin-arrow', 'chevron-right', 'w-5 h-5');
+      setIcon('init-error-icon', 'alert-triangle', 'w-7 h-7');
+      setIcon('missing-checkin-icon', 'alert-triangle', 'w-5 h-5');
+      setIcon('clock-modal-close-x', 'x', 'w-5 h-5');
+      setIcon('clock-success-icon', 'check-circle', 'w-9 h-9');
+      setIcon('clock-error-icon', 'x-circle', 'w-7 h-7');
+
+      const sched = getScheduleDisplay();
+      const startEl = document.getElementById('schedule-start-label');
+      const endEl = document.getElementById('schedule-end-label');
+      if (startEl) startEl.textContent = 'เริ่มงาน ' + sched.start + ' น.';
+      if (endEl) endEl.textContent = 'เลิกงาน ' + sched.end + ' น.';
+
+      const modeLabel = document.getElementById('work-mode-label');
+      if (modeLabel) modeLabel.textContent = workTypeParam;
+
+      MesatiUI.renderBottomNav('home', '#bottom-nav-root');
+    }
+
+    function setAvatar(pictureUrl, displayName) {
+      const img = document.getElementById('avatar');
+      const fallback = document.getElementById('avatar-fallback');
+      const initial = displayName ? String(displayName).trim().charAt(0).toUpperCase() : '';
+      if (initial && fallback) {
+        fallback.textContent = initial;
+      }
+      if (pictureUrl && img) {
+        img.onload = function () {
+          img.classList.remove('hidden');
+          if (fallback) fallback.classList.add('hidden');
+        };
+        img.onerror = function () {
+          img.classList.add('hidden');
+          if (fallback) fallback.classList.remove('hidden');
+        };
+        img.src = pictureUrl;
+      }
+    }
 
     function getBaseAppUrl() {
       const path = window.location.origin + window.location.pathname;
       return path.replace(/\/[^\/]*$/, '');
     }
 
-    // สร้าง Flex Card สำหรับปุ่ม 3: Leave Request (โครงสร้างเดียวกับ Attendance Correction)
+    // --- Smart Today's Attendance Status Hero ---
+    function isLogFromToday(logDateStr) {
+      if (!logDateStr) return false;
+      const str = String(logDateStr).trim();
+      const now = new Date();
+      const isoToday = MesatiUI.getLocalIsoDate(now);
+      if (str.indexOf(isoToday) !== -1) return true;
+      const d = now.getDate();
+      const m = now.getMonth() + 1;
+      const y = now.getFullYear();
+      const yBE = y + 543;
+      const d2 = String(d).padStart(2, '0');
+      const m2 = String(m).padStart(2, '0');
+      const candidates = [
+        d2 + '/' + m2 + '/' + y,
+        d + '/' + m + '/' + y,
+        d2 + '/' + m2 + '/' + yBE,
+        d + '/' + m + '/' + yBE,
+        d2 + '-' + m2 + '-' + y
+      ];
+      return candidates.some(function (c) { return str.indexOf(c) !== -1; });
+    }
+
+    function updateTodayStatusHero(logs, overrideState) {
+      const heading = document.getElementById('today-status-heading');
+      const sub = document.getElementById('today-status-sub');
+      const badgeWrap = document.getElementById('today-status-badge');
+      const btnIn = document.getElementById('btn-checkin');
+      const btnOut = document.getElementById('btn-checkout');
+      const sched = getScheduleDisplay();
+
+      let todayIn = null;
+      let todayOut = null;
+
+      if (overrideState) {
+        todayIn = overrideState.inTime || null;
+        todayOut = overrideState.outTime || null;
+      } else if (Array.isArray(logs)) {
+        logs.forEach(function (log) {
+          if (isLogFromToday(log.date)) {
+            if (log.type === 'เข้างาน' && !todayIn) todayIn = log.time || '';
+            if (log.type === 'ออกงาน' && !todayOut) todayOut = log.time || '';
+          }
+        });
+      }
+
+      const mode = typeof window.getAutoQrModeByTime === 'function' ? window.getAutoQrModeByTime() : { type: 'เข้างาน' };
+
+      if (todayOut) {
+        heading.textContent = 'ลงเวลาครบแล้ววันนี้';
+        sub.textContent = todayIn
+          ? ('เข้างาน ' + todayIn + ' น. • เลิกงาน ' + todayOut + ' น.')
+          : ('เลิกงานเวลา ' + todayOut + ' น.');
+        badgeWrap.innerHTML = MesatiUI.renderStatusBadge('ปกติ');
+        styleClockButtons(btnIn, btnOut, 'neutral');
+      } else if (todayIn) {
+        heading.textContent = 'กำลังทำงานวันนี้';
+        sub.textContent = 'เช็กอินเมื่อ ' + todayIn + ' น. • เลิกงานปกติ ' + sched.end + ' น.';
+        badgeWrap.innerHTML = MesatiUI.renderStatusBadge('กำลังทำงาน');
+        styleClockButtons(btnIn, btnOut, 'checkout');
+      } else {
+        heading.textContent = 'ยังไม่ได้ลงเวลาเข้างาน';
+        sub.textContent = 'เวลาทำงานปกติ ' + sched.start + '–' + sched.end + ' น. (' + workTypeParam + ')';
+        badgeWrap.innerHTML = '<span class="ms-badge ms-badge-neutral">รอลงเวลา</span>';
+        styleClockButtons(btnIn, btnOut, mode.type === 'ออกงาน' ? 'checkout' : 'checkin');
+      }
+    }
+
+    function styleClockButtons(btnIn, btnOut, emphasis) {
+      if (!btnIn || !btnOut) return;
+      const activeIn = 'min-h-[68px] p-3.5 rounded-2xl border-2 border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-sm';
+      const mutedIn = 'min-h-[68px] p-3.5 rounded-2xl border border-brand-divider bg-white hover:bg-brand-surface active:scale-[0.98] text-brand-ink transition flex flex-col items-center justify-center gap-0.5 text-center';
+      const activeOut = 'min-h-[68px] p-3.5 rounded-2xl border-2 border-rose-600 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-sm';
+      const mutedOut = 'min-h-[68px] p-3.5 rounded-2xl border border-brand-divider bg-white hover:bg-brand-surface active:scale-[0.98] text-brand-ink transition flex flex-col items-center justify-center gap-0.5 text-center';
+
+      const startSub = document.getElementById('schedule-start-label');
+      const endSub = document.getElementById('schedule-end-label');
+
+      if (emphasis === 'checkin') {
+        btnIn.className = activeIn;
+        btnOut.className = mutedOut;
+        if (startSub) startSub.className = 'text-xs text-emerald-50 tabular-nums';
+        if (endSub) endSub.className = 'text-xs text-brand-muted tabular-nums';
+      } else if (emphasis === 'checkout') {
+        btnIn.className = mutedIn;
+        btnOut.className = activeOut;
+        if (startSub) startSub.className = 'text-xs text-brand-muted tabular-nums';
+        if (endSub) endSub.className = 'text-xs text-rose-50 tabular-nums';
+      } else {
+        btnIn.className = mutedIn;
+        btnOut.className = mutedOut;
+        if (startSub) startSub.className = 'text-xs text-brand-muted tabular-nums';
+        if (endSub) endSub.className = 'text-xs text-brand-muted tabular-nums';
+      }
+    }
+
+    // --- LINE Flex Message Builders (Preserved Contracts) ---
     function buildClientLeaveRequestFlexCard() {
       const baseUrl = getBaseAppUrl();
       return {
@@ -326,7 +849,7 @@
               },
               {
                 type: 'text',
-                text: 'ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด',
+                text: 'แตะประเภทการลาเพื่อเปิดแบบฟอร์มยื่นคำร้อง',
                 size: 'xs',
                 color: '#64748B',
                 wrap: true
@@ -337,7 +860,6 @@
       };
     }
 
-    // สร้าง Flex Card สำหรับปุ่ม 4: My Leave Balance (โครงสร้างเดียวกับ My Attendance + แสดงข้อมูลตามรูปตัวอย่าง)
     function buildClientLeaveBalanceFlexCard(quota, pendingDays) {
       const thaiYear = new Date().getFullYear() + 543;
       const q = quota || { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
@@ -409,7 +931,6 @@
       };
     }
 
-    // สร้าง Flex Card สำหรับปุ่ม 5: My Attendance
     function buildClientMyAttendanceFlexCard(statsObj) {
       const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
       const now = new Date();
@@ -503,27 +1024,27 @@
         geofenceConfig.lat = Number(serverGeo.lat);
         geofenceConfig.lng = Number(serverGeo.lng);
         geofenceConfig.radius = Number(serverGeo.radius || 100);
-        localStorage.setItem('cached_geofence', JSON.stringify(geofenceConfig));
+        try { localStorage.setItem('cached_geofence', JSON.stringify(geofenceConfig)); } catch (_) {}
         return;
       }
-      const cached = localStorage.getItem('cached_geofence');
-      if (cached) {
-        try {
+      try {
+        const cached = localStorage.getItem('cached_geofence');
+        if (cached) {
           const parsed = JSON.parse(cached);
           if (parsed.lat && parsed.lng) geofenceConfig = parsed;
-        } catch (e) {}
-      }
+        }
+      } catch (_) {}
     }
 
     function getCurrentGPSPosition() {
-      return new Promise((resolve, reject) => {
+      return new Promise(function (resolve, reject) {
         if (!navigator.geolocation) {
           reject(new Error('อุปกรณ์ของคุณไม่รองรับ GPS'));
           return;
         }
         navigator.geolocation.getCurrentPosition(
-          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-          err => {
+          function (pos) { resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }); },
+          function (err) {
             if (err.code === 1) {
               reject(new Error('กรุณากด "อนุญาต (Allow)" ให้แอปเข้าถึงตำแหน่งที่ตั้ง (Location/GPS) ก่อนลงเวลา'));
             } else {
@@ -535,322 +1056,421 @@
       });
     }
 
-    async function checkUserLocation() {
+    function updateGpsStatusUI(state, titleText, detailText) {
       const card = document.getElementById('gps-status-card');
       const dot = document.getElementById('gps-dot');
       const title = document.getElementById('gps-status-title');
       const detail = document.getElementById('gps-status-detail');
+      if (!card || !dot || !title || !detail) return;
 
       card.classList.remove('hidden');
-      dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-      title.innerText = 'กำลังดึงพิกัด GPS ปัจจุบัน...';
+      title.textContent = titleText;
+      detail.textContent = detailText;
+
+      if (state === 'ok') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+        title.className = 'text-xs font-semibold text-emerald-800 truncate';
+      } else if (state === 'error') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+        title.className = 'text-xs font-semibold text-rose-700 truncate';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-brand-primary animate-pulse shrink-0';
+        title.className = 'text-xs font-semibold text-brand-ink truncate';
+      }
+    }
+
+    async function checkUserLocation() {
+      const btn = document.getElementById('btn-check-gps');
+      updateGpsStatusUI('loading', 'กำลังดึงพิกัด GPS ปัจจุบัน...', 'โหมด: ' + workTypeParam + ' (' + branchParam + ')');
+      if (btn) btn.disabled = true;
 
       try {
         const pos = await getCurrentGPSPosition();
         currentCoords = pos;
+        currentCoordsAt = Date.now();
 
         if (workTypeParam === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
           const dist = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
           if (dist <= geofenceConfig.radius) {
-            dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-            title.innerText = `อยู่ในพื้นที่เช็กอิน (ห่าง ${dist} เมตร)`;
-            title.className = 'text-xs font-semibold text-emerald-700';
-            detail.innerText = `โหมด: ${workTypeParam} (${branchParam}) • รัศมีไม่เกิน ${geofenceConfig.radius} ม.`;
+            updateGpsStatusUI(
+              'ok',
+              'อยู่ในพื้นที่เช็กอิน (ห่าง ' + dist + ' เมตร)',
+              'โหมด: ' + workTypeParam + ' (' + branchParam + ') • รัศมีไม่เกิน ' + geofenceConfig.radius + ' ม.'
+            );
           } else {
-            dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-            title.innerText = `อยู่นอกพื้นที่เช็กอิน! (ห่าง ${dist.toLocaleString()} เมตร)`;
-            title.className = 'text-xs font-semibold text-rose-600';
-            detail.innerText = `ต้องอยู่ในรัศมีไม่เกิน ${geofenceConfig.radius} เมตรจากสำนักงาน`;
+            updateGpsStatusUI(
+              'error',
+              'อยู่นอกพื้นที่เช็กอิน (ห่าง ' + dist.toLocaleString() + ' เมตร)',
+              'ต้องอยู่ในรัศมีไม่เกิน ' + geofenceConfig.radius + ' เมตรจากสำนักงาน'
+            );
           }
         } else {
-          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-          title.innerText = `สัญญาณ GPS พร้อมใช้งาน (${workTypeParam})`;
-          title.className = 'text-xs font-semibold text-emerald-700';
-          detail.innerText = `สถานที่: ${branchParam} (${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)})`;
+          updateGpsStatusUI(
+            'ok',
+            'สัญญาณ GPS พร้อมใช้งาน (' + workTypeParam + ')',
+            'สถานที่: ' + branchParam + ' (' + pos.lat.toFixed(5) + ', ' + pos.lng.toFixed(5) + ')'
+          );
         }
         return pos;
       } catch (err) {
         currentCoords = null;
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-        title.innerText = 'ยังไม่ได้เปิด GPS หรือไม่อนุญาตตำแหน่ง';
-        title.className = 'text-xs font-semibold text-rose-600';
-        detail.innerText = err.message;
+        currentCoordsAt = 0;
+        updateGpsStatusUI('error', 'ยังไม่ได้เปิด GPS หรือไม่อนุญาตตำแหน่ง', err.message);
         return null;
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
-    // เปิดกล้องสแกน QR Code ผ่าน LINE LIFF (Section 09: Check-in / Out)
+    // --- LINE QR Scanner ---
     async function openLineQrScanner() {
-      if (liff.isInClient() && liff.scanCodeV2) {
+      if (window.liff && liff.isInClient() && liff.scanCodeV2) {
         try {
           const result = await liff.scanCodeV2();
           if (result && result.value) {
             window.location.href = result.value;
           }
         } catch (err) {
-          showAlert('ไม่สามารถเปิดกล้องสแกน QR ได้: ' + err.message, 'error');
+          MesatiUI.showToast('ไม่สามารถเปิดกล้องสแกน QR ได้: ' + err.message, 'error');
         }
       } else {
-        showAlert('💡 กรุณาเปิดกล้องสแกน QR Code จากแอป LINE บนมือถือเพื่อสแกนหน้าจอ Office หรือมือถือของ Project Leader', 'loading');
+        MesatiUI.showToast('กรุณาเปิดแอปผ่าน LINE บนมือถือเพื่อสแกน QR Code ที่หน้าจอ Office หรือมือถือของ Project Leader', 'info', 5000);
       }
     }
 
-    // ปุ่มที่ 3: ส่งการ์ด Leave Request (เลือกประเภทการลา 3 ตัวเลือก) เข้าแชท LINE ทันที + แสดงตัวเลือกบนหน้าจอ
-    async function sendLeaveRequestCardToLine() {
+    // --- Secondary Service Actions (Button-level loading + Toast feedback) ---
+    async function sendLeaveRequestCardToLine(btnEl) {
       const chooser = document.getElementById('leave-request-chooser');
-      if (chooser) chooser.classList.remove('hidden');
-      showAlert('📝 กำลังส่งการ์ด Leave Request (เลือกประเภทการลา) เข้าแชท LINE ของคุณ...', 'loading');
-
-      const flexCard = buildClientLeaveRequestFlexCard();
-      let sentInChat = false;
-
-      if (window.liff && liff.isInClient()) {
-        try {
-          await liff.sendMessages([flexCard]);
-          sentInChat = true;
-        } catch (e) {}
+      if (chooser) {
+        chooser.classList.remove('hidden');
+        chooser.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
+      if (btnEl) MesatiUI.setButtonLoading(btnEl, true, 'กำลังส่ง...');
 
       try {
-        await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'sendRichMenuCard', userId: currentUserId, menuKey: 'leave-request', menu: 'leave_request' })
-        });
-      } catch (e) {}
+        const flexCard = buildClientLeaveRequestFlexCard();
+        let sentInChat = false;
 
-      showAlert('✅ ส่งการ์ดเลือกประเภทการลา (ลากิจ / ลาป่วย / ลาพักร้อน) เข้าแชท LINE เรียบร้อยแล้ว หรือกดเลือกประเภทการลาด้านล่างได้เลยครับ', 'success');
+        if (window.liff && liff.isInClient()) {
+          try {
+            await liff.sendMessages([flexCard]);
+            sentInChat = true;
+          } catch (_) {}
+        }
 
-      if ((quickActionNorm === 'leaverequest') && window.liff && liff.isInClient() && sentInChat) {
-        setTimeout(() => liff.closeWindow(), 1500);
+        try {
+          await MesatiSession.apiPost({
+            action: 'sendRichMenuCard',
+            userId: currentUserId,
+            menuKey: 'leave-request',
+            menu: 'leave_request'
+          });
+        } catch (_) {}
+
+        MesatiUI.showToast('ส่งการ์ดเลือกประเภทการลาเข้าแชท LINE แล้ว หรือเลือกประเภทการลาด้านล่างได้เลย', 'success');
+
+        if (quickActionNorm === 'leaverequest' && window.liff && liff.isInClient() && sentInChat) {
+          setTimeout(function () { liff.closeWindow(); }, 1800);
+        }
+      } finally {
+        if (btnEl) MesatiUI.setButtonLoading(btnEl, false);
       }
     }
 
-    // ปุ่มที่ 4: ส่งการ์ด My Leave Balance เข้าแชท LINE ทันที (รองรับทั้ง Push API และ Client Fallback 100%)
-    async function sendLeaveBalanceToLine() {
-      showAlert('💬 กำลังจัดส่งการ์ด My Leave Balance เข้าแชท LINE ของคุณ...', 'loading');
-      let quota = { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
-      let pendingDays = 0;
-      let textSummary = '';
-      let flexCard = null;
-
-      // 1. พยายามเรียก sendLeaveBalanceMessage จาก Backend
+    async function sendLeaveBalanceToLine(btnEl) {
+      if (btnEl) MesatiUI.setButtonLoading(btnEl, true, 'กำลังโหลด...');
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'sendLeaveBalanceMessage', userId: currentUserId })
-        });
-        const data = await res.json();
-        if (data && data.status === 'success') {
-          if (data.quota) quota = data.quota;
-          if (data.pendingDays !== undefined) pendingDays = data.pendingDays;
-          if (data.textMessage) textSummary = data.textMessage;
-          if (data.flexMessage) flexCard = data.flexMessage;
-        }
-      } catch (e) {}
+        let quota = { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
+        let pendingDays = 0;
+        let textSummary = '';
+        let flexCard = null;
 
-      // 2. หาก Backend ยังเป็นเวอร์ชันเก่า ให้ดึงจาก getLeaves ซึ่งมีอยู่ทุกเวอร์ชัน
-      if (!textSummary) {
         try {
-          const resLeaves = await fetch(`${API_URL}?action=getLeaves&userId=${encodeURIComponent(currentUserId)}`);
-          const leaveData = await resLeaves.json();
-          if (leaveData && leaveData.quota) {
-            quota = leaveData.quota;
+          const data = await MesatiSession.apiPost({ action: 'sendLeaveBalanceMessage', userId: currentUserId });
+          if (data && data.status === 'success') {
+            if (data.quota) quota = data.quota;
+            if (data.pendingDays !== undefined) pendingDays = data.pendingDays;
+            if (data.textMessage) textSummary = data.textMessage;
+            if (data.flexMessage) flexCard = data.flexMessage;
           }
-          if (leaveData && Array.isArray(leaveData.leaves)) {
-            pendingDays = leaveData.leaves
-              .filter(l => l.status === 'Pending' || l.status === 'รออนุมัติ')
-              .length;
+        } catch (_) {}
+
+        if (!textSummary) {
+          try {
+            const leaveData = await MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId });
+            if (leaveData && leaveData.quota) quota = leaveData.quota;
+            if (leaveData && Array.isArray(leaveData.leaves)) {
+              pendingDays = leaveData.leaves.filter(function (l) {
+                return l.status === 'Pending' || l.status === 'รออนุมัติ';
+              }).length;
+            }
+          } catch (_) {}
+
+          const thaiYear = new Date().getFullYear() + 543;
+          textSummary =
+            'My Leave Balance (ปี ' + thaiYear + ')\n' +
+            'ลากิจ: ' + (quota['ลากิจ'] ?? 5) + ' / 5 วัน • ' +
+            'ลาป่วย: ' + (quota['ลาป่วย'] ?? 30) + ' / 30 วัน • ' +
+            'พักร้อน: ' + (quota['ลาพักร้อน'] ?? 10) + ' / 10 วัน • ' +
+            'รออนุมัติ: ' + pendingDays + ' วัน';
+        }
+
+        if (!flexCard) {
+          flexCard = buildClientLeaveBalanceFlexCard(quota, pendingDays);
+        }
+
+        if (window.liff && liff.isInClient()) {
+          try {
+            await liff.sendMessages([flexCard]);
+          } catch (_) {
+            try { await liff.sendMessages([{ type: 'text', text: textSummary }]); } catch (_) {}
           }
-        } catch (e) {}
-
-        const thaiYear = new Date().getFullYear() + 543;
-        textSummary =
-          `My Leave Balance\nสิทธิ์วันลาประจำปี ${thaiYear}\n` +
-          `━━━━━━━━━━━━━━\n` +
-          `ลากิจ : ${quota['ลากิจ'] ?? 5} / 5 วัน\n` +
-          `ลาป่วยที่ได้รับค่าจ้าง : ${quota['ลาป่วย'] ?? 30} / 30 วัน\n` +
-          `ลาพักร้อน : ${quota['ลาพักร้อน'] ?? 10} / 10 วัน\n` +
-          `━━━━━━━━━━━━━━\n` +
-          `รออนุมัติ : ${pendingDays} วัน`;
-      }
-
-      if (!flexCard) {
-        flexCard = buildClientLeaveBalanceFlexCard(quota, pendingDays);
-      }
-
-      if (window.liff && liff.isInClient()) {
-        try {
-          await liff.sendMessages([flexCard]);
-        } catch (errFlex) {
-          try { await liff.sendMessages([{ type: 'text', text: textSummary }]); } catch (e2) {}
         }
-      }
 
-      showAlert(textSummary, 'success');
-      if (quickActionNorm === 'leavebalance' && window.liff && liff.isInClient()) {
-        setTimeout(() => liff.closeWindow(), 1800);
+        MesatiUI.showToast(textSummary, 'success', 6000);
+        if (quickActionNorm === 'leavebalance' && window.liff && liff.isInClient()) {
+          setTimeout(function () { liff.closeWindow(); }, 2200);
+        }
+      } finally {
+        if (btnEl) MesatiUI.setButtonLoading(btnEl, false);
       }
     }
 
-    // ปุ่มที่ 5: ส่งการ์ด My Attendance เข้าแชท LINE ทันที (รองรับทั้ง Push API และ Client Fallback 100%)
-    async function sendMyAttendanceToLine() {
-      showAlert('📊 กำลังจัดส่งการ์ดสรุปสถิติ My Attendance เข้าแชท LINE ของคุณ...', 'loading');
-      let textSummary = '';
-      let flexCard = null;
-      let statsObj = cachedUserStats || {
-        totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
-      };
-
+    async function sendMyAttendanceToLine(btnEl) {
+      if (btnEl) MesatiUI.setButtonLoading(btnEl, true, 'กำลังส่ง...');
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'sendMyAttendanceMessage', userId: currentUserId })
-        });
-        const data = await res.json();
-        if (data && data.status === 'success') {
-          if (data.stats) statsObj = data.stats;
-          if (data.textMessage) textSummary = data.textMessage;
-          if (data.flexMessage) flexCard = data.flexMessage;
-        }
-      } catch (e) {}
+        let textSummary = '';
+        let flexCard = null;
+        let statsObj = cachedUserStats || {
+          totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+        };
 
-      if (!textSummary) {
-        const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-        const now = new Date();
-        const monthLabel = thaiMonths[now.getMonth()] + ' ' + (now.getFullYear() + 543);
-        textSummary =
-          `My Attendance\n${monthLabel}\n` +
-          `━━━━━━━━━━━━━━\n` +
-          `วันทำงานที่มีข้อมูลลงเวลา : ${statsObj.totalDays ?? 0} วัน\n` +
-          `Early Bird : ${statsObj.earlyBirdCount ?? 0} ครั้ง\n` +
-          `Late Check-in : ${statsObj.lateCount ?? 0} ครั้ง\n` +
-          `Extra Effort : ${statsObj.extraEffortCount ?? 0} ครั้ง\n` +
-          `Missing Check-in : ${statsObj.missingCheckinCount ?? 0} ครั้ง\n` +
-          `Missing Check-out : ${statsObj.missingCheckoutCount ?? 0} ครั้ง`;
-      }
-
-      if (!flexCard) {
-        flexCard = buildClientMyAttendanceFlexCard(statsObj);
-      }
-
-      if (window.liff && liff.isInClient()) {
         try {
-          await liff.sendMessages([flexCard]);
-        } catch (errFlex) {
-          try { await liff.sendMessages([{ type: 'text', text: textSummary }]); } catch (e2) {}
-        }
-      }
+          const data = await MesatiSession.apiPost({ action: 'sendMyAttendanceMessage', userId: currentUserId });
+          if (data && data.status === 'success') {
+            if (data.stats) statsObj = data.stats;
+            if (data.textMessage) textSummary = data.textMessage;
+            if (data.flexMessage) flexCard = data.flexMessage;
+          }
+        } catch (_) {}
 
-      showAlert(textSummary, 'success');
-      if (quickActionNorm === 'myattendance' && window.liff && liff.isInClient()) {
-        setTimeout(() => liff.closeWindow(), 1800);
+        if (!textSummary) {
+          const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+          const now = new Date();
+          const monthLabel = thaiMonths[now.getMonth()] + ' ' + (now.getFullYear() + 543);
+          textSummary =
+            'My Attendance (' + monthLabel + ')\n' +
+            'วันทำงาน: ' + (statsObj.totalDays ?? 0) + ' วัน • ' +
+            'Early Bird: ' + (statsObj.earlyBirdCount ?? 0) + ' • ' +
+            'Late: ' + (statsObj.lateCount ?? 0) + ' • ' +
+            'Extra Effort: ' + (statsObj.extraEffortCount ?? 0);
+        }
+
+        if (!flexCard) {
+          flexCard = buildClientMyAttendanceFlexCard(statsObj);
+        }
+
+        if (window.liff && liff.isInClient()) {
+          try {
+            await liff.sendMessages([flexCard]);
+          } catch (_) {
+            try { await liff.sendMessages([{ type: 'text', text: textSummary }]); } catch (_) {}
+          }
+        }
+
+        MesatiUI.showToast(textSummary, 'success', 6000);
+        if (quickActionNorm === 'myattendance' && window.liff && liff.isInClient()) {
+          setTimeout(function () { liff.closeWindow(); }, 2200);
+        }
+      } finally {
+        if (btnEl) MesatiUI.setButtonLoading(btnEl, false);
       }
     }
 
+    // --- App Initialization ---
     async function initApp() {
+      document.getElementById('loading-skeleton').classList.remove('hidden');
+      document.getElementById('init-error-card').classList.add('hidden');
+      document.getElementById('bind-section').classList.add('hidden');
+      document.getElementById('checkin-section').classList.add('hidden');
+
       try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) { liff.login(); return; }
+        const session = await MesatiSession.init({
+          branch: branchParam,
+          fetchUserInfo: true,
+          loginIfNeeded: true
+        });
 
-        const profile = await liff.getProfile();
-        currentUserId = profile.userId;
-        if (profile.pictureUrl) document.getElementById('avatar').src = profile.pictureUrl;
+        if (session.redirecting) return;
 
-        const res = await fetch(`${API_URL}?action=getUserInfo&userId=${currentUserId}&branch=${encodeURIComponent(branchParam)}`);
-        const data = await res.json();
+        currentUserId = session.userId || '';
+        const profile = session.profile || {};
+        setAvatar(profile.pictureUrl, (session.emp && session.emp.name) || profile.displayName);
 
-        applyServerGeofence(data.geofence || null);
+        applyServerGeofence(session.geofence || null);
+        document.getElementById('loading-skeleton').classList.add('hidden');
 
-        if (data.status === 'unregistered') {
-          document.getElementById('emp-name').innerText = profile.displayName;
+        if (session.status === 'unregistered' || !session.emp) {
+          document.getElementById('emp-name').textContent = profile.displayName || 'พนักงานใหม่';
           document.getElementById('bind-section').classList.remove('hidden');
+          const empInput = document.getElementById('input-emp-id');
+          if (empInput) empInput.focus();
+          return;
+        }
+
+        cachedEmp = session.emp;
+        cachedUserStats = session.stats || {};
+        document.getElementById('emp-name').textContent = session.emp.name || profile.displayName || 'พนักงาน';
+        setAvatar(profile.pictureUrl, session.emp.name || profile.displayName);
+
+        const badge = document.getElementById('emp-id-badge');
+        badge.textContent = (session.emp.empId || '') + ' • ' + (session.emp.role || 'Employee');
+        badge.classList.remove('hidden');
+
+        const roleLower = String(session.emp.role || '').toLowerCase();
+        if (roleLower === 'admin' || roleLower === 'super admin') {
+          document.getElementById('admin-link').classList.remove('hidden');
+          document.getElementById('leader-qr-link').classList.remove('hidden');
+        } else if (roleLower === 'project leader' || roleLower === 'leader') {
+          document.getElementById('leader-qr-link').classList.remove('hidden');
+        }
+
+        document.getElementById('stats-card').classList.remove('hidden');
+        document.getElementById('stat-days').textContent = cachedUserStats.totalDays ?? 0;
+        document.getElementById('stat-early').textContent = cachedUserStats.earlyBirdCount ?? 0;
+        document.getElementById('stat-late-count').textContent = cachedUserStats.lateCount ?? 0;
+        document.getElementById('stat-late-mins').textContent = cachedUserStats.lateMinutes ?? 0;
+        document.getElementById('stat-extra').textContent = cachedUserStats.extraEffortCount ?? 0;
+
+        renderRecentLogs(cachedUserStats.recentLogs);
+        updateTodayStatusHero(cachedUserStats.recentLogs);
+        document.getElementById('checkin-section').classList.remove('hidden');
+
+        if (quickActionNorm === 'leaverequest') {
+          await sendLeaveRequestCardToLine();
+          return;
+        }
+        if (quickActionNorm === 'leavebalance') {
+          await sendLeaveBalanceToLine();
+          return;
+        }
+        if (quickActionNorm === 'myattendance') {
+          await sendMyAttendanceToLine();
+          return;
+        }
+
+        if (qrToken && autoTypeParam) {
+          await submitClock(autoTypeParam);
         } else {
-          cachedUserStats = data.stats || {};
-          document.getElementById('emp-name').innerText = data.emp.name;
-          const badge = document.getElementById('emp-id-badge');
-          badge.innerText = `${data.emp.empId} • ${data.emp.role || 'Employee'}`;
-          badge.classList.remove('hidden');
-
-          const roleLower = String(data.emp.role || '').toLowerCase();
-          if (roleLower === 'admin' || roleLower === 'super admin') {
-            document.getElementById('admin-link').classList.remove('hidden');
-            document.getElementById('leader-qr-link').classList.remove('hidden');
-          } else if (roleLower === 'project leader' || roleLower === 'leader') {
-            document.getElementById('leader-qr-link').classList.remove('hidden');
-          }
-
-          document.getElementById('stats-card').classList.remove('hidden');
-          document.getElementById('stat-days').innerText = data.stats.totalDays ?? 0;
-          document.getElementById('stat-early').innerText = data.stats.earlyBirdCount ?? 0;
-          document.getElementById('stat-late-count').innerText = data.stats.lateCount ?? 0;
-          document.getElementById('stat-late-mins').innerText = data.stats.lateMinutes ?? 0;
-          document.getElementById('stat-extra').innerText = data.stats.extraEffortCount ?? 0;
-
-          renderRecentLogs(data.stats.recentLogs);
-          document.getElementById('checkin-section').classList.remove('hidden');
-
-          // รองรับการกดปุ่มจาก Rich Menu เพื่อส่ง Smart Message เข้าแชท LINE ทันที
-          if (quickActionNorm === 'leaverequest') {
-            await sendLeaveRequestCardToLine();
-            return;
-          }
-          if (quickActionNorm === 'leavebalance') {
-            await sendLeaveBalanceToLine();
-            return;
-          }
-          if (quickActionNorm === 'myattendance') {
-            await sendMyAttendanceToLine();
-            return;
-          }
-
-          // หากพนักงานสแกน QR Code ที่มี autoType แนบมา ให้บันทึกเวลาอัตโนมัติทันทีโดยไม่ต้องกดปุ่มซ้ำ (Section 4.1)
-          if (qrToken && autoTypeParam) {
-            await submitClock(autoTypeParam);
-          } else {
-            checkUserLocation();
-          }
+          checkUserLocation();
         }
       } catch (err) {
-        showAlert('เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
+        document.getElementById('loading-skeleton').classList.add('hidden');
+        document.getElementById('init-error-msg').textContent = err && err.message ? err.message : 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบ';
+        document.getElementById('init-error-card').classList.remove('hidden');
       }
+    }
+
+    function retryInit() {
+      const btn = document.getElementById('btn-retry-init');
+      MesatiUI.setButtonLoading(btn, true, 'กำลังเชื่อมต่อ...');
+      initApp().finally(function () {
+        MesatiUI.setButtonLoading(btn, false);
+      });
     }
 
     function renderRecentLogs(logs) {
-      if (!logs || logs.length === 0) return;
       const container = document.getElementById('recent-list');
-      container.innerHTML = logs.map(log => `
-        <div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
-          <div class="flex items-center space-x-2">
-            <span class="w-2 h-2 rounded-full ${log.type === 'เข้างาน' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
-            <span class="font-medium text-slate-700 text-xs">${log.type}</span>
-            <span class="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">${log.workType || log.branch || 'Office'}</span>
-          </div>
-          <div class="text-xs text-slate-500">${log.date} • <span class="font-semibold text-slate-700">${log.time}</span></div>
-        </div>
-      `).join('');
+      if (!container) return;
+      if (!logs || logs.length === 0) {
+        container.innerHTML = '<p class="text-sm text-brand-muted text-center py-4">ยังไม่มีประวัติการลงเวลา</p>';
+        return;
+      }
+      container.innerHTML = logs.map(function (log) {
+        const isIn = log.type === 'เข้างาน';
+        const dotCls = isIn ? 'bg-emerald-500' : 'bg-rose-500';
+        const safeType = MesatiUI.escapeHtml(log.type || '-');
+        const safePlace = MesatiUI.escapeHtml(log.workType || log.branch || 'Office');
+        const safeDate = MesatiUI.escapeHtml(log.date || '-');
+        const safeTime = MesatiUI.escapeHtml(log.time || '-');
+        return (
+          '<div class="flex items-center justify-between gap-2 py-2.5">' +
+            '<div class="flex items-center gap-2 min-w-0">' +
+              '<span class="w-2.5 h-2.5 rounded-full shrink-0 ' + dotCls + '" aria-hidden="true"></span>' +
+              '<span class="font-semibold text-brand-ink text-sm">' + safeType + '</span>' +
+              '<span class="ms-badge ms-badge-neutral">' + safePlace + '</span>' +
+            '</div>' +
+            '<div class="text-xs text-brand-muted tabular-nums shrink-0">' +
+              safeDate + ' • <span class="font-semibold text-brand-ink">' + safeTime + '</span>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
     }
 
-    async function bindAccount() {
-      const empId = document.getElementById('input-emp-id').value.trim();
-      if (!empId) return showAlert('กรุณากรอกรหัสพนักงาน', 'error');
-      
-      document.getElementById('btn-bind').innerText = 'กำลังตรวจสอบ...';
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'bind', userId: currentUserId, empId: empId })
-      });
-      const data = await res.json();
-      
-      if (data.status === 'success') {
-        location.reload();
-      } else {
-        document.getElementById('btn-bind').innerText = 'ยืนยันรหัสพนักงาน';
-        showAlert(data.message, 'error');
+    // --- Account Binding (Form submit, Enter key, disabled + loading + try/catch) ---
+    async function bindAccount(evt) {
+      if (evt) evt.preventDefault();
+      const input = document.getElementById('input-emp-id');
+      const errEl = document.getElementById('bind-error-text');
+      const btn = document.getElementById('btn-bind');
+      const empId = input ? input.value.trim() : '';
+
+      if (errEl) {
+        errEl.classList.add('hidden');
+        errEl.textContent = '';
+      }
+      if (input) input.classList.remove('is-invalid');
+
+      if (!empId) {
+        if (input) {
+          input.classList.add('is-invalid');
+          input.focus();
+        }
+        if (errEl) {
+          errEl.textContent = 'กรุณากรอกรหัสพนักงานก่อนยืนยัน';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+
+      MesatiUI.setButtonLoading(btn, true, 'กำลังตรวจสอบ...');
+      try {
+        const data = await MesatiSession.apiPost({
+          action: 'bind',
+          userId: currentUserId,
+          empId: empId
+        });
+
+        if (data && data.status === 'success') {
+          MesatiUI.showToast('ผูกบัญชีพนักงานเรียบร้อยแล้ว กำลังเข้าสู่ระบบ...', 'success');
+          setTimeout(function () { location.reload(); }, 700);
+        } else {
+          const msg = (data && data.message) ? data.message : 'ไม่พบรหัสพนักงานนี้ในระบบ';
+          if (errEl) {
+            errEl.textContent = msg;
+            errEl.classList.remove('hidden');
+          }
+          if (input) input.classList.add('is-invalid');
+          MesatiUI.showToast(msg, 'error');
+        }
+      } catch (err) {
+        const errMsg = 'เชื่อมต่อไม่สำเร็จ: ' + (err && err.message ? err.message : 'กรุณาลองใหม่');
+        if (errEl) {
+          errEl.textContent = errMsg;
+          errEl.classList.remove('hidden');
+        }
+        MesatiUI.showToast(errMsg, 'error');
+      } finally {
+        MesatiUI.setButtonLoading(btn, false);
       }
     }
 
     function calcClientLateMinutes(timeStr, customStartStr) {
-      const startBase = (customStartStr && customStartStr.length >= 5) ? customStartStr.slice(0, 5) : '10:00';
+      const defaultStart = (window.APP_CONFIG && window.APP_CONFIG.SCHEDULE && window.APP_CONFIG.SCHEDULE.WORK_START_TIME)
+        ? window.APP_CONFIG.SCHEDULE.WORK_START_TIME.slice(0, 5)
+        : '10:00';
+      const startBase = (customStartStr && customStartStr.length >= 5) ? customStartStr.slice(0, 5) : defaultStart;
       const startParts = startBase.split(':');
       const startTotalMins = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
       const graceTotalMins = startTotalMins + 15;
@@ -883,7 +1503,7 @@
         } else {
           const lateCountVal = (stats.lateCount && stats.lateCount > 0) ? stats.lateCount : 1;
           headerTitle = 'Check-in Successful';
-          bodyMessage = `วันนี้คุณมาสาย ${lateMins} นาที เป็นการมาสายครั้งที่ ${lateCountVal} ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ`;
+          bodyMessage = 'วันนี้คุณมาสาย ' + lateMins + ' นาที เป็นการมาสายครั้งที่ ' + lateCountVal + ' ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ';
         }
       } else {
         statusLabel = 'เช็กเอาต์สำเร็จ';
@@ -912,7 +1532,7 @@
           spacing: 'xs',
           contents: [
             { type: 'text', text: statusLabel, size: 'xs', color: '#64748B' },
-            { type: 'text', text: `${shortTime} น.`, size: 'xl', weight: 'bold', color: '#0F172A' },
+            { type: 'text', text: shortTime + ' น.', size: 'xl', weight: 'bold', color: '#0F172A' },
             { type: 'text', text: bodyMessage, size: 'xs', color: '#0F172A', wrap: true }
           ]
         }
@@ -928,7 +1548,7 @@
             alignItems: 'center',
             contents: [
               { type: 'text', text: 'Extra Effort เดือนนี้', size: 'xs', color: '#0F172A', flex: 3 },
-              { type: 'text', text: `${extraCountVal} ครั้ง`, size: 'md', weight: 'bold', color: '#0F172A', align: 'end', flex: 2 }
+              { type: 'text', text: extraCountVal + ' ครั้ง', size: 'md', weight: 'bold', color: '#0F172A', align: 'end', flex: 2 }
             ]
           }
         );
@@ -936,7 +1556,7 @@
 
       return {
         type: 'flex',
-        altText: `${headerTitle} — ${statusLabel} ${shortTime} น.`,
+        altText: headerTitle + ' — ' + statusLabel + ' ' + shortTime + ' น.',
         contents: {
           type: 'bubble',
           body: {
@@ -950,93 +1570,262 @@
       };
     }
 
-    async function submitClock(type) {
-      document.getElementById('checkin-section').classList.add('hidden');
-      document.getElementById('missing-checkin-box').classList.add('hidden');
-      showAlert('📍 กำลังตรวจสอบพิกัด GPS ก่อนลงเวลา...', 'loading');
+    // --- Step-Progress Modal Controls ---
+    function openClockModal(type) {
+      lastClockType = type;
+      lastClockWasMissingIn = false;
+      const modal = document.getElementById('clock-modal');
+      document.getElementById('clock-modal-title').textContent = 'กำลังลงเวลา' + type + ' (' + workTypeParam + ')';
+      document.getElementById('clock-modal-close-x').classList.add('hidden');
+      document.getElementById('clock-steps-view').classList.remove('hidden');
+      document.getElementById('clock-success-view').classList.add('hidden');
+      document.getElementById('clock-error-view').classList.add('hidden');
+      setStepState('step-gps', 'idle', '1');
+      setStepState('step-geo', 'idle', '2');
+      setStepState('step-save', 'idle', '3');
+      modal.classList.remove('hidden');
+    }
 
+    function setStepState(stepId, state, numLabel) {
+      const row = document.getElementById(stepId);
+      if (!row) return;
+      row.classList.remove('is-active', 'is-done', 'is-error');
+      const ind = row.querySelector('.ms-step-indicator');
+      if (state === 'active') {
+        row.classList.add('is-active');
+        if (ind) ind.innerHTML = '<span class="ms-spinner ms-spinner-sm" aria-hidden="true"></span>';
+      } else if (state === 'done') {
+        row.classList.add('is-done');
+        if (ind) ind.innerHTML = MesatiUI.icon('check', 'w-3.5 h-3.5');
+      } else if (state === 'error') {
+        row.classList.add('is-error');
+        if (ind) ind.innerHTML = MesatiUI.icon('x', 'w-3.5 h-3.5');
+      } else {
+        if (ind) ind.textContent = numLabel || '';
+      }
+    }
+
+    function showClockSuccessModal(type, timeStr, message, isMissingIn) {
+      lastClockWasMissingIn = Boolean(isMissingIn);
+      document.getElementById('clock-modal-title').textContent = type === 'เข้างาน' ? 'เช็กอินสำเร็จ' : 'เช็กเอาต์สำเร็จ';
+      document.getElementById('clock-modal-close-x').classList.remove('hidden');
+      document.getElementById('clock-steps-view').classList.add('hidden');
+      document.getElementById('clock-error-view').classList.add('hidden');
+      document.getElementById('clock-success-view').classList.remove('hidden');
+
+      document.getElementById('clock-success-badge').textContent = workTypeParam + ' • ' + branchParam;
+      document.getElementById('clock-success-time').textContent = (timeStr ? String(timeStr).slice(0, 5).replace(':', '.') : '--.--') + ' น.';
+      document.getElementById('clock-success-msg').textContent = message;
+
+      const doneBtn = document.getElementById('btn-clock-done');
+      if (doneBtn) {
+        if (isMissingIn) {
+          doneBtn.textContent = 'ดูตัวเลือกแจ้งลืมเช็กอิน';
+        } else if (window.liff && liff.isInClient()) {
+          doneBtn.textContent = 'เสร็จสิ้น / ปิดหน้าต่าง';
+        } else {
+          doneBtn.textContent = 'เสร็จสิ้น / กลับหน้าหลัก';
+        }
+        doneBtn.focus();
+      }
+    }
+
+    function showClockErrorModal(heading, message, options) {
+      const opts = options || {};
+      document.getElementById('clock-modal-title').textContent = 'แจ้งเตือนการลงเวลา';
+      document.getElementById('clock-modal-close-x').classList.remove('hidden');
+      document.getElementById('clock-steps-view').classList.add('hidden');
+      document.getElementById('clock-success-view').classList.add('hidden');
+      document.getElementById('clock-error-view').classList.remove('hidden');
+
+      document.getElementById('clock-error-heading').textContent = heading;
+      document.getElementById('clock-error-msg').textContent = message;
+
+      const actionsEl = document.getElementById('clock-error-actions');
+      const buttons = [];
+
+      if (opts.allowRetryGps) {
+        buttons.push(
+          '<button type="button" onclick="retrySubmitClockFreshGps()" class="ms-btn ms-btn-primary ms-btn-block">' +
+            MesatiUI.icon('refresh', 'w-4 h-4') + '<span>ลองจับพิกัดใหม่</span>' +
+          '</button>'
+        );
+      } else {
+        buttons.push(
+          '<button type="button" onclick="submitClock(lastClockType)" class="ms-btn ms-btn-primary ms-btn-block">' +
+            MesatiUI.icon('refresh', 'w-4 h-4') + '<span>ลองใหม่อีกครั้ง</span>' +
+          '</button>'
+        );
+      }
+
+      if (opts.allowWfhSwitch) {
+        buttons.push(
+          '<a href="wfh.html" class="ms-btn ms-btn-secondary ms-btn-block">' +
+            MesatiUI.icon('home', 'w-4 h-4') + '<span>สลับไปลงเวลา WFH</span>' +
+          '</a>'
+        );
+      }
+
+      buttons.push(
+        '<button type="button" onclick="closeClockModal()" class="ms-btn ms-btn-ghost ms-btn-block">ปิดหน้าต่าง</button>'
+      );
+
+      actionsEl.innerHTML = buttons.join('');
+    }
+
+    function closeClockModal() {
+      document.getElementById('clock-modal').classList.add('hidden');
+    }
+
+    function finishClockSuccess() {
+      closeClockModal();
+      if (lastClockWasMissingIn) {
+        const box = document.getElementById('missing-checkin-box');
+        if (box) {
+          box.classList.remove('hidden');
+          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+      if (window.liff && liff.isInClient()) {
+        liff.closeWindow();
+      } else {
+        location.reload();
+      }
+    }
+
+    function retrySubmitClockFreshGps() {
+      currentCoords = null;
+      currentCoordsAt = 0;
+      submitClock(lastClockType, true);
+    }
+
+    // --- Main Clock-In / Clock-Out Submission ---
+    async function submitClock(type, forceFreshGps) {
+      document.getElementById('missing-checkin-box').classList.add('hidden');
+      openClockModal(type);
+
+      // Step 1: GPS
+      setStepState('step-gps', 'active');
       let pos = null;
+      const isCoordsFresh = !forceFreshGps && currentCoords && (Date.now() - currentCoordsAt < 15000);
+
       try {
-        pos = await getCurrentGPSPosition();
-        currentCoords = pos;
+        if (isCoordsFresh) {
+          pos = currentCoords;
+        } else {
+          pos = await getCurrentGPSPosition();
+          currentCoords = pos;
+          currentCoordsAt = Date.now();
+        }
+        setStepState('step-gps', 'done');
       } catch (gpsErr) {
-        document.getElementById('checkin-section').classList.remove('hidden');
-        showAlert('❌ ไม่สามารถลงเวลาได้:\n' + gpsErr.message, 'error');
-        checkUserLocation();
+        setStepState('step-gps', 'error');
+        updateGpsStatusUI('error', 'ยังไม่ได้เปิด GPS หรือไม่อนุญาตตำแหน่ง', gpsErr.message);
+        showClockErrorModal(
+          'ไม่สามารถจับพิกัด GPS ได้',
+          gpsErr.message,
+          { allowRetryGps: true, allowWfhSwitch: workTypeParam === 'Office' }
+        );
         return;
       }
 
+      // Step 2: Geofence verification
+      setStepState('step-geo', 'active');
       if (workTypeParam === 'Office' && geofenceConfig.enabled && geofenceConfig.lat && geofenceConfig.lng) {
         const distance = window.calculateDistanceMeters(pos.lat, pos.lng, geofenceConfig.lat, geofenceConfig.lng);
         if (distance > geofenceConfig.radius) {
-          document.getElementById('checkin-section').classList.remove('hidden');
-          showAlert(
-            `❌ ไม่อนุญาตให้${type}นอกพื้นที่!\nขณะนี้คุณอยู่ห่างจากจุดเช็กอิน ${distance.toLocaleString()} เมตร\n(รัศมีที่กำหนดคือไม่เกิน ${geofenceConfig.radius} เมตร)`,
-            'error'
+          setStepState('step-geo', 'error');
+          updateGpsStatusUI(
+            'error',
+            'อยู่นอกพื้นที่เช็กอิน (ห่าง ' + distance.toLocaleString() + ' เมตร)',
+            'ต้องอยู่ในรัศมีไม่เกิน ' + geofenceConfig.radius + ' เมตรจากสำนักงาน'
           );
-          checkUserLocation();
+          showClockErrorModal(
+            'อยู่นอกพื้นที่เช็กอินสำนักงาน',
+            'ขณะนี้คุณอยู่ห่างจากจุดเช็กอิน ' + distance.toLocaleString() + ' เมตร\n(รัศมีที่กำหนดไม่เกิน ' + geofenceConfig.radius + ' เมตร)\nหากทำงานจากที่บ้าน สามารถสลับไปลงเวลา WFH ได้ทันที',
+            { allowRetryGps: true, allowWfhSwitch: true }
+          );
           return;
         }
+        updateGpsStatusUI(
+          'ok',
+          'อยู่ในพื้นที่เช็กอิน (ห่าง ' + distance + ' เมตร)',
+          'โหมด: ' + workTypeParam + ' (' + branchParam + ') • รัศมีไม่เกิน ' + geofenceConfig.radius + ' ม.'
+        );
       }
+      setStepState('step-geo', 'done');
 
-      showAlert(`⏳ กำลังบันทึกเวลา${type} (${workTypeParam})...`, 'loading');
-
+      // Step 3: Save to GAS
+      setStepState('step-save', 'active');
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
-            action: 'checkin',
-            userId: currentUserId,
-            type: type,
-            workType: workTypeParam,
-            token: qrToken,
-            branch: branchParam,
-            projStart: projStartParam,
-            projEnd: projEndParam,
-            lat: pos.lat,
-            lng: pos.lng
-          })
+        const data = await MesatiSession.apiPost({
+          action: 'checkin',
+          userId: currentUserId,
+          type: type,
+          workType: workTypeParam,
+          token: qrToken,
+          branch: branchParam,
+          projStart: projStartParam,
+          projEnd: projEndParam,
+          lat: pos.lat,
+          lng: pos.lng
         });
-        const data = await res.json();
 
-        if (data.status === 'success') {
-          const displayMsg = data.smartMessage || `✅ ${data.message}\nเวลา ${data.time} น.`;
-          showAlert(displayMsg, 'success');
+        if (data && data.status === 'success') {
+          setStepState('step-save', 'done');
+          const displayMsg = data.smartMessage || ((data.message || 'บันทึกเวลาสำเร็จ') + '\nเวลา ' + (data.time || '') + ' น.');
 
-          if (liff.isInClient()) {
+          if (window.liff && liff.isInClient()) {
             const flexCard = data.flexMessage || buildClientAttendanceSmartCard(type, data.time, data.stats || cachedUserStats, data.missingCheckin, projStartParam);
             try {
               await liff.sendMessages([flexCard]);
-            } catch (e) {
-              try { await liff.sendMessages([{ type: 'text', text: displayMsg }]); } catch (e2) {}
+            } catch (_) {
+              try { await liff.sendMessages([{ type: 'text', text: displayMsg }]); } catch (_) {}
             }
           }
 
           if (data.missingCheckin) {
             document.getElementById('missing-checkin-box').classList.remove('hidden');
-            document.getElementById('checkin-section').classList.remove('hidden');
-          } else {
-            setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); else location.reload(); }, 2800);
           }
+
+          if (type === 'เข้างาน') {
+            updateTodayStatusHero(null, { inTime: data.time || '' });
+          } else {
+            updateTodayStatusHero(null, { outTime: data.time || '' });
+          }
+
+          showClockSuccessModal(type, data.time, displayMsg, data.missingCheckin);
         } else {
-          document.getElementById('checkin-section').classList.remove('hidden');
-          showAlert('❌ ' + data.message, 'error');
+          setStepState('step-save', 'error');
+          showClockErrorModal(
+            'บันทึกเวลาไม่สำเร็จ',
+            (data && data.message) ? data.message : 'ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่',
+            { allowRetryGps: false, allowWfhSwitch: false }
+          );
         }
       } catch (err) {
-        document.getElementById('checkin-section').classList.remove('hidden');
-        showAlert('❌ เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
+        setStepState('step-save', 'error');
+        showClockErrorModal(
+          'เกิดข้อผิดพลาดในการเชื่อมต่อ',
+          err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้',
+          { allowRetryGps: false, allowWfhSwitch: false }
+        );
       }
     }
 
-    function showAlert(msg, type) {
-      const box = document.getElementById('alert-box');
-      box.innerText = msg;
-      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
-      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
-      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
-      else box.classList.add('bg-slate-100', 'text-slate-600');
-    }
+    // Bind form submit & Escape key for modal
+    document.getElementById('bind-form').addEventListener('submit', bindAccount);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        const closeBtn = document.getElementById('clock-modal-close-x');
+        if (closeBtn && !closeBtn.classList.contains('hidden')) {
+          closeClockModal();
+        }
+      }
+    });
 
+    hydrateStaticUI();
     initApp();
   </script>
 </body>

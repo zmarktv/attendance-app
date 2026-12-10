@@ -2,383 +2,649 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>MESATI — แจ้งลา & วันลาคงเหลือ</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4B400">
+  <title>MESATI — แจ้งลา &amp; วันลาคงเหลือ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.min.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
-  </style>
+  <script src="js/ui.js"></script>
+  <script src="js/liff-session.js"></script>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+<body class="ms-page has-bottom-nav">
 
-  <!-- Header -->
-  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
-    <div class="flex items-center justify-between mb-4">
-      <a href="index.html" class="text-xs font-medium text-slate-500 hover:text-slate-800 flex items-center space-x-1 bg-slate-100 px-3 py-1.5 rounded-full transition">
-        <span>← กลับหน้าหลัก</span>
-      </a>
-      <span id="emp-badge" class="text-xs font-semibold bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full border border-amber-200">
-        กำลังโหลด...
+  <!-- Sticky Header -->
+  <header class="ms-header">
+    <div class="ms-header-inner">
+      <div class="ms-header-left">
+        <a href="index.html" class="ms-back-btn" aria-label="กลับหน้าหลัก" title="กลับหน้าหลัก" id="header-back-btn">
+          <span class="sr-only">กลับหน้าหลัก</span>
+        </a>
+        <div class="min-w-0">
+          <h1 class="ms-header-title">แจ้งลา &amp; วันลาคงเหลือ</h1>
+          <p id="emp-name-sub" class="ms-header-subtitle">กำลังโหลดข้อมูลพนักงาน...</p>
+        </div>
+      </div>
+      <span id="emp-badge" class="ms-badge ms-badge-neutral shrink-0" aria-live="polite">
+        <span class="ms-skeleton inline-block w-14 h-3.5 rounded"></span>
       </span>
     </div>
-    <div>
-      <h1 class="text-lg font-bold text-slate-800">📝 ระบบจัดการวันลา (Leave Management)</h1>
-      <p id="emp-name-sub" class="text-xs text-slate-400 mt-0.5">ตรวจสอบสิทธิ์วันลา แจ้งลาเต็มวัน/ครึ่งวัน หรือขอยกเลิกวันลา</p>
-    </div>
+  </header>
 
-    <!-- การ์ดโควตาวันลาคงเหลือ (Section 7.4) -->
-    <div class="grid grid-cols-3 gap-2.5 mt-5">
-      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[11px] text-slate-400">ลากิจคงเหลือ</p>
-        <p class="text-base font-bold text-amber-600 mt-0.5"><span id="quota-personal">5</span> <span class="text-[10px] font-normal text-slate-400">/ 5 วัน</span></p>
+  <!-- Main Workspace -->
+  <main class="ms-container py-5 space-y-5">
+
+    <!-- โควตาวันลาคงเหลือ -->
+    <section aria-labelledby="quota-heading" class="ms-card ms-card-accent">
+      <div class="ms-section-title">
+        <h2 id="quota-heading" class="text-sm font-semibold text-brand-ink flex items-center gap-2 m-0">
+          <span id="icon-quota-heading" class="text-brand-primary inline-flex"></span>
+          <span>สิทธิ์วันลาคงเหลือประจำปี</span>
+        </h2>
+        <span class="text-xs text-brand-muted">หน่วย: วัน</span>
       </div>
-      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[10px] text-slate-400">ลาป่วย (รับค่าจ้าง)</p>
-        <p class="text-base font-bold text-emerald-600 mt-0.5"><span id="quota-sick">30</span> <span class="text-[10px] font-normal text-slate-400">/ 30 วัน</span></p>
+
+      <div id="quota-grid" class="grid grid-cols-3 gap-2.5">
+        <!-- Skeleton placeholders until API loads -->
+        <div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider text-center space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-14 mx-auto"></div>
+          <div class="ms-skeleton h-6 w-12 mx-auto rounded-lg"></div>
+          <div class="ms-skeleton ms-skeleton-text w-12 mx-auto"></div>
+        </div>
+        <div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider text-center space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-14 mx-auto"></div>
+          <div class="ms-skeleton h-6 w-12 mx-auto rounded-lg"></div>
+          <div class="ms-skeleton ms-skeleton-text w-12 mx-auto"></div>
+        </div>
+        <div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider text-center space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-14 mx-auto"></div>
+          <div class="ms-skeleton h-6 w-12 mx-auto rounded-lg"></div>
+          <div class="ms-skeleton ms-skeleton-text w-12 mx-auto"></div>
+        </div>
       </div>
-      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
-        <p class="text-[11px] text-slate-400">พักร้อนคงเหลือ</p>
-        <p class="text-base font-bold text-indigo-600 mt-0.5"><span id="quota-vacation">10</span> <span class="text-[10px] font-normal text-slate-400">/ 10 วัน</span></p>
+    </section>
+
+    <!-- ฟอร์มยื่นใบลา -->
+    <section aria-labelledby="leave-form-heading" class="ms-card">
+      <div class="ms-section-title">
+        <h2 id="leave-form-heading" class="text-base font-semibold text-brand-ink m-0">สร้างคำขอลาใหม่</h2>
+        <span id="days-count-badge" class="ms-badge ms-badge-success tabular-nums">1 วันทำการ</span>
       </div>
-    </div>
-  </div>
 
-  <!-- พื้นที่ฟอร์มยื่นใบลา และประวัติการลา -->
-  <div class="p-6 flex-1 space-y-5">
-
-    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
-
-    <!-- ฟอร์มยื่นใบลา (Section 6.2) -->
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-      <h2 class="text-sm font-semibold text-slate-800 flex items-center justify-between">
-        <span>สร้างคำขอลาใหม่</span>
-        <span id="days-count-badge" class="text-xs font-medium text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full">1 วัน</span>
-      </h2>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1.5">ประเภทการลา</label>
-          <select id="leave-type" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 font-medium">
-            <option value="ลาป่วย">🤒 ลาป่วย (Sick)</option>
-            <option value="ลากิจ">💼 ลากิจ (Personal)</option>
-            <option value="ลาพักร้อน">🏖️ ลาพักร้อน (Annual)</option>
+      <form id="leave-form" novalidate class="space-y-4">
+        <div class="ms-field">
+          <label for="leave-type" class="ms-label">ประเภทการลา <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <select id="leave-type" name="leaveType" class="ms-select" required>
+            <option value="ลาป่วย">ลาป่วย (Sick Leave)</option>
+            <option value="ลากิจ">ลากิจ (Personal Leave)</option>
+            <option value="ลาพักร้อน">ลาพักร้อน (Annual Leave)</option>
           </select>
         </div>
 
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1.5">รูปแบบช่วงเวลาลา</label>
-          <select id="leave-duration" onchange="calculateDays()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500 font-medium">
-            <option value="เต็มวัน">เต็มวัน (Full Day)</option>
-            <option value="ครึ่งวันเช้า">ครึ่งวันเช้า (0.5 วัน)</option>
-            <option value="ครึ่งวันบ่าย">ครึ่งวันบ่าย (0.5 วัน)</option>
-          </select>
+        <div class="ms-field">
+          <span id="duration-label" class="ms-label">ช่วงเวลาที่ลา <span class="text-rose-600" aria-hidden="true">*</span></span>
+          <input type="hidden" id="leave-duration" name="duration" value="เต็มวัน">
+          <div class="ms-segmented" role="group" aria-labelledby="duration-label" id="duration-segmented">
+            <button type="button" class="ms-segmented-btn is-active" data-duration="เต็มวัน" aria-pressed="true">เต็มวัน</button>
+            <button type="button" class="ms-segmented-btn" data-duration="ครึ่งวันเช้า" aria-pressed="false">ครึ่งเช้า</button>
+            <button type="button" class="ms-segmented-btn" data-duration="ครึ่งวันบ่าย" aria-pressed="false">ครึ่งบ่าย</button>
+          </div>
+          <p class="ms-field-hint">ลาครึ่งวันนับเป็น 0.5 วัน และจะใช้วันที่เริ่มต้นเป็นวันลา</p>
+        </div>
+
+        <div id="date-fields-grid" class="grid grid-cols-2 gap-3">
+          <div class="ms-field">
+            <label for="start-date" id="start-date-label" class="ms-label">ตั้งแต่วันที่ <span class="text-rose-600" aria-hidden="true">*</span></label>
+            <input type="date" id="start-date" name="startDate" class="ms-input tabular-nums" required>
+            <p id="start-date-error" class="ms-field-error hidden" role="alert"></p>
+          </div>
+
+          <div class="ms-field" id="end-date-wrapper">
+            <label for="end-date" class="ms-label">ถึงวันที่ <span class="text-rose-600" aria-hidden="true">*</span></label>
+            <input type="date" id="end-date" name="endDate" class="ms-input tabular-nums" required>
+            <p id="end-date-error" class="ms-field-error hidden" role="alert"></p>
+          </div>
+        </div>
+
+        <!-- Inline warning for weekend-only or quota exceeded -->
+        <div id="leave-warning-box" class="hidden rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 flex items-start gap-2.5" role="status" aria-live="polite">
+          <span id="icon-leave-warning" class="text-amber-600 shrink-0 mt-0.5 inline-flex"></span>
+          <div id="leave-warning-text" class="leading-relaxed"></div>
+        </div>
+
+        <div class="ms-field">
+          <label for="leave-reason" class="ms-label">เหตุผลการลา <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <textarea id="leave-reason" name="reason" rows="3" placeholder="ระบุเหตุผลการลา เช่น มีไข้ไปพบแพทย์, ธุระส่วนตัว..." class="ms-textarea" required></textarea>
+          <p id="leave-reason-error" class="ms-field-error hidden" role="alert"></p>
+        </div>
+
+        <button type="submit" id="btn-submit-leave" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block" disabled>
+          <span class="ms-spinner ms-spinner-sm" aria-hidden="true"></span>
+          <span>กำลังเตรียมข้อมูล...</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- ประวัติการยื่นใบลา -->
+    <section aria-labelledby="history-heading" class="ms-card">
+      <div class="ms-section-title">
+        <h2 id="history-heading" class="text-base font-semibold text-brand-ink m-0">ประวัติการลาของคุณ</h2>
+        <button type="button" id="btn-refresh-leaves" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft" disabled>
+          <span id="icon-refresh-leaves" class="inline-flex text-brand-primary"></span>
+          <span>รีเฟรช</span>
+        </button>
+      </div>
+
+      <div id="leave-history-list" class="space-y-3" aria-live="polite">
+        <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-28"></div>
+          <div class="ms-skeleton ms-skeleton-text w-44"></div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-24"></div>
+          <div class="ms-skeleton ms-skeleton-text w-40"></div>
         </div>
       </div>
+    </section>
 
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1.5">ตั้งแต่วันที่</label>
-          <input type="date" id="start-date" onchange="calculateDays()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500">
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1.5">ถึงวันที่</label>
-          <input type="date" id="end-date" onchange="calculateDays()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500">
-        </div>
-      </div>
+  </main>
 
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1.5">เหตุผลการลา <span class="text-rose-500">*</span></label>
-        <textarea id="leave-reason" rows="2" placeholder="ระบุเหตุผลการลา..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500"></textarea>
-      </div>
+  <footer class="ms-container pb-4 pt-1 text-center text-xs text-brand-muted">
+    MESATI Smart HR &bull; ระบบจัดการวันลาพนักงาน
+  </footer>
 
-      <button id="btn-submit-leave" onclick="submitLeaveRequest()" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md shadow-emerald-100 text-xs flex items-center justify-center space-x-2">
-        <span>💬 ส่งใบลา & แจ้งเตือนหัวหน้าทาง LINE</span>
-      </button>
-    </div>
-
-    <!-- ประวัติการยื่นใบลา & ปุ่มขอยกเลิกวันลา (Section 6.5) -->
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">ประวัติการลาของคุณ</h3>
-        <button onclick="loadLeaveData()" class="text-xs text-emerald-600 hover:underline">รีเฟรช</button>
-      </div>
-      <div id="leave-history-list" class="space-y-3 text-sm">
-        <p class="text-xs text-slate-400 text-center py-4">กำลังโหลดประวัติการลา...</p>
-      </div>
-    </div>
-
-  </div>
-
-  <div class="text-center pb-4 text-[11px] text-slate-400">
-    MESATI Smart HR • Leave Management System (Section 06)
-  </div>
+  <div id="bottom-nav-root"></div>
 
   <script>
-    let currentUserId = "";
-    let currentEmp = { empId: "", name: "" };
+    (function () {
+      'use strict';
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    document.getElementById('start-date').value = todayStr;
-    document.getElementById('end-date').value = todayStr;
+      let currentUserId = '';
+      let currentEmp = { empId: '', name: '' };
+      let currentQuota = null;
+      let isSessionReady = false;
+      let isSubmitting = false;
 
-    const urlType = new URLSearchParams(window.location.search).get('type');
-    if (urlType && ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน'].includes(urlType)) {
-      document.getElementById('leave-type').value = urlType;
-    }
+      const DEFAULT_MAX_QUOTA = (window.APP_CONFIG && window.APP_CONFIG.LEAVE_QUOTA) || {
+        'ลากิจ': 5,
+        'ลาป่วย': 30,
+        'ลาพักร้อน': 10
+      };
 
-    function calculateDays() {
-      const duration = document.getElementById('leave-duration').value;
-      if (duration === 'ครึ่งวันเช้า' || duration === 'ครึ่งวันบ่าย') {
-        document.getElementById('end-date').value = document.getElementById('start-date').value;
-        document.getElementById('days-count-badge').innerText = `0.5 วัน (${duration})`;
-        return 0.5;
+      const el = {
+        backBtn: document.getElementById('header-back-btn'),
+        empBadge: document.getElementById('emp-badge'),
+        empSub: document.getElementById('emp-name-sub'),
+        quotaGrid: document.getElementById('quota-grid'),
+        form: document.getElementById('leave-form'),
+        leaveType: document.getElementById('leave-type'),
+        leaveDuration: document.getElementById('leave-duration'),
+        durationSegmented: document.getElementById('duration-segmented'),
+        dateFieldsGrid: document.getElementById('date-fields-grid'),
+        startDateLabel: document.getElementById('start-date-label'),
+        startDate: document.getElementById('start-date'),
+        startDateError: document.getElementById('start-date-error'),
+        endDateWrapper: document.getElementById('end-date-wrapper'),
+        endDate: document.getElementById('end-date'),
+        endDateError: document.getElementById('end-date-error'),
+        daysBadge: document.getElementById('days-count-badge'),
+        warningBox: document.getElementById('leave-warning-box'),
+        warningText: document.getElementById('leave-warning-text'),
+        reason: document.getElementById('leave-reason'),
+        reasonError: document.getElementById('leave-reason-error'),
+        submitBtn: document.getElementById('btn-submit-leave'),
+        refreshBtn: document.getElementById('btn-refresh-leaves'),
+        historyList: document.getElementById('leave-history-list')
+      };
+
+      function mountStaticIcons() {
+        el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
+        document.getElementById('icon-quota-heading').innerHTML = MesatiUI.icon('calendar', 'w-4 h-4');
+        document.getElementById('icon-leave-warning').innerHTML = MesatiUI.icon('alert-triangle', 'w-4 h-4');
+        document.getElementById('icon-refresh-leaves').innerHTML = MesatiUI.icon('refresh', 'w-4 h-4');
+        MesatiUI.renderBottomNav('leave', '#bottom-nav-root');
       }
 
-      const start = new Date(document.getElementById('start-date').value);
-      const end = new Date(document.getElementById('end-date').value);
-      if (isNaN(start) || isNaN(end)) return 1;
-      if (end < start) {
-        document.getElementById('end-date').value = document.getElementById('start-date').value;
-        document.getElementById('days-count-badge').innerText = '1 วัน';
-        return 1;
+      function setSubmitReadyState() {
+        el.submitBtn.disabled = false;
+        el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งใบลา &amp; แจ้งเตือนหัวหน้างาน</span>';
+        el.refreshBtn.disabled = false;
       }
-      // ไม่นับวันเสาร์-อาทิตย์รวมเป็นวันลาตามข้อกำหนด Section 6.2
-      let workDays = 0;
-      const cur = new Date(start);
-      while (cur <= end) {
-        const dayOfWeek = cur.getDay();
-        if (dayOfWeek !== 0 && dayOfWeek !== 6) workDays++;
-        cur.setDate(cur.getDate() + 1);
+
+      function parseLocalIso(isoStr) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoStr || '').trim());
+        if (!match) return null;
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
       }
-      const finalDays = workDays > 0 ? workDays : 1;
-      document.getElementById('days-count-badge').innerText = `${finalDays} วันทำการ`;
-      return finalDays;
-    }
 
-    async function initLeavePage() {
-      try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) { liff.login(); return; }
-        const profile = await liff.getProfile();
-        currentUserId = profile.userId;
-        await loadLeaveData();
-      } catch (err) {
-        showAlert('ไม่สามารถเชื่อมต่อ LINE LIFF: ' + err.message, 'error');
+      function clearFieldError(inputEl, errorEl) {
+        if (inputEl) inputEl.classList.remove('is-invalid');
+        if (errorEl) {
+          errorEl.textContent = '';
+          errorEl.classList.add('hidden');
+        }
       }
-    }
 
-    async function loadLeaveData() {
-      try {
-        const res = await fetch(`${API_URL}?action=getLeaves&userId=${encodeURIComponent(currentUserId)}`);
-        const data = await res.json();
+      function setFieldError(inputEl, errorEl, msg) {
+        if (inputEl) inputEl.classList.add('is-invalid');
+        if (errorEl) {
+          errorEl.textContent = msg;
+          errorEl.classList.remove('hidden');
+        }
+      }
 
-        if (data.status === 'unregistered') {
-          showAlert('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'error');
-          setTimeout(() => { window.location.href = 'index.html'; }, 2000);
+      function setDurationMode(duration) {
+        el.leaveDuration.value = duration;
+        const buttons = el.durationSegmented.querySelectorAll('[data-duration]');
+        buttons.forEach(function (btn) {
+          const active = btn.getAttribute('data-duration') === duration;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        const isHalf = duration === 'ครึ่งวันเช้า' || duration === 'ครึ่งวันบ่าย';
+        if (isHalf) {
+          el.endDate.value = el.startDate.value;
+          el.endDate.disabled = true;
+          el.endDateWrapper.classList.add('hidden');
+          el.dateFieldsGrid.classList.remove('grid-cols-2');
+          el.dateFieldsGrid.classList.add('grid-cols-1');
+          el.startDateLabel.innerHTML = 'วันที่ลา <span class="text-rose-600" aria-hidden="true">*</span>';
+          clearFieldError(el.endDate, el.endDateError);
+        } else {
+          el.endDate.disabled = false;
+          el.endDateWrapper.classList.remove('hidden');
+          el.dateFieldsGrid.classList.remove('grid-cols-1');
+          el.dateFieldsGrid.classList.add('grid-cols-2');
+          el.startDateLabel.innerHTML = 'ตั้งแต่วันที่ <span class="text-rose-600" aria-hidden="true">*</span>';
+        }
+        calculateDays();
+      }
+
+      function calculateDays() {
+        const duration = el.leaveDuration.value;
+        const start = parseLocalIso(el.startDate.value);
+        const end = parseLocalIso(el.endDate.value);
+        const warnings = [];
+        let days = 0;
+
+        clearFieldError(el.startDate, el.startDateError);
+        clearFieldError(el.endDate, el.endDateError);
+
+        if (duration === 'ครึ่งวันเช้า' || duration === 'ครึ่งวันบ่าย') {
+          el.endDate.value = el.startDate.value;
+          if (!start) {
+            el.daysBadge.className = 'ms-badge ms-badge-neutral tabular-nums';
+            el.daysBadge.textContent = '0 วัน';
+            updateWarningBox([]);
+            return 0;
+          }
+          const dow = start.getDay();
+          if (dow === 0 || dow === 6) {
+            days = 0;
+            el.daysBadge.className = 'ms-badge ms-badge-warning tabular-nums';
+            el.daysBadge.textContent = '0 วันทำการ';
+            warnings.push('วันที่เลือกตรงกับวันเสาร์-อาทิตย์ (0 วันทำการ) กรุณาเลือกวันทำงานปกติ');
+          } else {
+            days = 0.5;
+            el.daysBadge.className = 'ms-badge ms-badge-success tabular-nums';
+            el.daysBadge.textContent = '0.5 วัน (' + (duration === 'ครึ่งวันเช้า' ? 'ครึ่งเช้า' : 'ครึ่งบ่าย') + ')';
+          }
+        } else {
+          if (!start || !end) {
+            el.daysBadge.className = 'ms-badge ms-badge-neutral tabular-nums';
+            el.daysBadge.textContent = '0 วัน';
+            updateWarningBox([]);
+            return 0;
+          }
+          if (end < start) {
+            el.endDate.value = el.startDate.value;
+          }
+          const safeEnd = parseLocalIso(el.endDate.value) || start;
+          let workDays = 0;
+          const cur = new Date(start.getTime());
+          while (cur <= safeEnd) {
+            const dow = cur.getDay();
+            if (dow !== 0 && dow !== 6) workDays++;
+            cur.setDate(cur.getDate() + 1);
+          }
+          days = workDays;
+          if (workDays === 0) {
+            el.daysBadge.className = 'ms-badge ms-badge-warning tabular-nums';
+            el.daysBadge.textContent = '0 วันทำการ';
+            warnings.push('ช่วงวันที่เลือกตรงกับวันเสาร์-อาทิตย์ทั้งหมด (0 วันทำการ) ระบบไม่นับวันหยุดสุดสัปดาห์เป็นวันลา');
+          } else {
+            el.daysBadge.className = 'ms-badge ms-badge-success tabular-nums';
+            el.daysBadge.textContent = workDays + ' วันทำการ';
+          }
+        }
+
+        // Check remaining quota warning
+        const selectedType = el.leaveType.value;
+        if (currentQuota && currentQuota[selectedType] !== undefined && days > 0) {
+          const remaining = Number(currentQuota[selectedType]);
+          if (Number.isFinite(remaining) && days > remaining) {
+            warnings.push(
+              'จำนวนวันที่ขอลา (' + days + ' วัน) เกินสิทธิ์' + selectedType + 'คงเหลือ (' + remaining + ' วัน) — กรุณาตรวจสอบกับหัวหน้างาน / HR'
+            );
+          }
+        }
+
+        updateWarningBox(warnings);
+        return days;
+      }
+
+      function updateWarningBox(warnings) {
+        if (!warnings || warnings.length === 0) {
+          el.warningBox.classList.add('hidden');
+          el.warningText.textContent = '';
+          return;
+        }
+        el.warningText.innerHTML = warnings.map(function (w) {
+          return '<p class="m-0">' + MesatiUI.escapeHtml(w) + '</p>';
+        }).join('');
+        el.warningBox.classList.remove('hidden');
+      }
+
+      function renderQuotaCards(quota) {
+        currentQuota = quota || {};
+        const items = [
+          { key: 'ลากิจ', label: 'ลากิจคงเหลือ' },
+          { key: 'ลาป่วย', label: 'ลาป่วยคงเหลือ' },
+          { key: 'ลาพักร้อน', label: 'พักร้อนคงเหลือ' }
+        ];
+
+        el.quotaGrid.innerHTML = items.map(function (item) {
+          const rawVal = currentQuota[item.key];
+          const remaining = rawVal !== undefined && rawVal !== null ? Number(rawVal) : (DEFAULT_MAX_QUOTA[item.key] || 0);
+          const defaultDenom = DEFAULT_MAX_QUOTA[item.key] || remaining;
+          const total = Math.max(remaining, defaultDenom);
+          return (
+            '<div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider border-t-2 border-t-brand-primary text-center">' +
+              '<p class="text-xs font-medium text-brand-sub leading-snug">' + MesatiUI.escapeHtml(item.label) + '</p>' +
+              '<p class="text-xl font-bold mt-1 tabular-nums text-brand-ink">' + MesatiUI.escapeHtml(remaining) + '</p>' +
+              '<p class="text-xs text-brand-muted tabular-nums">จาก ' + MesatiUI.escapeHtml(total) + ' วัน</p>' +
+            '</div>'
+          );
+        }).join('');
+
+        calculateDays();
+      }
+
+      function renderHistorySkeleton() {
+        el.historyList.innerHTML =
+          '<div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">' +
+            '<div class="ms-skeleton ms-skeleton-text w-28"></div>' +
+            '<div class="ms-skeleton ms-skeleton-text w-44"></div>' +
+          '</div>' +
+          '<div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">' +
+            '<div class="ms-skeleton ms-skeleton-text w-24"></div>' +
+            '<div class="ms-skeleton ms-skeleton-text w-40"></div>' +
+          '</div>';
+      }
+
+      function renderHistoryError(message) {
+        el.historyList.innerHTML =
+          '<div class="ms-empty">' +
+            '<span class="text-rose-600">' + MesatiUI.icon('alert-triangle', 'w-7 h-7') + '</span>' +
+            '<p class="font-medium text-brand-ink m-0">โหลดประวัติการลาไม่สำเร็จ</p>' +
+            '<p class="text-xs text-brand-muted m-0">' + MesatiUI.escapeHtml(message || 'กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง') + '</p>' +
+            '<button type="button" class="ms-btn ms-btn-secondary ms-btn-sm mt-2" data-action="retry-leaves">' +
+              MesatiUI.icon('refresh', 'w-4 h-4') + '<span>ลองใหม่อีกครั้ง</span>' +
+            '</button>' +
+          '</div>';
+      }
+
+      function renderLeaveHistory(leaves) {
+        if (!leaves || leaves.length === 0) {
+          el.historyList.innerHTML =
+            '<div class="ms-empty">' +
+              '<span class="text-brand-primary">' + MesatiUI.icon('calendar', 'w-8 h-8') + '</span>' +
+              '<p class="font-medium text-brand-ink m-0">ยังไม่มีประวัติการยื่นใบลา</p>' +
+              '<p class="text-xs text-brand-muted m-0">เมื่อคุณส่งใบลา รายการและสถานะการอนุมัติจะแสดงที่นี่</p>' +
+            '</div>';
           return;
         }
 
-        if (data.emp) {
-          currentEmp = data.emp;
-          document.getElementById('emp-badge').innerText = `${data.emp.empId}`;
-          document.getElementById('emp-name-sub').innerText = `พนักงาน: ${data.emp.name}`;
-        }
+        el.historyList.innerHTML = leaves.map(function (item) {
+          const statusRaw = String(item.status || 'Pending').trim();
+          const badgeHtml = statusRaw === 'CancelRequested'
+            ? '<span class="ms-badge ms-badge-warning">รอยืนยันยกเลิก</span>'
+            : MesatiUI.renderStatusBadge(statusRaw);
 
-        if (data.quota) {
-          document.getElementById('quota-sick').innerText = data.quota['ลาป่วย'] ?? 30;
-          document.getElementById('quota-personal').innerText = data.quota['ลากิจ'] ?? 6;
-          document.getElementById('quota-vacation').innerText = data.quota['ลาพักร้อน'] ?? 6;
-        }
+          const canCancel = statusRaw === 'Pending' || statusRaw === 'รออนุมัติ' || statusRaw === 'Approved' || statusRaw === 'อนุมัติ';
+          const startDisplay = MesatiUI.formatThaiDate(item.startDate);
+          const endDisplay = MesatiUI.formatThaiDate(item.endDate);
+          const dateRange = item.startDate === item.endDate ? startDisplay : (startDisplay + ' – ' + endDisplay);
 
-        renderLeaveHistory(data.leaves || []);
-      } catch (err) {
-        document.getElementById('leave-history-list').innerHTML = `<p class="text-xs text-slate-400 text-center py-3">ยังไม่มีประวัติการลา</p>`;
+          return (
+            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex flex-col gap-2.5">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="flex items-center flex-wrap gap-2">' +
+                    '<span class="font-semibold text-brand-ink text-sm">' + MesatiUI.escapeHtml(item.leaveType || 'ใบลา') + '</span>' +
+                    '<span class="text-xs text-brand-muted tabular-nums">#' + MesatiUI.escapeHtml(item.leaveId || '-') + '</span>' +
+                  '</div>' +
+                  '<p class="text-xs text-brand-sub mt-1 m-0">' + MesatiUI.escapeHtml(dateRange) + '</p>' +
+                  (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
+                '</div>' +
+                '<div class="shrink-0">' + badgeHtml + '</div>' +
+              '</div>' +
+              (canCancel ? (
+                '<div class="flex justify-end pt-1 border-t border-brand-divider">' +
+                  '<button type="button" class="ms-btn ms-btn-ghost ms-btn-sm text-rose-700 hover:bg-rose-50" ' +
+                    'data-action="cancel-leave" ' +
+                    'data-leave-id="' + MesatiUI.escapeHtml(item.leaveId || '') + '" ' +
+                    'data-leave-status="' + MesatiUI.escapeHtml(statusRaw) + '">' +
+                    MesatiUI.icon('x-circle', 'w-4 h-4') + '<span>ขอยกเลิกวันลา</span>' +
+                  '</button>' +
+                '</div>'
+              ) : '') +
+            '</article>'
+          );
+        }).join('');
       }
-    }
 
-    function renderLeaveHistory(leaves) {
-      const container = document.getElementById('leave-history-list');
-      if (!leaves || leaves.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">ยังไม่มีประวัติการยื่นใบลา</p>`;
-        return;
+      async function loadLeaveData(showLoadingState) {
+        if (!currentUserId) return;
+        if (showLoadingState) {
+          renderHistorySkeleton();
+        }
+        try {
+          const data = await MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId });
+
+          if (data.status === 'unregistered') {
+            MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
+            setTimeout(function () { window.location.replace('index.html'); }, 1500);
+            return;
+          }
+
+          if (data.emp) {
+            currentEmp = data.emp;
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
+            el.empBadge.textContent = data.emp.empId || 'พนักงาน';
+            el.empSub.textContent = 'พนักงาน: ' + (data.emp.name || '-');
+          }
+
+          renderQuotaCards(data.quota || {});
+          renderLeaveHistory(data.leaves || []);
+        } catch (err) {
+          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+        }
       }
 
-      container.innerHTML = leaves.map(item => {
-        let statusBadge = `<span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium">⏳ รออนุมัติ</span>`;
-        if (item.status === 'Approved' || item.status === 'อนุมัติ') {
-          statusBadge = `<span class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-medium">✅ อนุมัติแล้ว</span>`;
-        } else if (item.status === 'Rejected' || item.status === 'ไม่อนุมัติ') {
-          statusBadge = `<span class="text-[10px] bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-full font-medium">❌ ไม่อนุมัติ</span>`;
-        } else if (item.status === 'Cancelled' || item.status === 'ยกเลิก') {
-          statusBadge = `<span class="text-[10px] bg-slate-200 text-slate-600 px-2.5 py-0.5 rounded-full font-medium">🚫 ยกเลิกแล้ว</span>`;
-        } else if (item.status === 'CancelRequested') {
-          statusBadge = `<span class="text-[10px] bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full font-medium">⏳ รอแอดมินอนุมัติยกเลิก</span>`;
-        }
+      async function cancelLeaveRequest(leaveId, currentStatus, triggerBtn) {
+        const isApproved = currentStatus === 'Approved' || currentStatus === 'อนุมัติ';
+        const confirmed = await MesatiUI.openConfirmModal({
+          title: isApproved ? 'ส่งคำขอยกเลิกวันลาที่อนุมัติแล้ว?' : 'ยืนยันการยกเลิกใบลา?',
+          message: isApproved
+            ? 'ใบลา #' + leaveId + ' ได้รับอนุมัติไปแล้ว ต้องการส่งคำร้องให้หัวหน้างาน / HR ยืนยันการยกเลิกและคืนสิทธิ์วันลาใช่หรือไม่?'
+            : 'ต้องการยกเลิกใบลา #' + leaveId + ' ใช่หรือไม่?',
+          confirmText: isApproved ? 'ส่งคำขอยกเลิก' : 'ยืนยันยกเลิกใบลา',
+          cancelText: 'เก็บใบลาไว้',
+          danger: true
+        });
 
-        const canCancel = item.status === 'Pending' || item.status === 'รออนุมัติ' || item.status === 'Approved' || item.status === 'อนุมัติ';
+        if (!confirmed) return;
 
-        return `
-          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-            <div>
-              <div class="flex items-center space-x-2">
-                <span class="font-semibold text-slate-800 text-xs">${item.leaveType}</span>
-                <span class="text-[10px] text-slate-400">#${item.leaveId}</span>
-              </div>
-              <p class="text-xs text-slate-500 mt-0.5">${item.startDate} ถึง ${item.endDate}</p>
-              ${item.reason ? `<p class="text-[11px] text-slate-400 mt-0.5">${item.reason}</p>` : ''}
-            </div>
-            <div class="text-right space-y-1.5">
-              <div>${statusBadge}</div>
-              ${canCancel ? `
-                <button onclick="cancelLeaveRequest('${item.leaveId}', '${item.status}')" class="text-[10px] text-rose-600 hover:underline block ml-auto">
-                  ขอยกเลิกวันลา
-                </button>
-              ` : ''}
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    async function cancelLeaveRequest(leaveId, currentStatus) {
-      const msg = (currentStatus === 'Approved' || currentStatus === 'อนุมัติ')
-        ? `ใบลา #${leaveId} ได้รับอนุมัติไปแล้ว ต้องการส่งคำร้องให้ Admin ยืนยันการยกเลิกและคืนสิทธิ์วันลาใช่หรือไม่?`
-        : `ต้องการยกเลิกใบลา #${leaveId} ใช่หรือไม่?`;
-      if (!confirm(msg)) return;
-
-      try {
-        showAlert('⏳ กำลังดำเนินการยกเลิกใบลา...', 'loading');
-        const targetStatus = (currentStatus === 'Approved' || currentStatus === 'อนุมัติ') ? 'CancelRequested' : 'Cancelled';
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+        MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังยกเลิก...');
+        try {
+          const targetStatus = isApproved ? 'CancelRequested' : 'Cancelled';
+          const data = await MesatiSession.apiPost({
             action: 'updateLeaveStatus',
             leaveId: leaveId,
             status: targetStatus
-          })
-        });
-        const data = await res.json();
-        if (data.status === 'success') {
-          showAlert(`✅ ดำเนินการยกเลิกใบลา #${leaveId} เรียบร้อยแล้ว`, 'success');
-          await loadLeaveData();
-        } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถยกเลิกได้'), 'error');
-        }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
-      }
-    }
+          });
 
-    async function sendLeaveFlexToChat(leaveInfo) {
-      if (!liff.isInClient()) return;
-
-      const baseUrl = (window.APP_CONFIG && window.APP_CONFIG.APP_BASE_URL) || "https://zmarktv.github.io/attendance-app";
-      const approveUrl = `${baseUrl}/admin.html?quickAction=approve&leaveId=${encodeURIComponent(leaveInfo.leaveId)}`;
-      const rejectUrl = `${baseUrl}/admin.html?quickAction=reject&leaveId=${encodeURIComponent(leaveInfo.leaveId)}`;
-
-      const flexMsg = {
-        type: "flex",
-        altText: `📝 คำขออนุมัติ${leaveInfo.leaveType} จาก ${leaveInfo.name} (${leaveInfo.empId})`,
-        contents: {
-          type: "bubble",
-          header: {
-            type: "box",
-            layout: "vertical",
-            backgroundColor: "#0F172A",
-            paddingAll: "16px",
-            contents: [
-              { type: "text", text: "MESATI LEAVE REQUEST • คำขอลา", color: "#34D399", size: "xxs", weight: "bold" },
-              { type: "text", text: `${leaveInfo.leaveType} (${leaveInfo.days} วัน - ${leaveInfo.duration})`, color: "#FFFFFF", size: "md", weight: "bold", margin: "xs" }
-            ]
-          },
-          body: {
-            type: "box",
-            layout: "vertical",
-            spacing: "sm",
-            paddingAll: "16px",
-            contents: [
-              {
-                type: "box",
-                layout: "baseline",
-                contents: [
-                  { type: "text", text: "พนักงาน", color: "#94A3B8", size: "xs", flex: 2 },
-                  { type: "text", text: `${leaveInfo.name} (${leaveInfo.empId})`, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
-                ]
-              },
-              {
-                type: "box",
-                layout: "baseline",
-                contents: [
-                  { type: "text", text: "วันที่ลา", color: "#94A3B8", size: "xs", flex: 2 },
-                  { type: "text", text: `${leaveInfo.startDate} ถึง ${leaveInfo.endDate}`, color: "#1E293B", size: "xs", weight: "bold", flex: 5, wrap: true }
-                ]
-              },
-              {
-                type: "box",
-                layout: "baseline",
-                contents: [
-                  { type: "text", text: "เหตุผล", color: "#94A3B8", size: "xs", flex: 2 },
-                  { type: "text", text: leaveInfo.reason || "-", color: "#475569", size: "xs", flex: 5, wrap: true }
-                ]
-              }
-            ]
-          },
-          footer: {
-            type: "box",
-            layout: "horizontal",
-            spacing: "sm",
-            paddingAll: "12px",
-            contents: [
-              {
-                type: "button",
-                style: "primary",
-                color: "#10B981",
-                height: "sm",
-                action: { type: "uri", label: "✅ อนุมัติทันที", uri: approveUrl }
-              },
-              {
-                type: "button",
-                style: "secondary",
-                height: "sm",
-                action: { type: "uri", label: "❌ ไม่อนุมัติ", uri: rejectUrl }
-              }
-            ]
+          if (data.status === 'success') {
+            MesatiUI.showToast(
+              isApproved
+                ? 'ส่งคำขอยกเลิกใบลา #' + leaveId + ' ให้หัวหน้างาน / HR เรียบร้อยแล้ว'
+                : 'ยกเลิกใบลา #' + leaveId + ' เรียบร้อยแล้ว',
+              'success'
+            );
+            await loadLeaveData(false);
+          } else {
+            MesatiUI.showToast(data.message || 'ไม่สามารถยกเลิกใบลาได้', 'error');
+            MesatiUI.setButtonLoading(triggerBtn, false);
           }
+        } catch (err) {
+          MesatiUI.showToast('ไม่สามารถเชื่อมต่อเพื่อยกเลิกใบลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
+          MesatiUI.setButtonLoading(triggerBtn, false);
         }
-      };
-
-      try {
-        await liff.sendMessages([flexMsg]);
-      } catch (err) {
-        console.warn("liff.sendMessages notice:", err.message);
-      }
-    }
-
-    async function submitLeaveRequest() {
-      const leaveType = document.getElementById('leave-type').value;
-      const duration = document.getElementById('leave-duration').value;
-      const startDate = document.getElementById('start-date').value;
-      const endDate = document.getElementById('end-date').value;
-      const reasonInput = document.getElementById('leave-reason').value.trim();
-      const days = calculateDays();
-
-      if (!startDate || !endDate || !reasonInput) {
-        return showAlert('กรุณาระบุวันที่ลาและเหตุผลการลาให้ครบถ้วน', 'error');
       }
 
-      const fullReason = `[${duration}] ${reasonInput}`;
+      async function sendLeaveFlexToChat(leaveInfo) {
+        if (!window.liff || !liff.isInClient()) return;
 
-      const btn = document.getElementById('btn-submit-leave');
-      btn.disabled = true;
-      btn.innerText = '⏳ กำลังส่งใบลาและแจ้งเตือนหัวหน้า...';
+        const baseUrl = (window.APP_CONFIG && window.APP_CONFIG.APP_BASE_URL) || 'https://zmarktv.github.io/attendance-app';
+        const approveUrl = baseUrl + '/admin.html?quickAction=approve&leaveId=' + encodeURIComponent(leaveInfo.leaveId);
+        const rejectUrl = baseUrl + '/admin.html?quickAction=reject&leaveId=' + encodeURIComponent(leaveInfo.leaveId);
 
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+        const flexMsg = {
+          type: 'flex',
+          altText: '📝 คำขออนุมัติ' + leaveInfo.leaveType + ' จาก ' + leaveInfo.name + ' (' + leaveInfo.empId + ')',
+          contents: {
+            type: 'bubble',
+            header: {
+              type: 'box',
+              layout: 'vertical',
+              backgroundColor: '#0F172A',
+              paddingAll: '16px',
+              contents: [
+                { type: 'text', text: 'MESATI LEAVE REQUEST • คำขอลา', color: '#34D399', size: 'xxs', weight: 'bold' },
+                { type: 'text', text: leaveInfo.leaveType + ' (' + leaveInfo.days + ' วัน - ' + leaveInfo.duration + ')', color: '#FFFFFF', size: 'md', weight: 'bold', margin: 'xs' }
+              ]
+            },
+            body: {
+              type: 'box',
+              layout: 'vertical',
+              spacing: 'sm',
+              paddingAll: '16px',
+              contents: [
+                {
+                  type: 'box',
+                  layout: 'baseline',
+                  contents: [
+                    { type: 'text', text: 'พนักงาน', color: '#94A3B8', size: 'xs', flex: 2 },
+                    { type: 'text', text: leaveInfo.name + ' (' + leaveInfo.empId + ')', color: '#1E293B', size: 'xs', weight: 'bold', flex: 5, wrap: true }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'baseline',
+                  contents: [
+                    { type: 'text', text: 'วันที่ลา', color: '#94A3B8', size: 'xs', flex: 2 },
+                    { type: 'text', text: leaveInfo.startDate + ' ถึง ' + leaveInfo.endDate, color: '#1E293B', size: 'xs', weight: 'bold', flex: 5, wrap: true }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'baseline',
+                  contents: [
+                    { type: 'text', text: 'เหตุผล', color: '#94A3B8', size: 'xs', flex: 2 },
+                    { type: 'text', text: leaveInfo.reason || '-', color: '#475569', size: 'xs', flex: 5, wrap: true }
+                  ]
+                }
+              ]
+            },
+            footer: {
+              type: 'box',
+              layout: 'horizontal',
+              spacing: 'sm',
+              paddingAll: '12px',
+              contents: [
+                {
+                  type: 'button',
+                  style: 'primary',
+                  color: '#10B981',
+                  height: 'sm',
+                  action: { type: 'uri', label: '✅ อนุมัติทันที', uri: approveUrl }
+                },
+                {
+                  type: 'button',
+                  style: 'secondary',
+                  height: 'sm',
+                  action: { type: 'uri', label: '❌ ไม่อนุมัติ', uri: rejectUrl }
+                }
+              ]
+            }
+          }
+        };
+
+        try {
+          await liff.sendMessages([flexMsg]);
+        } catch (err) {
+          console.warn('liff.sendMessages notice:', err && err.message);
+        }
+      }
+
+      async function handleSubmit(e) {
+        e.preventDefault();
+        if (!isSessionReady || isSubmitting) return;
+
+        const leaveType = el.leaveType.value;
+        const duration = el.leaveDuration.value;
+        const startDate = el.startDate.value;
+        const endDate = (duration === 'เต็มวัน') ? el.endDate.value : startDate;
+        const reasonInput = el.reason.value.trim();
+        const days = calculateDays();
+
+        let firstInvalid = null;
+        if (!startDate) {
+          setFieldError(el.startDate, el.startDateError, 'กรุณาเลือกวันที่เริ่มต้น');
+          firstInvalid = firstInvalid || el.startDate;
+        }
+        if (duration === 'เต็มวัน' && !endDate) {
+          setFieldError(el.endDate, el.endDateError, 'กรุณาเลือกวันที่สิ้นสุด');
+          firstInvalid = firstInvalid || el.endDate;
+        }
+        if (startDate && days <= 0) {
+          setFieldError(el.startDate, el.startDateError, 'ช่วงวันที่เลือกเป็นวันเสาร์-อาทิตย์ทั้งหมด (0 วันทำการ) กรุณาเลือกวันทำงาน');
+          firstInvalid = firstInvalid || el.startDate;
+        }
+        if (!reasonInput) {
+          setFieldError(el.reason, el.reasonError, 'กรุณาระบุเหตุผลการลา');
+          firstInvalid = firstInvalid || el.reason;
+        }
+
+        if (firstInvalid) {
+          firstInvalid.focus();
+          MesatiUI.showToast('กรุณาตรวจสอบข้อมูลในช่องที่ทำเครื่องหมายให้ครบถ้วน', 'warning');
+          return;
+        }
+
+        const fullReason = '[' + duration + '] ' + reasonInput;
+        isSubmitting = true;
+        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งใบลา...');
+
+        try {
+          const data = await MesatiSession.apiPost({
             action: 'submitLeave',
             userId: currentUserId,
             empId: currentEmp.empId,
@@ -389,53 +655,118 @@
             endDate: endDate,
             days: days,
             reason: fullReason
-          })
-        });
-        const data = await res.json();
+          });
 
-        if (data.status === 'success') {
-          if (liff.isInClient() && data.flexMessage) {
-            try {
-              await liff.sendMessages([data.flexMessage]);
-            } catch (e) {}
+          if (data.status === 'success') {
+            if (window.liff && liff.isInClient() && data.flexMessage) {
+              try {
+                await liff.sendMessages([data.flexMessage]);
+              } catch (_) {}
+            } else {
+              await sendLeaveFlexToChat({
+                leaveId: data.leaveId || 'LV-NEW',
+                empId: currentEmp.empId,
+                name: currentEmp.name,
+                leaveType: leaveType,
+                duration: duration,
+                startDate: startDate,
+                endDate: endDate,
+                days: days,
+                reason: fullReason
+              });
+            }
+
+            MesatiUI.showToast(data.message || 'ส่งใบลาเรียบร้อยแล้ว รอหัวหน้างาน / HR อนุมัติ', 'success');
+            el.reason.value = '';
+            clearFieldError(el.reason, el.reasonError);
+            await loadLeaveData(false);
           } else {
-            await sendLeaveFlexToChat({
-              leaveId: data.leaveId || 'LV-NEW',
-              empId: currentEmp.empId,
-              name: currentEmp.name,
-              leaveType: leaveType,
-              duration: duration,
-              startDate: startDate,
-              endDate: endDate,
-              days: days,
-              reason: fullReason
-            });
+            MesatiUI.showToast(data.message || 'ไม่สามารถส่งใบลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
+          }
+        } catch (err) {
+          MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error');
+        } finally {
+          isSubmitting = false;
+          MesatiUI.setButtonLoading(el.submitBtn, false);
+        }
+      }
+
+      async function initLeavePage() {
+        mountStaticIcons();
+
+        const todayStr = MesatiUI.getLocalIsoDate();
+        el.startDate.value = todayStr;
+        el.endDate.value = todayStr;
+
+        const urlType = new URLSearchParams(window.location.search).get('type');
+        if (urlType && ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน'].includes(urlType)) {
+          el.leaveType.value = urlType;
+        }
+        calculateDays();
+
+        // Bind events
+        el.durationSegmented.addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-duration]');
+          if (!btn) return;
+          setDurationMode(btn.getAttribute('data-duration'));
+        });
+
+        el.leaveType.addEventListener('change', calculateDays);
+        el.startDate.addEventListener('change', calculateDays);
+        el.endDate.addEventListener('change', calculateDays);
+        el.reason.addEventListener('input', function () {
+          clearFieldError(el.reason, el.reasonError);
+        });
+        el.form.addEventListener('submit', handleSubmit);
+
+        el.refreshBtn.addEventListener('click', async function () {
+          MesatiUI.setButtonLoading(el.refreshBtn, true, 'กำลังโหลด...');
+          await loadLeaveData(false);
+          MesatiUI.setButtonLoading(el.refreshBtn, false);
+        });
+
+        el.historyList.addEventListener('click', function (e) {
+          const retryBtn = e.target.closest('[data-action="retry-leaves"]');
+          if (retryBtn) {
+            loadLeaveData(true);
+            return;
+          }
+          const cancelBtn = e.target.closest('[data-action="cancel-leave"]');
+          if (cancelBtn) {
+            const leaveId = cancelBtn.getAttribute('data-leave-id');
+            const leaveStatus = cancelBtn.getAttribute('data-leave-status');
+            if (leaveId) cancelLeaveRequest(leaveId, leaveStatus, cancelBtn);
+          }
+        });
+
+        try {
+          const session = await MesatiSession.init({ requireRegistered: true });
+          if (session.redirecting) return;
+
+          currentUserId = session.userId || '';
+          if (session.emp) {
+            currentEmp = session.emp;
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
+            el.empBadge.textContent = session.emp.empId || 'พนักงาน';
+            el.empSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
           }
 
-          showAlert(`✅ ${data.message || 'ส่งใบลาเรียบร้อยแล้ว'}`, 'success');
-          document.getElementById('leave-reason').value = '';
-          await loadLeaveData();
-        } else {
-          showAlert('❌ ' + (data.message || 'ไม่สามารถส่งใบลาได้'), 'error');
+          isSessionReady = true;
+          setSubmitReadyState();
+          await loadLeaveData(false);
+        } catch (err) {
+          el.empSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
+          el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
+          el.empBadge.textContent = 'ออฟไลน์';
+          el.submitBtn.disabled = true;
+          el.submitBtn.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
+          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้');
+          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.innerText = '💬 ส่งใบลา & แจ้งเตือนหัวหน้าทาง LINE';
       }
-    }
 
-    function showAlert(msg, type) {
-      const box = document.getElementById('alert-box');
-      box.innerText = msg;
-      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
-      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
-      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
-      else box.classList.add('bg-slate-100', 'text-slate-600');
-    }
-
-    initLeavePage();
+      initLeavePage();
+    })();
   </script>
 </body>
 </html>
