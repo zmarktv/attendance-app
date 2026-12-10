@@ -18,16 +18,32 @@
 
 const TIMEZONE = "Asia/Bangkok";
 const APP_BASE_URL_DEFAULT = "https://zmarktv.github.io/attendance-app";
-const QR_TOKEN_TTL_SECONDS = 90;
+const QR_TOKEN_TTL_SECONDS = 30;
 
 // เงื่อนไขเวลาทำงานปกติของบริษัท (Section 03: Working Hours & Conditions)
 const SCHEDULE_RULES = {
   WORK_START: "10:00:00",
   EARLY_BIRD_BEFORE: "09:30:00",
   GRACE_UNTIL: "10:15:00",
+  WORK_END: "18:00:00",
   EARLY_OUT_BEFORE: "18:00:00",
   EXTRA_EFFORT_FROM: "19:00:00"
 };
+
+const EMPLOYEES_HEADERS = [
+  "UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate",
+  "Status", "Personal_Leave_Bal", "Sick_Leave_Bal", "Annual_Leave_Bal"
+];
+
+const MONTHLY_LOG_HEADERS = [
+  "Business_Date", "EmpID", "Name", "Work_Type", "Project_Name",
+  "Check_In", "Check_Out", "Status", "Late_Minutes", "Is_Early_Bird", "Is_Extra_Effort", "Location_Note"
+];
+
+const MONTHLY_SUMMARY_HEADERS = [
+  "Year_Month", "EmpID", "Working_Days", "Early_Bird_Count", "Late_Count",
+  "Total_Late_Mins", "Extra_Effort_Count", "Missing_In_Count", "Missing_Out_Count"
+];
 
 // สิทธิ์วันลาเริ่มต้นตามตัวอย่าง Section 7.4
 const DEFAULT_QUOTA = {
@@ -39,18 +55,19 @@ const DEFAULT_QUOTA = {
 const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
 /**
- * ฟังก์ชันช่วยสร้างแท็บและหัวตารางอัตโนมัติครบตามโครงสร้าง MESATI Smart HR
+ * ฟังก์ชันช่วยสร้างแท็บและหัวตารางอัตโนมัติครบตามโครงสร้าง MESATI Smart HR (Preserves existing tabs & data)
  */
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   const schema = {
-    "Employees": ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"],
-    "QR_Tokens": ["Token", "ExpireTime", "Branch"],
+    "Employees": EMPLOYEES_HEADERS,
+    "QR_Tokens": ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"],
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"],
-    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"],
-    "Corrections": ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"],
-    "Requests": ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"],
+    "Monthly_Summary": MONTHLY_SUMMARY_HEADERS,
+    "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"],
+    "Corrections": ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"],
+    "Requests": ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status", "Approved_By"],
     "Holidays": ["HolidayID", "Date", "Name", "Type", "CreatedAt"],
     "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
   };
@@ -60,15 +77,28 @@ function setupSheets() {
     if (!sheet) {
       sheet = ss.insertSheet(sheetName);
     }
+    const targetHeaders = schema[sheetName];
     if (sheet.getLastRow() === 0) {
-      sheet.appendRow(schema[sheetName]);
+      sheet.appendRow(targetHeaders);
+      sheet.setFrozenRows(1);
       if (sheetName === "Employees") {
-        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "Super Admin", "1234", 25000, 1500, "Management"]);
-        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "Project Leader", "1234", 20000, 1000, "Production"]);
-        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "Employee", "1234", 18000, 500, "Creative"]);
+        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "Super Admin", "1234", 25000, 1500, "Management", "", "Active", 5, 30, 10]);
+        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "Project Leader", "1234", 20000, 1000, "Production", "", "Active", 5, 30, 10]);
+        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "Employee", "1234", 18000, 500, "Creative", "", "Active", 5, 30, 10]);
+      }
+    } else {
+      // อัปเกรดหัวคอลัมน์ที่ขาดโดยไม่ลบข้อมูลเดิม
+      const currentCols = sheet.getLastColumn();
+      if (currentCols < targetHeaders.length) {
+        for (let c = currentCols + 1; c <= targetHeaders.length; c++) {
+          sheet.getRange(1, c).setValue(targetHeaders[c - 1]);
+        }
       }
     }
   });
+
+  // สร้างแท็บ Logs_YYYY_MM ของเดือนปัจจุบันอัตโนมัติ
+  getMonthlyLogSheet(new Date());
 
   try {
     setupDailyTriggers();
@@ -77,14 +107,18 @@ function setupSheets() {
 
 /**
  * ตั้งเวลา Trigger แจ้งเตือนลืมเช็กอิน (13:01:00 น.) และลืมเช็กเอาต์ (21:00:00 น.) อัตโนมัติแม่นยำรายนาที (Section 6.1 & 6.3)
- * หมายเหตุ: Time-driven Day Timer ของ GAS ปกติจะคลาดเคลื่อน ±15 นาที จึงใช้ Trigger ราย 1 นาที + ตัวกันซ้ำรายวัน
- * เพื่อให้ยิงตรงเวลา 13:01 น. และ 21:00 น. เป๊ะทุกวัน
  */
 function setupDailyTriggers() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) {
     const fn = t.getHandlerFunction();
-    if (fn === "cronCheckMissingCheckins1301" || fn === "cronCheckMissingCheckouts2100" || fn === "cronCheckExactSchedule") {
+    if (
+      fn === "cronCheckMissingCheckins1301" ||
+      fn === "cronCheckMissingCheckouts2100" ||
+      fn === "cronCheckMissingCheckIn" ||
+      fn === "cronCheckMissingCheckOut" ||
+      fn === "cronCheckExactSchedule"
+    ) {
       ScriptApp.deleteTrigger(t);
     }
   });
@@ -118,12 +152,20 @@ function cronCheckExactSchedule() {
   }
 }
 
+function cronCheckMissingCheckIn() {
+  return handleSendMissingCheckinReminders();
+}
+
+function cronCheckMissingCheckOut() {
+  return handleSendMissingCheckoutReminders();
+}
+
 function cronCheckMissingCheckins1301() {
-  handleSendMissingCheckinReminders();
+  return handleSendMissingCheckinReminders();
 }
 
 function cronCheckMissingCheckouts2100() {
-  handleSendMissingCheckoutReminders();
+  return handleSendMissingCheckoutReminders();
 }
 
 // ============================================================================
@@ -138,7 +180,13 @@ function doGet(e) {
       return jsonResponse(handleGetUserInfo(e.parameter.userId, e.parameter.branch));
     }
     if (action === "getToken" || action === "generateQR") {
-      return jsonResponse(handleGenerateQR(e.parameter.branch, e.parameter.token));
+      return jsonResponse(handleGenerateQR(
+        e.parameter.branch,
+        e.parameter.token,
+        e.parameter.workType,
+        e.parameter.projectName,
+        e.parameter.projStart
+      ));
     }
     if (action === "getLeaves") {
       return jsonResponse(handleGetLeaves(e.parameter.userId));
@@ -776,7 +824,7 @@ function handleLineWebhookEvents(events) {
       const actNorm = act.replace(/[\s_-]+/g, "");
 
       // ปุ่ม Rich Menu หลัก (2 - 6)
-      if (actNorm === "wfh" || act === "ทำงานนอกสถานที่") {
+      if (actNorm === "wfh" || actNorm === "wfhmenu" || act === "ทำงานนอกสถานที่") {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
         return;
@@ -796,7 +844,7 @@ function handleLineWebhookEvents(events) {
         sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
         return;
       }
-      if (actNorm === "correction" || actNorm === "attendancecorrection" || act.indexOf("แก้ไข") !== -1) {
+      if (actNorm === "correction" || actNorm === "correctionmenu" || actNorm === "attendancecorrection" || act.indexOf("แก้ไข") !== -1) {
         setUserChatState(userId, null);
         sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
         return;
@@ -884,16 +932,55 @@ function handleLineWebhookEvents(events) {
       }
 
       // กรณีหัวหน้า (Admin) กดอนุมัติ/ไม่อนุมัติ ใบลา, คำขอยกเลิกวันลา, หรือคำร้องแก้ไขเวลา/WFH จากในแชท LINE โดยตรง
-      // ส่งการ์ดสรุปสถานะ (อนุมัติแล้ว / ไม่อนุมัติ) กลับเข้าแชทแทนข้อความตัวอักษร
-      if (act === "admin_approve_leave" || act === "admin_reject_leave" || act === "admin_cancel_leave" || act === "admin_approve_corr" || act === "admin_reject_corr") {
+      const isUnifiedApproval = (act === "approve" || act === "reject") && pb.reqId;
+      if (
+        isUnifiedApproval ||
+        act === "admin_approve_leave" ||
+        act === "admin_reject_leave" ||
+        act === "admin_cancel_leave" ||
+        act === "admin_approve_corr" ||
+        act === "admin_reject_corr"
+      ) {
         if (!isLineUserAdmin(userId)) {
           sendLineReplyMessage(replyToken, [{ type: "text", text: "⛔ เฉพาะผู้ดูแลระบบ (Admin / HR) เท่านั้นที่สามารถกดอนุมัติคำขอได้ครับ" }]);
           return;
         }
       }
+
+      const adminEmp = findEmployeeByUserId(userId);
+      const approvedBy = adminEmp ? (adminEmp.name + " (" + adminEmp.empId + ")") : userId;
+
+      if (isUnifiedApproval) {
+        const reqId = String(pb.reqId).trim();
+        const targetStatus = act === "approve" ? "Approved" : "Rejected";
+        let r = null;
+        if (reqId.indexOf("LV") === 0 || reqId.indexOf("LEV") === 0) {
+          r = handleUpdateLeaveStatus({ leaveId: reqId, status: targetStatus, approvedBy: approvedBy });
+        } else if (reqId.indexOf("CR") === 0 || reqId.indexOf("COR") === 0) {
+          r = handleUpdateCorrectionStatus({ reqId: reqId, status: targetStatus, approvedBy: approvedBy });
+        } else {
+          updateUnifiedRequestStatus(reqId, targetStatus, approvedBy);
+          r = { status: "success", message: "ดำเนินการคำขอ #" + reqId + " (" + targetStatus + ") เรียบร้อยแล้ว" };
+        }
+        if (r && r.alreadyProcessed) {
+          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
+          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
+          sendLineReplyMessage(replyToken, msgs);
+        } else if (r && r.summaryFlexCard) {
+          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
+        } else {
+          sendLineReplyMessage(replyToken, [{ type: "text", text: (r && r.message) || "ดำเนินการเรียบร้อยแล้ว" }]);
+        }
+        return;
+      }
+
       if (act === "admin_approve_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved" });
-        if (r.summaryFlexCard) {
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved", approvedBy: approvedBy });
+        if (r.alreadyProcessed) {
+          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
+          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
+          sendLineReplyMessage(replyToken, msgs);
+        } else if (r.summaryFlexCard) {
           sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
         } else {
           sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "อนุมัติใบลาเรียบร้อยแล้ว" }]);
@@ -901,8 +988,12 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_reject_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected" });
-        if (r.summaryFlexCard) {
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected", approvedBy: approvedBy });
+        if (r.alreadyProcessed) {
+          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
+          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
+          sendLineReplyMessage(replyToken, msgs);
+        } else if (r.summaryFlexCard) {
           sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
         } else {
           sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "ไม่อนุมัติใบลาเรียบร้อยแล้ว" }]);
@@ -910,7 +1001,7 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_cancel_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled" });
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled", approvedBy: approvedBy });
         if (r.summaryFlexCard) {
           sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
         } else {
@@ -919,8 +1010,12 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_approve_corr" && pb.reqId) {
-        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved" });
-        if (r.summaryFlexCard) {
+        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved", approvedBy: approvedBy });
+        if (r.alreadyProcessed) {
+          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
+          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
+          sendLineReplyMessage(replyToken, msgs);
+        } else if (r.summaryFlexCard) {
           sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
         } else {
           sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "อนุมัติคำร้องเรียบร้อยแล้ว" }]);
@@ -928,8 +1023,12 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_reject_corr" && pb.reqId) {
-        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected" });
-        if (r.summaryFlexCard) {
+        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected", approvedBy: approvedBy });
+        if (r.alreadyProcessed) {
+          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
+          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
+          sendLineReplyMessage(replyToken, msgs);
+        } else if (r.summaryFlexCard) {
           sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
         } else {
           sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "ไม่อนุมัติคำร้องเรียบร้อยแล้ว" }]);
@@ -1450,24 +1549,22 @@ function handleSendMissingCheckinReminders() {
     return { status: "success", remindedCount: 0, message: "วันนี้เป็นวันหยุดสุดสัปดาห์ ระบบงดส่งแจ้งเตือนลืมเช็กอิน" };
   }
 
-  const todayStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
   const todayIso = Utilities.formatDate(now, TIMEZONE, "yyyy-MM-dd");
   const holidayName = isCompanyHolidayToday(todayIso);
   if (holidayName) {
     return { status: "success", remindedCount: 0, message: "วันนี้เป็นวันหยุด (" + holidayName + ") ระบบงดส่งแจ้งเตือนลืมเช็กอิน" };
   }
 
-  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const logRows = logSheet.getDataRange().getValues();
-  const checkedInToday = {};
-
-  for (let i = 1; i < logRows.length; i++) {
-    if (formatSheetDate(logRows[i][1]) === todayStr && String(logRows[i][5]).trim() === "เข้างาน") {
-      checkedInToday[String(logRows[i][3]).trim()] = true;
+  const monthSheet = getMonthlyLogSheet(todayIso);
+  const mRows = monthSheet.getDataRange().getValues();
+  const hasRowToday = {};
+  for (let i = 1; i < mRows.length; i++) {
+    if (formatSheetDateISO(mRows[i][0]) === todayIso) {
+      hasRowToday[String(mRows[i][1]).trim().toUpperCase()] = true;
     }
   }
 
-  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
   const empRows = empSheet.getDataRange().getValues();
   const flexMsg = buildMissingCheckinSmartCard();
   let remindedCount = 0;
@@ -1475,8 +1572,10 @@ function handleSendMissingCheckinReminders() {
   for (let i = 1; i < empRows.length; i++) {
     const userId = String(empRows[i][0] || "").trim();
     const empId = String(empRows[i][1] || "").trim();
+    const empStatus = String(empRows[i][9] || "Active").trim();
     if (!userId || !empId) continue;
-    if (checkedInToday[empId]) continue;
+    if (empStatus && empStatus !== "Active") continue;
+    if (hasRowToday[empId.toUpperCase()]) continue;
     if (isEmployeeOnApprovedLeaveToday(empId, todayIso)) continue;
 
     if (sendLinePushMessage(userId, [flexMsg])) {
@@ -1495,32 +1594,29 @@ function handleSendMissingCheckinReminders() {
  * แจ้งเตือนลืมเช็กเอาต์ เวลา 21.00 น. (Section 6.3 & 19)
  */
 function handleSendMissingCheckoutReminders() {
-  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const rows = logSheet.getDataRange().getValues();
-  const todayStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy");
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  const monthSheet = getMonthlyLogSheet(todayIso);
+  const rows = monthSheet.getDataRange().getValues();
 
-  const checkedInToday = {};
-  const checkedOutToday = {};
-
+  const missingOutEmpIds = [];
   for (let i = 1; i < rows.length; i++) {
-    const d = formatSheetDate(rows[i][1]);
-    if (d !== todayStr) continue;
-    const empId = String(rows[i][3]).trim();
-    const type = String(rows[i][5]).trim();
-    if (type === "เข้างาน") checkedInToday[empId] = true;
-    if (type === "ออกงาน") checkedOutToday[empId] = true;
+    if (formatSheetDateISO(rows[i][0]) !== todayIso) continue;
+    const empId = String(rows[i][1] || "").trim();
+    const checkIn = formatSheetTime(rows[i][5]);
+    const checkOut = formatSheetTime(rows[i][6]);
+    if (empId && checkIn && !checkOut) {
+      missingOutEmpIds.push(empId);
+    }
   }
 
   const flexMsg = buildMissingCheckoutSmartCard();
   let remindedCount = 0;
 
-  Object.keys(checkedInToday).forEach(function(empId) {
-    if (!checkedOutToday[empId]) {
-      const emp = findEmployeeByEmpId(empId);
-      if (emp && emp.userId) {
-        if (sendLinePushMessage(emp.userId, [flexMsg])) {
-          remindedCount++;
-        }
+  missingOutEmpIds.forEach(function(empId) {
+    const emp = findEmployeeByEmpId(empId);
+    if (emp && emp.userId && (!emp.status || emp.status === "Active")) {
+      if (sendLinePushMessage(emp.userId, [flexMsg])) {
+        remindedCount++;
       }
     }
   });
@@ -1641,6 +1737,396 @@ function handleSendRichMenuCard(body) {
 }
 
 // ============================================================================
+// 🗂️ ระบบฐานข้อมูลรายเดือน (Logs_YYYY_MM), Monthly_Summary & Dynamic Settings
+// ============================================================================
+
+function getSystemSettings() {
+  const props = PropertiesService.getScriptProperties();
+  const cfg = {
+    WORK_START: SCHEDULE_RULES.WORK_START.slice(0, 5),
+    GRACE_PERIOD_END: SCHEDULE_RULES.GRACE_UNTIL.slice(0, 5),
+    EARLY_BIRD_END: SCHEDULE_RULES.EARLY_BIRD_BEFORE.slice(0, 5),
+    WORK_END: (SCHEDULE_RULES.WORK_END || "18:00:00").slice(0, 5),
+    EXTRA_EFFORT_START: SCHEDULE_RULES.EXTRA_EFFORT_FROM.slice(0, 5),
+    LINE_ACCESS_TOKEN: props.getProperty("LINE_CHANNEL_ACCESS_TOKEN") || "",
+    ADMIN_TARGET_ID: props.getProperty("ADMIN_TARGET_ID") || ""
+  };
+
+  try {
+    const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const k = String(rows[i][0] || "").trim().toUpperCase();
+      const v = String(rows[i][1] || "").trim();
+      if (!k || !v) continue;
+      if (k === "WORK_START") cfg.WORK_START = v;
+      else if (k === "GRACE_PERIOD_END" || k === "GRACE_UNTIL") cfg.GRACE_PERIOD_END = v;
+      else if (k === "EARLY_BIRD_END" || k === "EARLY_BIRD_BEFORE") cfg.EARLY_BIRD_END = v;
+      else if (k === "WORK_END" || k === "EARLY_OUT_BEFORE") cfg.WORK_END = v;
+      else if (k === "EXTRA_EFFORT_START" || k === "EXTRA_EFFORT_FROM") cfg.EXTRA_EFFORT_START = v;
+      else if (k === "LINE_ACCESS_TOKEN" || k === "LINE_CHANNEL_ACCESS_TOKEN") cfg.LINE_ACCESS_TOKEN = v;
+      else if (k === "ADMIN_TARGET_ID") cfg.ADMIN_TARGET_ID = v;
+    }
+  } catch (e) {}
+
+  return cfg;
+}
+
+function getMonthlyLogSheet(dateOrIso) {
+  let ym = "";
+  if (typeof dateOrIso === "string" && /^\d{4}-\d{2}/.test(dateOrIso.trim())) {
+    ym = dateOrIso.trim().slice(0, 7).replace("-", "_");
+  } else {
+    const dt = (dateOrIso instanceof Date) ? dateOrIso : new Date();
+    ym = Utilities.formatDate(dt, TIMEZONE, "yyyy_MM");
+  }
+  const sheetName = "Logs_" + ym;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    sheet.appendRow(MONTHLY_LOG_HEADERS);
+    sheet.setFrozenRows(1);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(MONTHLY_LOG_HEADERS);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getBusinessDateAndYearMonth(dateObj) {
+  const now = (dateObj instanceof Date) ? dateObj : new Date();
+  const hourNow = parseInt(Utilities.formatDate(now, TIMEZONE, "HH"), 10);
+  let effectiveDate = new Date(now.getTime());
+  // Cross-Midnight Rule: 00:00 - 02:59 น. ให้นับ Business_Date เป็นวันก่อนหน้า
+  if (hourNow >= 0 && hourNow < 3) {
+    effectiveDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  }
+  return {
+    effectiveDate: effectiveDate,
+    businessDateIso: Utilities.formatDate(effectiveDate, TIMEZONE, "yyyy-MM-dd"),
+    businessDateSlash: Utilities.formatDate(effectiveDate, TIMEZONE, "dd/MM/yyyy"),
+    yearMonth: Utilities.formatDate(effectiveDate, TIMEZONE, "yyyy-MM"),
+    timeStr: Utilities.formatDate(now, TIMEZONE, "HH:mm:ss")
+  };
+}
+
+function normalizeTimeHMS(timeVal, fallback) {
+  const s = String(timeVal || "").trim();
+  if (!s) return fallback || "";
+  if (s.length === 5) return s + ":00";
+  return s;
+}
+
+function evaluateCheckinMetrics(timeStr, customStartStr) {
+  const cfg = getSystemSettings();
+  const startBase = (customStartStr && customStartStr.length >= 5) ? customStartStr.slice(0, 5) : cfg.WORK_START.slice(0, 5);
+  const startParts = startBase.split(":").map(Number);
+  const startMins = startParts[0] * 60 + startParts[1];
+  const graceMins = startMins + 15;
+
+  const earlyParts = cfg.EARLY_BIRD_END.slice(0, 5).split(":").map(Number);
+  const earlyEndMins = (customStartStr && customStartStr.length >= 5)
+    ? Math.max(0, startMins - 30)
+    : (earlyParts[0] * 60 + earlyParts[1]);
+
+  const tParts = normalizeTimeHMS(timeStr, "10:00:00").split(":").map(Number);
+  const curMins = tParts[0] * 60 + tParts[1];
+
+  const isEarlyBird = curMins < earlyEndMins;
+  const lateMinutes = curMins > graceMins ? Math.max(0, curMins - startMins) : 0;
+  let status = "Normal Check-in";
+  if (isEarlyBird) status = "Early Bird";
+  else if (lateMinutes > 0) status = "Late Check-in";
+
+  return {
+    status: status,
+    lateMinutes: lateMinutes,
+    isEarlyBird: isEarlyBird
+  };
+}
+
+function evaluateCheckoutMetrics(timeStr) {
+  const cfg = getSystemSettings();
+  const tHMS = normalizeTimeHMS(timeStr, "18:00:00");
+  const workEndHMS = normalizeTimeHMS(cfg.WORK_END, "18:00:00");
+  const extraFromHMS = normalizeTimeHMS(cfg.EXTRA_EFFORT_START, "19:00:00");
+
+  const isExtraEffort = (tHMS >= extraFromHMS || tHMS < "03:00:00");
+  let checkoutStatus = "Normal Check-out";
+  if (tHMS < workEndHMS && tHMS >= "03:00:00") {
+    checkoutStatus = "Early Check-out";
+  } else if (isExtraEffort) {
+    checkoutStatus = "Extra Effort";
+  }
+  return {
+    checkoutStatus: checkoutStatus,
+    isExtraEffort: isExtraEffort
+  };
+}
+
+/**
+ * Upsert 1 Row = 1 Employee per Business Day ใน Logs_YYYY_MM
+ * mode: "CHECK_IN" | "CHECK_OUT" | "LEAVE" | "CORRECTION_IN" | "CORRECTION_OUT"
+ */
+function upsertMonthlyLogEvent(params) {
+  const businessDateIso = String(params.businessDateIso || "").trim();
+  const empId = String(params.empId || "").trim();
+  const empName = String(params.name || "").trim();
+  const mode = String(params.mode || "").trim();
+  if (!businessDateIso || !empId || !mode) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getMonthlyLogSheet(businessDateIso);
+    const rows = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      const rDate = formatSheetDateISO(rows[i][0]);
+      const rEmp = String(rows[i][1] || "").trim().toUpperCase();
+      if (rDate === businessDateIso && rEmp === empId.toUpperCase()) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+
+    const workType = String(params.workType || "Office").trim();
+    const projectName = String(params.projectName || params.branch || workType).trim();
+    const locationNote = String(params.locationNote || "").trim();
+
+    if (mode === "CHECK_IN" || mode === "CORRECTION_IN") {
+      const checkInTime = normalizeTimeHMS(params.timeStr, "10:00:00");
+      const metrics = evaluateCheckinMetrics(checkInTime, params.projStart);
+
+      if (rowIndex !== -1) {
+        const existingCheckIn = formatSheetTime(rows[rowIndex - 1][5]);
+        if (mode === "CHECK_IN" && existingCheckIn) {
+          return { status: "duplicate", existingTime: existingCheckIn };
+        }
+        sheet.getRange(rowIndex, 4, 1, 9).setValues([[
+          workType,
+          projectName,
+          "'" + checkInTime,
+          rows[rowIndex - 1][6] ? ("'" + formatSheetTime(rows[rowIndex - 1][6])) : "",
+          metrics.status,
+          metrics.lateMinutes,
+          metrics.isEarlyBird ? "TRUE" : "FALSE",
+          rows[rowIndex - 1][10] || "FALSE",
+          locationNote || String(rows[rowIndex - 1][11] || "")
+        ]]);
+      } else {
+        sheet.appendRow([
+          "'" + businessDateIso,
+          empId,
+          empName,
+          workType,
+          projectName,
+          "'" + checkInTime,
+          "",
+          metrics.status,
+          metrics.lateMinutes,
+          metrics.isEarlyBird ? "TRUE" : "FALSE",
+          "FALSE",
+          locationNote
+        ]);
+      }
+    } else if (mode === "CHECK_OUT" || mode === "CORRECTION_OUT") {
+      const checkOutTime = normalizeTimeHMS(params.timeStr, "18:00:00");
+      const outMetrics = evaluateCheckoutMetrics(checkOutTime);
+
+      if (rowIndex !== -1) {
+        const existingCheckOut = formatSheetTime(rows[rowIndex - 1][6]);
+        if (mode === "CHECK_OUT" && existingCheckOut) {
+          return { status: "duplicate", existingTime: existingCheckOut };
+        }
+        const existingCheckIn = formatSheetTime(rows[rowIndex - 1][5]);
+        const existingStatus = String(rows[rowIndex - 1][7] || "").trim();
+        let nextStatus = existingStatus;
+        if (!existingCheckIn && existingStatus !== "Leave") {
+          nextStatus = "Missing Check-in";
+        } else if (outMetrics.isExtraEffort && existingStatus !== "Late Check-in") {
+          nextStatus = "Extra Effort";
+        } else if (!existingStatus) {
+          nextStatus = outMetrics.checkoutStatus;
+        }
+        const prevNote = String(rows[rowIndex - 1][11] || "").trim();
+        const combinedNote = locationNote ? (prevNote ? (prevNote + " | " + locationNote) : locationNote) : prevNote;
+
+        sheet.getRange(rowIndex, 7, 1, 2).setValues([["'" + checkOutTime, nextStatus]]);
+        sheet.getRange(rowIndex, 11, 1, 2).setValues([[outMetrics.isExtraEffort ? "TRUE" : "FALSE", combinedNote]]);
+      } else {
+        sheet.appendRow([
+          "'" + businessDateIso,
+          empId,
+          empName,
+          workType,
+          projectName,
+          "",
+          "'" + checkOutTime,
+          "Missing Check-in",
+          0,
+          "FALSE",
+          outMetrics.isExtraEffort ? "TRUE" : "FALSE",
+          locationNote
+        ]);
+      }
+    } else if (mode === "LEAVE") {
+      const leaveNote = String(params.leaveType || "Leave").trim() + (params.reason ? (" — " + params.reason) : "");
+      if (rowIndex === -1) {
+        sheet.appendRow([
+          "'" + businessDateIso,
+          empId,
+          empName,
+          "Leave",
+          params.leaveType || "Leave",
+          "",
+          "",
+          "Leave",
+          0,
+          "FALSE",
+          "FALSE",
+          leaveNote
+        ]);
+      } else {
+        sheet.getRange(rowIndex, 8).setValue("Leave");
+        sheet.getRange(rowIndex, 12).setValue(leaveNote);
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+
+  recalculateMonthlySummary(empId, businessDateIso.slice(0, 7));
+  return { status: "success" };
+}
+
+function recalculateMonthlySummary(empId, yearMonth) {
+  const cleanEmpId = String(empId || "").trim();
+  const ym = String(yearMonth || Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM")).trim();
+  if (!cleanEmpId || !ym) return null;
+
+  const logSheet = getMonthlyLogSheet(ym + "-01");
+  const rows = logSheet.getDataRange().getValues();
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+
+  let workingDays = 0;
+  let earlyBirdCount = 0;
+  let lateCount = 0;
+  let totalLateMins = 0;
+  let extraEffortCount = 0;
+  let missingInCount = 0;
+  let missingOutCount = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1] || "").trim().toUpperCase() !== cleanEmpId.toUpperCase()) continue;
+    const bDate = formatSheetDateISO(rows[i][0]);
+    const checkIn = formatSheetTime(rows[i][5]);
+    const checkOut = formatSheetTime(rows[i][6]);
+    const status = String(rows[i][7] || "").trim();
+    const lateMins = Number(rows[i][8] || 0);
+    const isEarly = String(rows[i][9] || "").toUpperCase() === "TRUE" || rows[i][9] === true;
+    const isExtra = String(rows[i][10] || "").toUpperCase() === "TRUE" || rows[i][10] === true;
+
+    if (status === "Leave") continue;
+    if (checkIn || checkOut) workingDays++;
+    if (isEarly) earlyBirdCount++;
+    if (lateMins > 0 || status === "Late Check-in") {
+      lateCount++;
+      totalLateMins += lateMins;
+    }
+    if (isExtra) extraEffortCount++;
+    if (!checkIn && checkOut) missingInCount++;
+    if (checkIn && !checkOut && bDate && bDate !== todayIso) missingOutCount++;
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sumSheet = getOrCreateSheet("Monthly_Summary", MONTHLY_SUMMARY_HEADERS);
+    if (sumSheet.getFrozenRows() === 0) sumSheet.setFrozenRows(1);
+    const sRows = sumSheet.getDataRange().getValues();
+    let targetRow = -1;
+    for (let i = 1; i < sRows.length; i++) {
+      const rYm = String(sRows[i][0] || "").trim();
+      const rEmp = String(sRows[i][1] || "").trim().toUpperCase();
+      if (rYm === ym && rEmp === cleanEmpId.toUpperCase()) {
+        targetRow = i + 1;
+        break;
+      }
+    }
+    const rowValues = [
+      "'" + ym,
+      cleanEmpId,
+      workingDays,
+      earlyBirdCount,
+      lateCount,
+      totalLateMins,
+      extraEffortCount,
+      missingInCount,
+      missingOutCount
+    ];
+    if (targetRow !== -1) {
+      sumSheet.getRange(targetRow, 1, 1, 9).setValues([rowValues]);
+    } else {
+      sumSheet.appendRow(rowValues);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+
+  return {
+    yearMonth: ym,
+    empId: cleanEmpId,
+    totalDays: workingDays,
+    earlyBirdCount: earlyBirdCount,
+    lateCount: lateCount,
+    lateMinutes: totalLateMins,
+    extraEffortCount: extraEffortCount,
+    missingCheckinCount: missingInCount,
+    missingCheckoutCount: missingOutCount
+  };
+}
+
+function syncEmployeeLeaveBalances(empId) {
+  const emp = findEmployeeByEmpId(empId);
+  if (!emp) return;
+
+  const rules = getLeaveRules();
+  const baseQuota = {
+    "ลากิจ": Number(rules.personalQuota),
+    "ลาป่วย": Number(rules.sickQuota),
+    "ลาพักร้อน": Number(rules.annualQuota)
+  };
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+  const rows = leaveSheet.getDataRange().getValues();
+  const quota = Object.assign({}, baseQuota);
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim().toUpperCase() !== String(empId).trim().toUpperCase()) continue;
+    const leaveType = String(rows[i][3]).trim();
+    const status = String(rows[i][6] || "").trim();
+    if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
+      const startDate = formatSheetDateISO(rows[i][4]);
+      const endDate = formatSheetDateISO(rows[i][5]);
+      const reason = String(rows[i][7] || "").trim();
+      const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
+      const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
+      quota[leaveType] = Math.max(0, quota[leaveType] - days);
+    }
+  }
+
+  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+  const empRows = empSheet.getDataRange().getValues();
+  for (let i = 1; i < empRows.length; i++) {
+    if (String(empRows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
+      empSheet.getRange(i + 1, 11, 1, 3).setValues([[quota["ลากิจ"], quota["ลาป่วย"], quota["ลาพักร้อน"]]]);
+      break;
+    }
+  }
+}
+
+// ============================================================================
 // 📍 ระบบตั้งค่าและตรวจสอบพิกัด GPS (Geofencing)
 // ============================================================================
 
@@ -1708,7 +2194,7 @@ function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
 
 function findEmployeeByUserId(userId) {
   if (!userId) return null;
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
+  const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
@@ -1724,7 +2210,11 @@ function findEmployeeByUserId(userId) {
         baseSalary: Number(rows[i][5] || 18000),
         allowance: Number(rows[i][6] || 0),
         department: String(rows[i][7] || "General").trim(),
-        startDate: startDate
+        startDate: startDate,
+        status: String(rows[i][9] || "Active").trim() || "Active",
+        personalLeaveBal: rows[i][10] !== "" && rows[i][10] !== undefined ? Number(rows[i][10]) : null,
+        sickLeaveBal: rows[i][11] !== "" && rows[i][11] !== undefined ? Number(rows[i][11]) : null,
+        annualLeaveBal: rows[i][12] !== "" && rows[i][12] !== undefined ? Number(rows[i][12]) : null
       };
     }
   }
@@ -1733,7 +2223,7 @@ function findEmployeeByUserId(userId) {
 
 function findEmployeeByEmpId(empId) {
   if (!empId) return null;
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
+  const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
   const rows = sheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
@@ -1744,7 +2234,8 @@ function findEmployeeByEmpId(empId) {
         name: String(rows[i][2]).trim(),
         role: String(rows[i][3] || "Employee").trim(),
         department: String(rows[i][7] || "General").trim(),
-        startDate: formatSheetDateISO(rows[i][8])
+        startDate: formatSheetDateISO(rows[i][8]),
+        status: String(rows[i][9] || "Active").trim() || "Active"
       };
     }
   }
@@ -1768,6 +2259,7 @@ function handleGetUserInfo(userId, branch) {
       role: emp.role,
       department: emp.department,
       startDate: emp.startDate,
+      empStatus: emp.status,
       tenure: tenure
     },
     stats: stats,
@@ -1783,23 +2275,32 @@ function handleBindAccount(body) {
     return { status: "error", message: "ข้อมูลไม่ครบถ้วน กรุณาลองใหม่อีกครั้ง" };
   }
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
-  const rows = sheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < rows.length; i++) {
-    const rowUserId = String(rows[i][0]).trim();
-    const rowEmpId = String(rows[i][1]).trim().toUpperCase();
+    for (let i = 1; i < rows.length; i++) {
+      const rowUserId = String(rows[i][0]).trim();
+      const rowEmpId = String(rows[i][1]).trim().toUpperCase();
 
-    if (rowEmpId === empIdInput) {
-      if (rowUserId && rowUserId !== userId) {
-        return { status: "error", message: "รหัสพนักงานนี้ถูกผูกกับบัญชี LINE อื่นไปแล้ว" };
+      if (rowEmpId === empIdInput) {
+        if (rowUserId && rowUserId !== userId) {
+          return { status: "error", message: "รหัสพนักงานนี้ถูกผูกกับบัญชี LINE อื่นไปแล้ว" };
+        }
+        sheet.getRange(i + 1, 1).setValue(userId);
+        if (!String(rows[i][9] || "").trim()) {
+          sheet.getRange(i + 1, 10).setValue("Active");
+        }
+        return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
       }
-      sheet.getRange(i + 1, 1).setValue(userId);
-      return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
     }
-  }
 
-  return { status: "error", message: "ไม่พบรหัสพนักงาน " + empIdInput + " ในฐานข้อมูล" };
+    return { status: "error", message: "ไม่พบรหัสพนักงาน " + empIdInput + " ในฐานข้อมูล" };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleSaveEmployee(body) {
@@ -1812,43 +2313,65 @@ function handleSaveEmployee(body) {
   const baseSalary = Number(body.baseSalary || 0);
   const allowance = Number(body.allowance || 0);
   const startDate = String(body.startDate || "").trim();
+  const empStatus = String(body.empStatus || body.status || "Active").trim();
 
   if (!empId || !name) {
     return { status: "error", message: "กรุณากรอกรหัสพนักงานและชื่อ-นามสกุลให้ครบถ้วน" };
   }
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
-  const rows = sheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
 
-  let targetRowIndex = -1;
-  for (let i = 1; i < rows.length; i++) {
-    const currentId = String(rows[i][1]).trim().toUpperCase();
-    if (currentId === originalEmpId || currentId === empId) {
-      targetRowIndex = i + 1;
-      break;
+    let targetRowIndex = -1;
+    for (let i = 1; i < rows.length; i++) {
+      const currentId = String(rows[i][1]).trim().toUpperCase();
+      if (currentId === originalEmpId || currentId === empId) {
+        targetRowIndex = i + 1;
+        break;
+      }
     }
-  }
 
-  if (targetRowIndex !== -1) {
-    const existingUserId = String(rows[targetRowIndex - 1][0] || "").trim();
-    const existingStartDate = formatSheetDateISO(rows[targetRowIndex - 1][8]);
-    const finalStartDate = startDate || existingStartDate;
-    sheet.getRange(targetRowIndex, 1, 1, 9).setValues([[
-      existingUserId,
-      empId,
-      name,
-      role,
-      "'" + pin,
-      baseSalary,
-      allowance,
-      department,
-      finalStartDate ? ("'" + finalStartDate) : ""
-    ]]);
-    return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + name + ") เรียบร้อยแล้ว" };
-  }
+    const rules = getLeaveRules();
+    if (targetRowIndex !== -1) {
+      const existingRow = rows[targetRowIndex - 1];
+      const existingUserId = String(existingRow[0] || "").trim();
+      const existingStartDate = formatSheetDateISO(existingRow[8]);
+      const finalStartDate = startDate || existingStartDate;
+      const finalStatus = String(body.empStatus || existingRow[9] || "Active").trim();
+      const balP = existingRow[10] !== "" && existingRow[10] !== undefined ? Number(existingRow[10]) : rules.personalQuota;
+      const balS = existingRow[11] !== "" && existingRow[11] !== undefined ? Number(existingRow[11]) : rules.sickQuota;
+      const balA = existingRow[12] !== "" && existingRow[12] !== undefined ? Number(existingRow[12]) : rules.annualQuota;
 
-  sheet.appendRow(["", empId, name, role, "'" + pin, baseSalary, allowance, department, startDate ? ("'" + startDate) : ""]);
-  return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+      sheet.getRange(targetRowIndex, 1, 1, 13).setValues([[
+        existingUserId,
+        empId,
+        name,
+        role,
+        "'" + pin,
+        baseSalary,
+        allowance,
+        department,
+        finalStartDate ? ("'" + finalStartDate) : "",
+        finalStatus,
+        balP,
+        balS,
+        balA
+      ]]);
+      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+    }
+
+    sheet.appendRow([
+      "", empId, name, role, "'" + pin, baseSalary, allowance, department,
+      startDate ? ("'" + startDate) : "", empStatus,
+      rules.personalQuota, rules.sickQuota, rules.annualQuota
+    ]);
+    return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function addMonthsToIso(isoDate, monthsToAdd) {
@@ -2061,33 +2584,45 @@ function handleDeleteEmployee(body) {
 // 2. ระบบลงเวลา 3 รูปแบบ (Office / On Location / WFH) & Smart Messaging (Section 04 & 05)
 // ============================================================================
 
-function handleGenerateQR(branch, clientToken) {
-  const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch"]);
-  const branchName = String(branch || "Office").trim();
-  const token = clientToken || ("QR-" + Utilities.getUuid().slice(0, 8).toUpperCase());
-  const now = new Date();
-  const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
+function handleGenerateQR(branch, clientToken, workType, projectName, projStart) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"]);
+    const branchName = String(branch || "Office").trim();
+    const wType = String(workType || "Office").trim();
+    const pName = String(projectName || branchName).trim();
+    const pStart = String(projStart || "").trim();
+    const token = clientToken || ("QR-" + Utilities.getUuid().slice(0, 8).toUpperCase());
+    const now = new Date();
+    const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
 
-  const rows = sheet.getDataRange().getValues();
-  for (let i = rows.length - 1; i >= 1; i--) {
-    const exp = new Date(rows[i][1]);
-    if (isNaN(exp.getTime()) || exp.getTime() < now.getTime()) {
-      sheet.deleteRow(i + 1);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+      const exp = new Date(rows[i][1]);
+      if (isNaN(exp.getTime()) || exp.getTime() < now.getTime()) {
+        sheet.deleteRow(i + 1);
+      }
     }
-  }
 
-  sheet.appendRow([token, expireTime.toISOString(), branchName]);
-  return {
-    status: "success",
-    token: token,
-    branch: branchName,
-    expireTime: expireTime.toISOString()
-  };
+    sheet.appendRow([token, expireTime.toISOString(), branchName, wType, pName, pStart]);
+    return {
+      status: "success",
+      token: token,
+      branch: branchName,
+      workType: wType,
+      projectName: pName,
+      projStart: pStart,
+      expireTime: expireTime.toISOString()
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function validateDynamicToken(token) {
   if (!token) return true;
-  const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch"]);
+  const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"]);
   const rows = sheet.getDataRange().getValues();
   const now = new Date();
 
@@ -2338,35 +2873,47 @@ function handleCheckin(body) {
   }
 
   const now = new Date();
-  let effectiveDate = new Date(now.getTime());
-  const hourNow = parseInt(Utilities.formatDate(now, TIMEZONE, "HH"), 10);
-
-  // ข้อกำหนด Section 4.1 & 26.3: การเช็กเอาต์หลังเที่ยงคืนจนถึง 02.59 น. ให้นับเป็นวันทำงานก่อนหน้า
-  if (type === "ออกงาน" && hourNow >= 0 && hourNow < 3) {
-    effectiveDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  }
-
-  const dateStr = Utilities.formatDate(effectiveDate, TIMEZONE, "dd/MM/yyyy");
-  const timeStr = Utilities.formatDate(now, TIMEZONE, "HH:mm:ss");
+  const biz = getBusinessDateAndYearMonth(now);
+  const dateStr = biz.businessDateSlash;
+  const businessDateIso = biz.businessDateIso;
+  const timeStr = biz.timeStr;
   const gpsStr = (!isNaN(userLat) && !isNaN(userLng)) ? (userLat.toFixed(6) + "," + userLng.toFixed(6)) : "-";
 
-  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const rows = logSheet.getDataRange().getValues();
+  const upsertMode = (type === "ออกงาน") ? "CHECK_OUT" : "CHECK_IN";
+  const upsertRes = upsertMonthlyLogEvent({
+    businessDateIso: businessDateIso,
+    empId: emp.empId,
+    name: emp.name,
+    mode: upsertMode,
+    workType: workType,
+    projectName: branch,
+    branch: branch,
+    timeStr: timeStr,
+    projStart: projStart,
+    locationNote: gpsStr !== "-" ? ("GPS: " + gpsStr) : ""
+  });
 
+  if (upsertRes.status === "duplicate") {
+    return { status: "error", message: "วันนี้คุณได้บันทึก '" + type + "' ไปแล้วเมื่อเวลา " + upsertRes.existingTime + " น." };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
   let hasCheckinToday = false;
-  for (let i = rows.length - 1; i >= 1; i--) {
-    if (String(rows[i][3]).trim() === emp.empId && formatSheetDate(rows[i][1]) === dateStr) {
-      const existingType = String(rows[i][5]).trim();
-      if (existingType === "เข้างาน") hasCheckinToday = true;
-      if (existingType === type) {
-        return { status: "error", message: "วันนี้คุณได้บันทึก '" + type + "' ไปแล้วเมื่อเวลา " + formatSheetTime(rows[i][2]) + " น." };
+  try {
+    const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+    const rows = logSheet.getDataRange().getValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (String(rows[i][3]).trim() === emp.empId && formatSheetDate(rows[i][1]) === dateStr) {
+        if (String(rows[i][5]).trim() === "เข้างาน") hasCheckinToday = true;
       }
     }
+    logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, emp.name, type, branch, gpsStr, workType]);
+  } finally {
+    lock.releaseLock();
   }
 
   const missingCheckin = (type === "ออกงาน" && !hasCheckinToday);
-
-  logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, emp.name, type, branch, gpsStr, workType]);
 
   const updatedStats = getEmployeeMonthlyStats(emp.empId);
   const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin, projStart);
@@ -2390,77 +2937,49 @@ function handleCheckin(body) {
 }
 
 function getEmployeeMonthlyStats(empId) {
-  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const rows = logSheet.getDataRange().getValues();
   const now = new Date();
-  const currentMonthYear = Utilities.formatDate(now, TIMEZONE, "MM/yyyy");
-  const todayStr = Utilities.formatDate(now, TIMEZONE, "dd/MM/yyyy");
+  const ym = Utilities.formatDate(now, TIMEZONE, "yyyy-MM");
+  const sumSheet = getOrCreateSheet("Monthly_Summary", MONTHLY_SUMMARY_HEADERS);
+  const sRows = sumSheet.getDataRange().getValues();
 
-  const uniqueDays = new Set();
-  const checkinDates = {};
-  const checkoutDates = {};
-  const empLogs = [];
-  let earlyBirdCount = 0;
-  let lateCount = 0;
-  let lateMinutes = 0;
-  let extraEffortCount = 0;
-
-  for (let i = rows.length - 1; i >= 1; i--) {
-    const rowEmpId = String(rows[i][3]).trim();
-    if (rowEmpId !== empId) continue;
-
-    const dateVal = formatSheetDate(rows[i][1]);
-    const timeVal = formatSheetTime(rows[i][2]);
-    const typeVal = String(rows[i][5]).trim();
-    const workTypeVal = String(rows[i][8] || "Office").trim();
-
-    if (dateVal.endsWith(currentMonthYear)) {
-      uniqueDays.add(dateVal);
-      if (typeVal === "เข้างาน") {
-        checkinDates[dateVal] = true;
-        if (timeVal < SCHEDULE_RULES.EARLY_BIRD_BEFORE) {
-          earlyBirdCount++;
-        }
-        if (timeVal > SCHEDULE_RULES.GRACE_UNTIL) {
-          lateCount++;
-          lateMinutes += calcLateMinutes(timeVal);
-        }
-      } else if (typeVal === "ออกงาน") {
-        checkoutDates[dateVal] = true;
-        if (timeVal >= SCHEDULE_RULES.EXTRA_EFFORT_FROM || timeVal < "03:00:00") {
-          extraEffortCount++;
-        }
-      }
-    }
-
-    if (empLogs.length < 5) {
-      empLogs.push({
-        date: dateVal,
-        time: timeVal,
-        type: typeVal,
-        branch: String(rows[i][6] || "").trim(),
-        workType: workTypeVal
-      });
+  let summaryStats = null;
+  for (let i = 1; i < sRows.length; i++) {
+    if (String(sRows[i][0] || "").trim() === ym && String(sRows[i][1] || "").trim().toUpperCase() === String(empId || "").trim().toUpperCase()) {
+      summaryStats = {
+        totalDays: Number(sRows[i][2] || 0),
+        earlyBirdCount: Number(sRows[i][3] || 0),
+        lateCount: Number(sRows[i][4] || 0),
+        lateMinutes: Number(sRows[i][5] || 0),
+        extraEffortCount: Number(sRows[i][6] || 0),
+        missingCheckinCount: Number(sRows[i][7] || 0),
+        missingCheckoutCount: Number(sRows[i][8] || 0)
+      };
+      break;
     }
   }
 
-  let missingCheckinCount = 0;
-  let missingCheckoutCount = 0;
-  uniqueDays.forEach(function(d) {
-    if (checkoutDates[d] && !checkinDates[d]) missingCheckinCount++;
-    if (checkinDates[d] && !checkoutDates[d] && d !== todayStr) missingCheckoutCount++;
-  });
+  if (!summaryStats) {
+    summaryStats = recalculateMonthlySummary(empId, ym) || {
+      totalDays: 0, earlyBirdCount: 0, lateCount: 0, lateMinutes: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+    };
+  }
 
-  return {
-    totalDays: uniqueDays.size,
-    earlyBirdCount: earlyBirdCount,
-    lateCount: lateCount,
-    lateMinutes: lateMinutes,
-    extraEffortCount: extraEffortCount,
-    missingCheckinCount: missingCheckinCount,
-    missingCheckoutCount: missingCheckoutCount,
-    recentLogs: empLogs
-  };
+  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+  const rows = logSheet.getDataRange().getValues();
+  const empLogs = [];
+  for (let i = rows.length - 1; i >= 1 && empLogs.length < 5; i--) {
+    if (String(rows[i][3]).trim() !== empId) continue;
+    empLogs.push({
+      date: formatSheetDate(rows[i][1]),
+      time: formatSheetTime(rows[i][2]),
+      type: String(rows[i][5]).trim(),
+      branch: String(rows[i][6] || "").trim(),
+      workType: String(rows[i][8] || "Office").trim()
+    });
+  }
+
+  summaryStats.recentLogs = empLogs;
+  return summaryStats;
 }
 
 // ============================================================================
@@ -2734,12 +3253,15 @@ function upsertUnifiedRequestRow(reqId, userId, empId, empName, type, detail, st
   reqSheet.appendRow([reqId, userId || "", empId || "", empName || "", type || "", detail || "", status || "Pending"]);
 }
 
-function updateUnifiedRequestStatus(reqId, newStatus) {
-  const reqSheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"]);
+function updateUnifiedRequestStatus(reqId, newStatus, approvedBy) {
+  const reqSheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status", "Approved_By"]);
   const rows = reqSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === String(reqId).trim()) {
       reqSheet.getRange(i + 1, 7).setValue(newStatus);
+      if (approvedBy) {
+        reqSheet.getRange(i + 1, 8).setValue(String(approvedBy).trim());
+      }
       return {
         reqId: String(rows[i][0]).trim(),
         userId: String(rows[i][1]).trim(),
@@ -2747,7 +3269,8 @@ function updateUnifiedRequestStatus(reqId, newStatus) {
         empName: String(rows[i][3]).trim(),
         type: String(rows[i][4]).trim(),
         detail: String(rows[i][5]).trim(),
-        status: newStatus
+        status: newStatus,
+        approvedBy: approvedBy || String(rows[i][7] || "").trim()
       };
     }
   }
@@ -2925,16 +3448,30 @@ function handleUpdateCorrectionStatus(body) {
           };
         }
 
+        const approvedBy = String(body.approvedBy || "Admin").trim();
         sheet.getRange(i + 1, 9).setValue(newStatus);
-        updateUnifiedRequestStatus(reqId, newStatus);
+        sheet.getRange(i + 1, 11).setValue(approvedBy);
+        updateUnifiedRequestStatus(reqId, newStatus, approvedBy);
 
         if (newStatus === "Approved" && reqType.indexOf("WFH") === -1) {
           const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
           const parts = isoDate.split("-");
           const formattedDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : isoDate;
-          const logType = reqType.indexOf("เช็กเอาต์") !== -1 ? "ออกงาน" : "เข้างาน";
+          const isCheckoutCorr = reqType.indexOf("เช็กเอาต์") !== -1;
+          const logType = isCheckoutCorr ? "ออกงาน" : "เข้างาน";
           const fullTime = targetTime.length === 5 ? (targetTime + ":00") : targetTime;
           logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, empId, empName, logType, "Corrected_By_Admin", "-", workType]);
+
+          upsertMonthlyLogEvent({
+            businessDateIso: isoDate,
+            empId: empId,
+            name: empName,
+            mode: isCheckoutCorr ? "CORRECTION_OUT" : "CORRECTION_IN",
+            workType: workType,
+            projectName: "Corrected_By_Admin",
+            timeStr: fullTime,
+            locationNote: "Corrected (#" + reqId + ")"
+          });
         }
 
         const summaryFlexCard = buildCorrectionApprovalFlexCard({
@@ -3332,8 +3869,37 @@ function handleUpdateLeaveStatus(body) {
           };
         }
 
+        const approvedBy = String(body.approvedBy || "Admin").trim();
         leaveSheet.getRange(i + 1, 7).setValue(newStatus);
-        updateUnifiedRequestStatus(leaveId, newStatus);
+        leaveSheet.getRange(i + 1, 9).setValue(approvedBy);
+        updateUnifiedRequestStatus(leaveId, newStatus, approvedBy);
+
+        syncEmployeeLeaveBalances(empId);
+
+        if (newStatus === "Approved" || newStatus === "อนุมัติ") {
+          const holidaySet = getHolidayDateMap();
+          const sParts = startDate.split("-").map(Number);
+          const eParts = endDate.split("-").map(Number);
+          if (sParts.length === 3 && eParts.length === 3) {
+            const cur = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
+            const endDt = new Date(eParts[0], eParts[1] - 1, eParts[2], 12, 0, 0);
+            while (cur.getTime() <= endDt.getTime()) {
+              const dayOfWeek = cur.getDay();
+              const curIso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
+              if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidaySet[curIso]) {
+                upsertMonthlyLogEvent({
+                  businessDateIso: curIso,
+                  empId: empId,
+                  name: empName,
+                  mode: "LEAVE",
+                  leaveType: leaveType,
+                  reason: reason
+                });
+              }
+              cur.setDate(cur.getDate() + 1);
+            }
+          }
+        }
 
         // คำนวณวันลาคงเหลือล่าสุดหลังอนุมัติ/ไม่อนุมัติ
         let remainingBalance = "-";

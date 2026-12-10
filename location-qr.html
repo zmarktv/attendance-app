@@ -573,7 +573,7 @@
 
       try {
         const data = await MesatiSession.apiGet(
-          { action: 'getToken', branch: project, workType: 'OnLocation' },
+          { action: 'getToken', branch: project, workType: 'OnLocation', projectName: project, projStart: projStart },
           { timeoutMs: 10000, retries: 0 }
         );
         if (data && data.token) {
