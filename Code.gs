@@ -2495,6 +2495,17 @@ function handleGetCorrections(userId) {
   };
 }
 
+function formatThaiShortDate(isoStr) {
+  const shortMonths = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  const parts = String(isoStr || "").split("-");
+  if (parts.length !== 3) return String(isoStr || "-");
+  const y = parseInt(parts[0], 10) + 543;
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d) || !shortMonths[m]) return String(isoStr || "-");
+  return d + " " + shortMonths[m] + " " + y;
+}
+
 /**
  * แปลงวันที่ ISO (yyyy-MM-dd) เป็นรูปแบบภาษาไทย เช่น "4 ธันวาคม 2569"
  */
