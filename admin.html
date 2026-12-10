@@ -286,7 +286,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">สิทธิ์ผู้ใช้งาน (Role)</label>
             <select id="emp-role-input" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-medium">
@@ -295,6 +295,10 @@
               <option value="Admin">Admin (HR / อนุมัติคำร้อง)</option>
               <option value="Super Admin">Super Admin (จัดการระบบทั้งหมด)</option>
             </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">วันเริ่มงาน (Start Date)</label>
+            <input type="date" id="emp-startdate-input" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">รหัส PIN ดูสลิป</label>
@@ -338,13 +342,14 @@
                 <th class="py-2.5 px-2">ชื่อ-นามสกุล</th>
                 <th class="py-2.5 px-2">แผนก</th>
                 <th class="py-2.5 px-2">สิทธิ์ (Role)</th>
+                <th class="py-2.5 px-2">อายุงาน / ลาพักร้อน</th>
                 <th class="py-2.5 px-2">เงินเดือน</th>
                 <th class="py-2.5 px-2">สถานะ LINE</th>
                 <th class="py-2.5 px-2 text-right">จัดการ</th>
               </tr>
             </thead>
             <tbody id="admin-emp-tbody" class="divide-y divide-slate-50">
-              <tr><td colspan="7" class="text-center py-6 text-slate-400">กำลังโหลดข้อมูลพนักงาน...</td></tr>
+              <tr><td colspan="8" class="text-center py-6 text-slate-400">กำลังโหลดข้อมูลพนักงาน...</td></tr>
             </tbody>
           </table>
         </div>
@@ -807,6 +812,58 @@
           </table>
         </div>
       </div>
+
+      <!-- กล่องตั้งค่าเงื่อนไขสิทธิ์การลาตามอายุงาน (Leave Eligibility Rules) -->
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-5">
+        <div class="border-b border-slate-100 pb-4">
+          <h2 class="text-base font-bold text-slate-800">📋 เงื่อนไขสิทธิ์การลาตามอายุงาน (Leave Eligibility Rules)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">กำหนดอายุงานขั้นต่ำ (เดือน) ก่อนมีสิทธิ์ยื่นลาแต่ละประเภท และโควตาวันลาประจำปี (เช่น ลาพักร้อนต้องทำงานครบ 12 เดือน = 1 ปี)</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-3">
+            <p class="text-xs font-bold text-slate-800">🏖️ ลาพักร้อน (Annual Leave)</p>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">อายุงานขั้นต่ำ (เดือน)</label>
+              <input type="number" id="rule-annual-months" value="12" min="0" max="120" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">โควตาต่อปี (วัน)</label>
+              <input type="number" id="rule-annual-quota" value="10" min="0" max="60" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-3">
+            <p class="text-xs font-bold text-slate-800">📌 ลากิจ (Personal Leave)</p>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">อายุงานขั้นต่ำ (เดือน)</label>
+              <input type="number" id="rule-personal-months" value="0" min="0" max="120" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">โควตาต่อปี (วัน)</label>
+              <input type="number" id="rule-personal-quota" value="5" min="0" max="60" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-3">
+            <p class="text-xs font-bold text-slate-800">🤒 ลาป่วย (Sick Leave)</p>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">อายุงานขั้นต่ำ (เดือน)</label>
+              <input type="number" id="rule-sick-months" value="0" min="0" max="120" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">โควตาต่อปี (วัน)</label>
+              <input type="number" id="rule-sick-quota" value="30" min="0" max="90" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button onclick="saveLeaveRules()" id="btn-save-leave-rules" class="bg-slate-900 hover:bg-slate-800 active:scale-95 transition text-white text-xs font-semibold px-6 py-3 rounded-2xl shadow-md">
+            💾 บันทึกเงื่อนไขวันลา
+          </button>
+        </div>
+      </div>
     </section>
 
   </main>
@@ -1102,12 +1159,15 @@
       document.getElementById('emp-id-input').value = `EMP${String(nextNum).padStart(2, '0')}`;
     }
 
+    let allLeaveRulesCache = { annualMinMonths: 12, personalMinMonths: 0, sickMinMonths: 0, personalQuota: 5, sickQuota: 30, annualQuota: 10 };
+
     function resetEmployeeForm() {
       document.getElementById('emp-original-id').value = '';
       document.getElementById('emp-id-input').value = '';
       document.getElementById('emp-name-input').value = '';
       document.getElementById('emp-dept-input').value = 'General';
       document.getElementById('emp-role-input').value = 'Staff';
+      document.getElementById('emp-startdate-input').value = '';
       document.getElementById('emp-pin-input').value = '1234';
       document.getElementById('emp-salary-input').value = '18000';
       document.getElementById('emp-allowance-input').value = '0';
@@ -1125,6 +1185,7 @@
       document.getElementById('emp-name-input').value = emp.name || '';
       document.getElementById('emp-dept-input').value = emp.department || 'General';
       document.getElementById('emp-role-input').value = emp.role || 'Staff';
+      document.getElementById('emp-startdate-input').value = emp.startDate || '';
       document.getElementById('emp-pin-input').value = emp.pin || '1234';
       document.getElementById('emp-salary-input').value = emp.baseSalary ?? 18000;
       document.getElementById('emp-allowance-input').value = emp.allowance ?? 0;
@@ -1141,6 +1202,7 @@
       const name = document.getElementById('emp-name-input').value.trim();
       const department = document.getElementById('emp-dept-input').value.trim() || 'General';
       const role = document.getElementById('emp-role-input').value;
+      const startDate = document.getElementById('emp-startdate-input').value;
       const pin = document.getElementById('emp-pin-input').value.trim() || '1234';
       const baseSalary = Number(document.getElementById('emp-salary-input').value || 0);
       const allowance = Number(document.getElementById('emp-allowance-input').value || 0);
@@ -1163,6 +1225,7 @@
             name: name,
             department: department,
             role: role,
+            startDate: startDate,
             pin: pin,
             baseSalary: baseSalary,
             allowance: allowance
@@ -1234,12 +1297,23 @@
     function renderEmployeesTable(employees) {
       const tbody = document.getElementById('admin-emp-tbody');
       if (!employees || employees.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400">ยังไม่มีรายชื่อพนักงาน</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-slate-400">ยังไม่มีรายชื่อพนักงาน</td></tr>`;
         return;
       }
 
+      const reqMonths = Number((allLeaveRulesCache && allLeaveRulesCache.annualMinMonths) ?? 12);
+
       tbody.innerHTML = employees.map(emp => {
         const salaryText = Number(emp.baseSalary || 18000).toLocaleString('th-TH');
+        const tenureLabel = (emp.tenure && emp.tenure.label) ? emp.tenure.label : (emp.startDate ? emp.startDate : 'ยังไม่ระบุวันเริ่มงาน');
+        const totalMonths = (emp.tenure && emp.tenure.totalMonths !== undefined) ? Number(emp.tenure.totalMonths) : 0;
+        const annualEligible = reqMonths <= 0 || (Boolean(emp.startDate) && totalMonths >= reqMonths);
+        const eligBadge = !emp.startDate && reqMonths > 0
+          ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500">⏳ รอระบุวันเริ่มงาน</span>`
+          : (annualEligible
+            ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">✅ ใช้ลาพักร้อนได้</span>`
+            : `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">🔒 ยังไม่ครบ ${reqMonths} เดือน</span>`);
+
         return `
           <tr class="hover:bg-slate-50 transition">
             <td class="py-3 px-2 font-mono font-bold text-slate-800">${emp.empId}</td>
@@ -1249,6 +1323,10 @@
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium ${String(emp.role).toLowerCase().includes('admin') ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600'}">
                 ${emp.role || 'Staff'}
               </span>
+            </td>
+            <td class="py-3 px-2">
+              <div class="text-[11px] font-semibold text-slate-700">${tenureLabel}</div>
+              <div class="mt-0.5">${eligBadge}</div>
             </td>
             <td class="py-3 px-2 font-semibold text-slate-700">${salaryText} ฿</td>
             <td class="py-3 px-2">
@@ -2095,6 +2173,15 @@
         allLeavesCache = data.leaves || [];
         allCorrectionsCache = data.corrections || [];
         allHolidaysCache = data.holidays || [];
+        if (data.leaveRules) {
+          allLeaveRulesCache = data.leaveRules;
+          document.getElementById('rule-annual-months').value = data.leaveRules.annualMinMonths ?? 12;
+          document.getElementById('rule-personal-months').value = data.leaveRules.personalMinMonths ?? 0;
+          document.getElementById('rule-sick-months').value = data.leaveRules.sickMinMonths ?? 0;
+          document.getElementById('rule-annual-quota').value = data.leaveRules.annualQuota ?? 10;
+          document.getElementById('rule-personal-quota').value = data.leaveRules.personalQuota ?? 5;
+          document.getElementById('rule-sick-quota').value = data.leaveRules.sickQuota ?? 30;
+        }
 
         const todayDate = data.todayDate || new Date().toLocaleDateString('th-TH');
         const todayLogs = allLogsCache.filter(l => l.date === todayDate);
@@ -2170,6 +2257,40 @@
           </tr>
         `;
       }).join('');
+    }
+
+    async function saveLeaveRules() {
+      const btn = document.getElementById('btn-save-leave-rules');
+      btn.disabled = true;
+      btn.innerText = '⏳ กำลังบันทึก...';
+      try {
+        const payload = {
+          action: 'saveLeaveRules',
+          annualMinMonths: Number(document.getElementById('rule-annual-months').value || 0),
+          personalMinMonths: Number(document.getElementById('rule-personal-months').value || 0),
+          sickMinMonths: Number(document.getElementById('rule-sick-months').value || 0),
+          annualQuota: Number(document.getElementById('rule-annual-quota').value || 0),
+          personalQuota: Number(document.getElementById('rule-personal-quota').value || 0),
+          sickQuota: Number(document.getElementById('rule-sick-quota').value || 0)
+        };
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          allLeaveRulesCache = data.leaveRules || payload;
+          showAlert('✅ ' + (data.message || 'บันทึกเงื่อนไขวันลาเรียบร้อยแล้ว'), 'success');
+          renderEmployeesTable(allEmployeesCache);
+        } else {
+          showAlert('❌ ' + (data.message || 'ไม่สามารถบันทึกได้'), 'error');
+        }
+      } catch (err) {
+        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '💾 บันทึกเงื่อนไขวันลา';
+      }
     }
 
     async function saveHoliday() {
