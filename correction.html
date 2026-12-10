@@ -2,180 +2,372 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4B400">
   <title>MESATI — แจ้งแก้ไขข้อมูลเวลาทำงาน</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.min.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
-  </style>
+  <script src="js/ui.js"></script>
+  <script src="js/liff-session.js"></script>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+<body class="ms-page has-bottom-nav">
 
-  <!-- Header -->
-  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
-    <div class="flex items-center justify-between mb-3">
-      <a href="index.html" class="text-xs font-medium text-slate-500 hover:text-slate-800 bg-slate-100 px-3 py-1.5 rounded-full transition">
-        ← กลับหน้าหลัก
-      </a>
-      <span id="emp-badge" class="text-xs font-semibold bg-rose-50 text-rose-700 px-2.5 py-1 rounded-full border border-rose-200">
-        Attendance Correction
+  <!-- Sticky Header -->
+  <header class="ms-header">
+    <div class="ms-header-inner">
+      <div class="ms-header-left">
+        <a href="index.html" class="ms-back-btn" aria-label="กลับหน้าหลัก" title="กลับหน้าหลัก" id="header-back-btn">
+          <span class="sr-only">กลับหน้าหลัก</span>
+        </a>
+        <div class="min-w-0">
+          <h1 class="ms-header-title">แจ้งลืมลงเวลา / แก้ไขเวลา</h1>
+          <p id="emp-subtitle" class="ms-header-subtitle">กำลังโหลดข้อมูลพนักงาน...</p>
+        </div>
+      </div>
+      <span id="emp-badge" class="ms-badge ms-badge-neutral shrink-0" aria-live="polite">
+        <span class="ms-skeleton inline-block w-14 h-3.5 rounded"></span>
       </span>
     </div>
-    <h1 class="text-lg font-bold text-slate-800">🛠️ แจ้งลืมลงเวลา / ขอแก้ไขเวลา</h1>
-    <p id="emp-subtitle" class="text-xs text-slate-400 mt-0.5">ส่งคำร้องแจ้งลืม Check-in, ลืม Check-out หรือขอแก้ไขเวลาย้อนหลังให้ Admin อนุมัติ</p>
-  </div>
+  </header>
 
-  <!-- Main Content -->
-  <div class="p-6 flex-1 space-y-5">
+  <!-- Main Workspace -->
+  <main class="ms-container py-5 space-y-5">
 
-    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
-
-    <!-- ฟอร์มแจ้งแก้ไขเวลา (Section 05) -->
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-      <h2 class="text-sm font-bold text-slate-800">สร้างคำร้องขอแก้ไขเวลาทำงาน</h2>
-
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1.5">ประเภทคำร้อง</label>
-        <select id="corr-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 focus:outline-none focus:border-emerald-500">
-          <option value="ลืมเช็กอิน (Missing Check-in)">☀️ ลืมเช็กอิน — ระบุเวลาเข้างานจริง</option>
-          <option value="ลืมเช็กเอาต์ (Missing Check-out)">🌙 ลืมเช็กเอาต์ — ระบุเวลาเลิกงานจริง</option>
-          <option value="ขอแก้ไขเวลา (Time Correction)">✏️ ขอแก้ไขข้อมูลเวลาเข้า-ออกงานย้อนหลัง</option>
-        </select>
+    <!-- ฟอร์มแจ้งแก้ไขเวลา -->
+    <section aria-labelledby="corr-form-heading" class="ms-card ms-card-accent">
+      <div class="ms-section-title">
+        <h2 id="corr-form-heading" class="text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
+          <span id="icon-corr-form" class="text-brand-primary inline-flex"></span>
+          <span>สร้างคำร้องขอแก้ไขเวลาทำงาน</span>
+        </h2>
       </div>
+      <p class="text-xs text-brand-muted -mt-1 mb-4">ส่งคำร้องแจ้งลืมเข้างาน ลืมออกงาน หรือขอแก้ไขเวลาย้อนหลังให้หัวหน้างาน / HR ตรวจสอบ</p>
 
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1.5">วันที่ต้องการแก้ไข</label>
-          <input type="date" id="corr-date" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500">
+      <form id="corr-form" novalidate class="space-y-4">
+        <div class="ms-field">
+          <span id="corr-type-label" class="ms-label">ประเภทคำร้อง <span class="text-rose-600" aria-hidden="true">*</span></span>
+          <input type="hidden" id="corr-type" name="reqType" value="ลืมเช็กอิน (Missing Check-in)">
+          <div class="ms-segmented" role="group" aria-labelledby="corr-type-label" id="corr-type-segmented">
+            <button type="button" class="ms-segmented-btn is-active" data-corr-type="ลืมเช็กอิน (Missing Check-in)" aria-pressed="true">ลืมเข้างาน</button>
+            <button type="button" class="ms-segmented-btn" data-corr-type="ลืมเช็กเอาต์ (Missing Check-out)" aria-pressed="false">ลืมออกงาน</button>
+            <button type="button" class="ms-segmented-btn" data-corr-type="ขอแก้ไขเวลา (Time Correction)" aria-pressed="false">แก้ไขเข้า-ออก</button>
+          </div>
         </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1.5">เวลาจริงที่เข้า/ออกงาน</label>
-          <input type="time" id="corr-time" value="10:00" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500">
+
+        <div class="ms-field">
+          <label for="corr-date" class="ms-label">วันที่ต้องการแก้ไข <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <input type="date" id="corr-date" name="targetDate" class="ms-input tabular-nums" required>
+          <p class="ms-field-hint">เลือกได้ไม่เกินวันที่ปัจจุบัน</p>
+          <p id="corr-date-error" class="ms-field-error hidden" role="alert"></p>
         </div>
-      </div>
 
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1.5">รูปแบบสถานที่ทำงานในวันนั้น</label>
-        <select id="corr-work-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500">
-          <option value="Office">🏢 Office (สำนักงาน)</option>
-          <option value="OnLocation">🎬 On Location (ออกกองถ่าย / นอกสถานที่)</option>
-          <option value="WFH">🏠 WFH (Work From Home)</option>
-        </select>
-      </div>
+        <div id="corr-time-grid" class="grid grid-cols-1 gap-3">
+          <div class="ms-field">
+            <label for="corr-time" id="corr-time-label" class="ms-label">เวลาเข้างานจริง <span class="text-rose-600" aria-hidden="true">*</span></label>
+            <input type="time" id="corr-time" name="targetTime" value="10:00" class="ms-input tabular-nums" required>
+            <p id="corr-time-error" class="ms-field-error hidden" role="alert"></p>
+          </div>
 
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1.5">เหตุผล / รายละเอียดเพิ่มเติม <span class="text-rose-500">*</span></label>
-        <textarea id="corr-reason" rows="2" placeholder="ระบุเหตุผล เช่น รีบเข้าห้องประชุมตอนเช้าลืมสแกน QR, มือถือแบตหมดตอนเลิกกอง..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-emerald-500"></textarea>
-      </div>
+          <div class="ms-field hidden" id="corr-time-out-wrapper">
+            <label for="corr-time-out" class="ms-label">เวลาออกงานจริง <span class="text-rose-600" aria-hidden="true">*</span></label>
+            <input type="time" id="corr-time-out" name="targetTimeOut" value="18:00" class="ms-input tabular-nums">
+            <p id="corr-time-out-error" class="ms-field-error hidden" role="alert"></p>
+          </div>
+        </div>
 
-      <button id="btn-submit-corr" onclick="submitCorrection()" class="w-full bg-slate-900 hover:bg-slate-800 active:scale-95 transition text-white font-semibold py-3.5 rounded-2xl shadow-md text-xs">
-        💬 ส่งคำร้องแก้ไขเวลาให้ Admin อนุมัติ
-      </button>
-    </div>
+        <div class="ms-field">
+          <label for="corr-work-type" class="ms-label">รูปแบบสถานที่ทำงานในวันนั้น <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <select id="corr-work-type" name="workType" class="ms-select" required>
+            <option value="Office">Office (สำนักงาน)</option>
+            <option value="OnLocation">On Location (ออกกองถ่าย / นอกสถานที่)</option>
+            <option value="WFH">WFH (Work From Home)</option>
+          </select>
+        </div>
+
+        <div class="ms-field">
+          <label for="corr-reason" class="ms-label">เหตุผล / รายละเอียดเพิ่มเติม <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <textarea id="corr-reason" name="reason" rows="3" placeholder="ระบุเหตุผล เช่น รีบเข้าห้องประชุมตอนเช้าลืมสแกน QR, มือถือแบตหมดตอนเลิกกอง..." class="ms-textarea" required></textarea>
+          <p id="corr-reason-error" class="ms-field-error hidden" role="alert"></p>
+        </div>
+
+        <button type="submit" id="btn-submit-corr" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block" disabled>
+          <span class="ms-spinner ms-spinner-sm" aria-hidden="true"></span>
+          <span>กำลังเตรียมข้อมูล...</span>
+        </button>
+      </form>
+    </section>
 
     <!-- ประวัติคำร้องขอแก้ไขเวลา -->
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">สถานะคำร้องของคุณ</h3>
-        <button onclick="loadCorrections()" class="text-xs text-emerald-600 hover:underline">รีเฟรช</button>
+    <section aria-labelledby="corr-history-heading" class="ms-card">
+      <div class="ms-section-title">
+        <h2 id="corr-history-heading" class="text-base font-semibold text-brand-ink m-0">สถานะคำร้องของคุณ</h2>
+        <button type="button" id="btn-refresh-corr" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft" disabled>
+          <span id="icon-refresh-corr" class="inline-flex text-brand-primary"></span>
+          <span>รีเฟรช</span>
+        </button>
       </div>
-      <div id="corr-history-list" class="space-y-2.5 text-xs">
-        <p class="text-xs text-slate-400 text-center py-4">กำลังโหลดประวัติคำร้อง...</p>
+
+      <div id="corr-history-list" class="space-y-3" aria-live="polite">
+        <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-32"></div>
+          <div class="ms-skeleton ms-skeleton-text w-48"></div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-28"></div>
+          <div class="ms-skeleton ms-skeleton-text w-40"></div>
+        </div>
       </div>
-    </div>
+    </section>
 
-  </div>
+  </main>
 
-  <div class="text-center pb-4 text-[11px] text-slate-400">
-    MESATI Smart HR • Missing Attendance & Correction System (Section 05)
-  </div>
+  <footer class="ms-container pb-4 pt-1 text-center text-xs text-brand-muted">
+    MESATI Smart HR &bull; ระบบแจ้งลืมลงเวลาและแก้ไขเวลาทำงาน
+  </footer>
+
+  <div id="bottom-nav-root"></div>
 
   <script>
-    let currentUserId = "";
-    let currentEmp = { empId: "", name: "" };
+    (function () {
+      'use strict';
 
-    document.getElementById('corr-date').value = new Date().toISOString().split('T')[0];
+      let currentUserId = '';
+      let currentEmp = { empId: '', name: '' };
+      let isSessionReady = false;
+      let isSubmitting = false;
 
-    // รองรับ query param เช่น ?mode=missing_in หรือ ?mode=missing_out
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'missing_out') {
-      document.getElementById('corr-type').value = 'ลืมเช็กเอาต์ (Missing Check-out)';
-      document.getElementById('corr-time').value = '18:00';
-    }
+      const TYPE_MISSING_IN = 'ลืมเช็กอิน (Missing Check-in)';
+      const TYPE_MISSING_OUT = 'ลืมเช็กเอาต์ (Missing Check-out)';
+      const TYPE_BOTH = 'ขอแก้ไขเวลา (Time Correction)';
 
-    async function initCorrectionPage() {
-      try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) { liff.login(); return; }
-        const profile = await liff.getProfile();
-        currentUserId = profile.userId;
-        await loadCorrections();
-      } catch (err) {
-        showAlert('ไม่สามารถเชื่อมต่อ LINE LIFF: ' + err.message, 'error');
+      const el = {
+        backBtn: document.getElementById('header-back-btn'),
+        empBadge: document.getElementById('emp-badge'),
+        empSub: document.getElementById('emp-subtitle'),
+        form: document.getElementById('corr-form'),
+        corrType: document.getElementById('corr-type'),
+        typeSegmented: document.getElementById('corr-type-segmented'),
+        corrDate: document.getElementById('corr-date'),
+        corrDateError: document.getElementById('corr-date-error'),
+        timeGrid: document.getElementById('corr-time-grid'),
+        corrTimeLabel: document.getElementById('corr-time-label'),
+        corrTime: document.getElementById('corr-time'),
+        corrTimeError: document.getElementById('corr-time-error'),
+        corrTimeOutWrapper: document.getElementById('corr-time-out-wrapper'),
+        corrTimeOut: document.getElementById('corr-time-out'),
+        corrTimeOutError: document.getElementById('corr-time-out-error'),
+        corrWorkType: document.getElementById('corr-work-type'),
+        corrReason: document.getElementById('corr-reason'),
+        corrReasonError: document.getElementById('corr-reason-error'),
+        submitBtn: document.getElementById('btn-submit-corr'),
+        refreshBtn: document.getElementById('btn-refresh-corr'),
+        historyList: document.getElementById('corr-history-list')
+      };
+
+      function mountStaticIcons() {
+        el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
+        document.getElementById('icon-corr-form').innerHTML = MesatiUI.icon('clock', 'w-4 h-4');
+        document.getElementById('icon-refresh-corr').innerHTML = MesatiUI.icon('refresh', 'w-4 h-4');
+        MesatiUI.renderBottomNav('correction', '#bottom-nav-root');
       }
-    }
 
-    async function loadCorrections() {
-      try {
-        const res = await fetch(`${API_URL}?action=getCorrections&userId=${encodeURIComponent(currentUserId)}`);
-        const data = await res.json();
-        if (data.emp) {
-          currentEmp = data.emp;
-          document.getElementById('emp-badge').innerText = data.emp.empId;
+      function enableControls() {
+        el.submitBtn.disabled = false;
+        el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งคำร้องแก้ไขเวลาให้หัวหน้างาน / HR</span>';
+        el.refreshBtn.disabled = false;
+      }
+
+      function clearFieldError(inputEl, errorEl) {
+        if (inputEl) inputEl.classList.remove('is-invalid');
+        if (errorEl) {
+          errorEl.textContent = '';
+          errorEl.classList.add('hidden');
         }
-        renderCorrectionHistory(data.corrections || []);
-      } catch (err) {
-        document.getElementById('corr-history-list').innerHTML = `<p class="text-xs text-slate-400 text-center py-3">ยังไม่มีประวัติคำร้องแก้ไขเวลา</p>`;
-      }
-    }
-
-    function renderCorrectionHistory(list) {
-      const container = document.getElementById('corr-history-list');
-      if (!list || list.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">ยังไม่มีประวัติคำร้องแก้ไขเวลา</p>`;
-        return;
       }
 
-      container.innerHTML = list.map(item => {
-        let badge = `<span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">⏳ รออนุมัติ</span>`;
-        if (item.status === 'Approved') badge = `<span class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">✅ อนุมัติแล้ว</span>`;
-        if (item.status === 'Rejected') badge = `<span class="text-[10px] bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">❌ ไม่อนุมัติ</span>`;
-
-        return `
-          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-            <div>
-              <p class="font-semibold text-slate-800">${item.reqType}</p>
-              <p class="text-[11px] text-slate-500 mt-0.5">วันที่: ${item.targetDate} • เวลา: <strong>${item.targetTime}</strong> (${item.workType || 'Office'})</p>
-              <p class="text-[11px] text-slate-400">เหตุผล: ${item.reason || '-'}</p>
-            </div>
-            <div>${badge}</div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    async function submitCorrection() {
-      const reqType = document.getElementById('corr-type').value;
-      const targetDate = document.getElementById('corr-date').value;
-      const targetTime = document.getElementById('corr-time').value;
-      const workType = document.getElementById('corr-work-type').value;
-      const reason = document.getElementById('corr-reason').value.trim();
-
-      if (!targetDate || !targetTime || !reason) {
-        return showAlert('กรุณากรอกวันที่ เวลาจริง และเหตุผลให้ครบถ้วน', 'error');
+      function setFieldError(inputEl, errorEl, msg) {
+        if (inputEl) inputEl.classList.add('is-invalid');
+        if (errorEl) {
+          errorEl.textContent = msg;
+          errorEl.classList.remove('hidden');
+        }
       }
 
-      const btn = document.getElementById('btn-submit-corr');
-      btn.disabled = true;
-      btn.innerText = '⏳ กำลังส่งคำร้องให้ Admin...';
+      function setCorrectionType(typeValue) {
+        el.corrType.value = typeValue;
+        const buttons = el.typeSegmented.querySelectorAll('[data-corr-type]');
+        buttons.forEach(function (btn) {
+          const active = btn.getAttribute('data-corr-type') === typeValue;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
 
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+        clearFieldError(el.corrTime, el.corrTimeError);
+        clearFieldError(el.corrTimeOut, el.corrTimeOutError);
+
+        if (typeValue === TYPE_MISSING_OUT) {
+          el.corrTimeLabel.innerHTML = 'เวลาออกงานจริง <span class="text-rose-600" aria-hidden="true">*</span>';
+          el.corrTime.value = '18:00';
+          el.corrTimeOutWrapper.classList.add('hidden');
+          el.corrTimeOut.required = false;
+          el.timeGrid.classList.remove('grid-cols-2');
+          el.timeGrid.classList.add('grid-cols-1');
+        } else if (typeValue === TYPE_BOTH) {
+          el.corrTimeLabel.innerHTML = 'เวลาเข้างานจริง <span class="text-rose-600" aria-hidden="true">*</span>';
+          el.corrTime.value = '10:00';
+          el.corrTimeOut.value = '18:00';
+          el.corrTimeOutWrapper.classList.remove('hidden');
+          el.corrTimeOut.required = true;
+          el.timeGrid.classList.remove('grid-cols-1');
+          el.timeGrid.classList.add('grid-cols-2');
+        } else {
+          el.corrTimeLabel.innerHTML = 'เวลาเข้างานจริง <span class="text-rose-600" aria-hidden="true">*</span>';
+          el.corrTime.value = '10:00';
+          el.corrTimeOutWrapper.classList.add('hidden');
+          el.corrTimeOut.required = false;
+          el.timeGrid.classList.remove('grid-cols-2');
+          el.timeGrid.classList.add('grid-cols-1');
+        }
+      }
+
+      function renderHistorySkeleton() {
+        el.historyList.innerHTML =
+          '<div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">' +
+            '<div class="ms-skeleton ms-skeleton-text w-32"></div>' +
+            '<div class="ms-skeleton ms-skeleton-text w-48"></div>' +
+          '</div>' +
+          '<div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">' +
+            '<div class="ms-skeleton ms-skeleton-text w-28"></div>' +
+            '<div class="ms-skeleton ms-skeleton-text w-40"></div>' +
+          '</div>';
+      }
+
+      function renderHistoryError(message) {
+        el.historyList.innerHTML =
+          '<div class="ms-empty">' +
+            '<span class="text-rose-600">' + MesatiUI.icon('alert-triangle', 'w-7 h-7') + '</span>' +
+            '<p class="font-medium text-brand-ink m-0">โหลดประวัติคำร้องไม่สำเร็จ</p>' +
+            '<p class="text-xs text-brand-muted m-0">' + MesatiUI.escapeHtml(message || 'กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง') + '</p>' +
+            '<button type="button" class="ms-btn ms-btn-secondary ms-btn-sm mt-2" data-action="retry-corrections">' +
+              MesatiUI.icon('refresh', 'w-4 h-4') + '<span>ลองใหม่อีกครั้ง</span>' +
+            '</button>' +
+          '</div>';
+      }
+
+      function renderCorrectionHistory(list) {
+        if (!list || list.length === 0) {
+          el.historyList.innerHTML =
+            '<div class="ms-empty">' +
+              '<span class="text-brand-primary">' + MesatiUI.icon('clock', 'w-8 h-8') + '</span>' +
+              '<p class="font-medium text-brand-ink m-0">ยังไม่มีประวัติคำร้องแก้ไขเวลา</p>' +
+              '<p class="text-xs text-brand-muted m-0">เมื่อคุณส่งคำร้องแจ้งลืมลงเวลาหรือขอแก้ไขเวลา สถานะจะแสดงที่นี่</p>' +
+            '</div>';
+          return;
+        }
+
+        el.historyList.innerHTML = list.map(function (item) {
+          const dateLabel = MesatiUI.formatThaiDate(item.targetDate);
+          const workTypeLabel = item.workType || 'Office';
+          return (
+            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex items-start justify-between gap-3">' +
+              '<div class="min-w-0">' +
+                '<div class="flex items-center flex-wrap gap-2">' +
+                  '<span class="font-semibold text-brand-ink text-sm">' + MesatiUI.escapeHtml(item.reqType || 'คำร้องแก้ไขเวลา') + '</span>' +
+                  (item.reqId ? '<span class="text-xs text-brand-muted tabular-nums">#' + MesatiUI.escapeHtml(item.reqId) + '</span>' : '') +
+                '</div>' +
+                '<p class="text-xs text-brand-sub mt-1 m-0 tabular-nums">' +
+                  'วันที่ ' + MesatiUI.escapeHtml(dateLabel) + ' &bull; เวลา <strong>' + MesatiUI.escapeHtml(item.targetTime || '-') + '</strong> (' + MesatiUI.escapeHtml(workTypeLabel) + ')' +
+                '</p>' +
+                '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason || '-') + '</p>' +
+              '</div>' +
+              '<div class="shrink-0">' + MesatiUI.renderStatusBadge(item.status || 'Pending') + '</div>' +
+            '</article>'
+          );
+        }).join('');
+      }
+
+      async function loadCorrections(showSkeleton) {
+        if (!currentUserId) return;
+        if (showSkeleton) renderHistorySkeleton();
+        try {
+          const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId });
+          if (data.status === 'unregistered') {
+            MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนส่งคำร้อง', 'warning', 3000);
+            setTimeout(function () { window.location.replace('index.html'); }, 1500);
+            return;
+          }
+          if (data.emp) {
+            currentEmp = data.emp;
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
+            el.empBadge.textContent = data.emp.empId || 'พนักงาน';
+            el.empSub.textContent = 'พนักงาน: ' + (data.emp.name || '-');
+          }
+          renderCorrectionHistory(data.corrections || []);
+        } catch (err) {
+          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+        }
+      }
+
+      async function handleSubmit(e) {
+        e.preventDefault();
+        if (!isSessionReady || isSubmitting) return;
+
+        const reqType = el.corrType.value;
+        const targetDate = el.corrDate.value;
+        const timeIn = el.corrTime.value;
+        const timeOut = el.corrTimeOut.value;
+        const workType = el.corrWorkType.value;
+        const reason = el.corrReason.value.trim();
+        const todayStr = MesatiUI.getLocalIsoDate();
+
+        clearFieldError(el.corrDate, el.corrDateError);
+        clearFieldError(el.corrTime, el.corrTimeError);
+        clearFieldError(el.corrTimeOut, el.corrTimeOutError);
+        clearFieldError(el.corrReason, el.corrReasonError);
+
+        let firstInvalid = null;
+        if (!targetDate) {
+          setFieldError(el.corrDate, el.corrDateError, 'กรุณาเลือกวันที่ต้องการแก้ไข');
+          firstInvalid = firstInvalid || el.corrDate;
+        } else if (targetDate > todayStr) {
+          setFieldError(el.corrDate, el.corrDateError, 'ไม่สามารถแจ้งแก้ไขเวลาสำหรับวันที่ในอนาคตได้');
+          firstInvalid = firstInvalid || el.corrDate;
+        }
+
+        if (!timeIn) {
+          setFieldError(el.corrTime, el.corrTimeError, 'กรุณาระบุเวลาจริง');
+          firstInvalid = firstInvalid || el.corrTime;
+        }
+
+        if (reqType === TYPE_BOTH && !timeOut) {
+          setFieldError(el.corrTimeOut, el.corrTimeOutError, 'กรุณาระบุเวลาออกงานจริง');
+          firstInvalid = firstInvalid || el.corrTimeOut;
+        }
+
+        if (!reason) {
+          setFieldError(el.corrReason, el.corrReasonError, 'กรุณาระบุเหตุผลหรือรายละเอียดเพิ่มเติม');
+          firstInvalid = firstInvalid || el.corrReason;
+        }
+
+        if (firstInvalid) {
+          firstInvalid.focus();
+          MesatiUI.showToast('กรุณาตรวจสอบข้อมูลในช่องที่ทำเครื่องหมายให้ครบถ้วน', 'warning');
+          return;
+        }
+
+        const targetTime = reqType === TYPE_BOTH ? (timeIn + ' - ' + timeOut) : timeIn;
+
+        isSubmitting = true;
+        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งคำร้อง...');
+
+        try {
+          const data = await MesatiSession.apiPost({
             action: 'submitCorrection',
             userId: currentUserId,
             empId: currentEmp.empId,
@@ -185,47 +377,104 @@
             targetTime: targetTime,
             workType: workType,
             reason: reason
-          })
-        });
-        const data = await res.json();
+          });
 
-        if (data.status === 'success') {
-          if (liff.isInClient()) {
-            try {
-              if (data.flexMessage) {
-                await liff.sendMessages([data.flexMessage]);
-              } else {
-                await liff.sendMessages([{
-                  type: 'text',
-                  text: `🛠️ [คำร้องแก้ไขเวลา #${data.reqId || ''}]\nประเภท: ${reqType}\nวันที่: ${targetDate} เวลา: ${targetTime}\nเหตุผล: ${reason}`
-                }]);
-              }
-            } catch (e) {}
+          if (data.status === 'success') {
+            if (window.liff && liff.isInClient()) {
+              try {
+                if (data.flexMessage) {
+                  await liff.sendMessages([data.flexMessage]);
+                } else {
+                  await liff.sendMessages([{
+                    type: 'text',
+                    text: '🛠️ [คำร้องแก้ไขเวลา #' + (data.reqId || '') + ']\nประเภท: ' + reqType + '\nวันที่: ' + targetDate + ' เวลา: ' + targetTime + '\nเหตุผล: ' + reason
+                  }]);
+                }
+              } catch (_) {}
+            }
+            MesatiUI.showToast(data.message || 'ส่งคำร้องแก้ไขเวลาให้หัวหน้างาน / HR ตรวจสอบเรียบร้อยแล้ว', 'success');
+            el.corrReason.value = '';
+            clearFieldError(el.corrReason, el.corrReasonError);
+            await loadCorrections(false);
+          } else {
+            MesatiUI.showToast(data.message || 'ส่งคำร้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
           }
-          showAlert(`✅ ${data.message || 'ส่งคำร้องแก้ไขเวลาให้ Admin ตรวจสอบเรียบร้อยแล้ว'}`, 'success');
-          document.getElementById('corr-reason').value = '';
-          await loadCorrections();
-        } else {
-          showAlert('❌ ' + (data.message || 'ส่งคำร้องไม่สำเร็จ'), 'error');
+        } catch (err) {
+          MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error');
+        } finally {
+          isSubmitting = false;
+          MesatiUI.setButtonLoading(el.submitBtn, false);
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.innerText = '💬 ส่งคำร้องแก้ไขเวลาให้ Admin อนุมัติ';
       }
-    }
 
-    function showAlert(msg, type) {
-      const box = document.getElementById('alert-box');
-      box.innerText = msg;
-      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
-      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
-      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
-      else box.classList.add('bg-slate-100', 'text-slate-600');
-    }
+      async function initCorrectionPage() {
+        mountStaticIcons();
 
-    initCorrectionPage();
+        const todayStr = MesatiUI.getLocalIsoDate();
+        el.corrDate.value = todayStr;
+        el.corrDate.max = todayStr;
+
+        const params = new URLSearchParams(window.location.search);
+        const mode = params.get('mode');
+        if (mode === 'missing_out') {
+          setCorrectionType(TYPE_MISSING_OUT);
+        } else if (mode === 'correction' || mode === 'edit') {
+          setCorrectionType(TYPE_BOTH);
+        } else {
+          setCorrectionType(TYPE_MISSING_IN);
+        }
+
+        el.typeSegmented.addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-corr-type]');
+          if (!btn) return;
+          setCorrectionType(btn.getAttribute('data-corr-type'));
+        });
+
+        el.corrDate.addEventListener('change', function () { clearFieldError(el.corrDate, el.corrDateError); });
+        el.corrTime.addEventListener('change', function () { clearFieldError(el.corrTime, el.corrTimeError); });
+        el.corrTimeOut.addEventListener('change', function () { clearFieldError(el.corrTimeOut, el.corrTimeOutError); });
+        el.corrReason.addEventListener('input', function () { clearFieldError(el.corrReason, el.corrReasonError); });
+        el.form.addEventListener('submit', handleSubmit);
+
+        el.refreshBtn.addEventListener('click', async function () {
+          MesatiUI.setButtonLoading(el.refreshBtn, true, 'กำลังโหลด...');
+          await loadCorrections(false);
+          MesatiUI.setButtonLoading(el.refreshBtn, false);
+        });
+
+        el.historyList.addEventListener('click', function (e) {
+          const retryBtn = e.target.closest('[data-action="retry-corrections"]');
+          if (retryBtn) loadCorrections(true);
+        });
+
+        try {
+          const session = await MesatiSession.init({ requireRegistered: true });
+          if (session.redirecting) return;
+
+          currentUserId = session.userId || '';
+          if (session.emp) {
+            currentEmp = session.emp;
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
+            el.empBadge.textContent = session.emp.empId || 'พนักงาน';
+            el.empSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
+          }
+
+          isSessionReady = true;
+          enableControls();
+          await loadCorrections(false);
+        } catch (err) {
+          el.empSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
+          el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
+          el.empBadge.textContent = 'ออฟไลน์';
+          el.submitBtn.disabled = true;
+          el.submitBtn.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
+          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้');
+          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+        }
+      }
+
+      initCorrectionPage();
+    })();
   </script>
 </body>
 </html>

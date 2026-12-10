@@ -2,138 +2,243 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4B400">
   <title>MESATI — WFH / ทำงานนอกสถานที่</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.min.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="js/config.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Prompt', sans-serif; background-color: #F8FAFC; color: #334155; }
-  </style>
+  <script src="js/ui.js"></script>
+  <script src="js/liff-session.js"></script>
 </head>
-<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-slate-50 shadow-sm">
+<body class="ms-page has-bottom-nav">
 
-  <!-- Header -->
-  <div class="bg-white px-6 pt-6 pb-5 rounded-b-3xl shadow-sm border-b border-slate-100">
-    <div class="flex items-center justify-between mb-3">
-      <a href="index.html" class="text-xs font-medium text-slate-500 hover:text-slate-800 bg-slate-100 px-3 py-1.5 rounded-full transition">
-        ← กลับหน้าหลัก
-      </a>
-      <span id="wfh-status-badge" class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-200">
-        🏠 WFH Mode
+  <!-- Sticky Header -->
+  <header class="ms-header">
+    <div class="ms-header-inner">
+      <div class="ms-header-left">
+        <a href="index.html" class="ms-back-btn" aria-label="กลับหน้าหลัก" title="กลับหน้าหลัก" id="header-back-btn">
+          <span class="sr-only">กลับหน้าหลัก</span>
+        </a>
+        <div class="min-w-0">
+          <h1 class="ms-header-title">Work From Home (WFH)</h1>
+          <p id="emp-subtitle" class="ms-header-subtitle">กำลังโหลดข้อมูลพนักงาน...</p>
+        </div>
+      </div>
+      <span id="emp-badge" class="ms-badge ms-badge-neutral shrink-0" aria-live="polite">
+        <span class="ms-skeleton inline-block w-14 h-3.5 rounded"></span>
       </span>
     </div>
-    <h1 class="text-lg font-bold text-slate-800">🏠 Work From Home (WFH)</h1>
-    <p id="emp-subtitle" class="text-xs text-slate-400 mt-0.5">ลงเวลาทำงานจากบ้าน (พร้อมส่ง Location) หรือส่งคำร้องขอ WFH ฉุกเฉิน</p>
-  </div>
+  </header>
 
-  <!-- Main Content -->
-  <div class="p-6 flex-1 space-y-5">
+  <!-- Main Workspace -->
+  <main class="ms-container py-5 space-y-5">
 
-    <div id="alert-box" class="p-4 rounded-2xl text-center text-sm font-medium hidden whitespace-pre-line"></div>
-
-    <!-- ปุ่ม Check-in / Check-out สำหรับ WFH (Section 3.4) -->
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
-      <div class="flex items-center justify-between">
+    <!-- ลงเวลาทำงาน WFH วันนี้ -->
+    <section aria-labelledby="wfh-clock-heading" class="ms-card ms-card-accent space-y-4">
+      <div class="flex items-start justify-between gap-3">
         <div>
-          <h2 class="text-sm font-bold text-slate-800">ลงเวลาทำงาน WFH วันนี้</h2>
-          <p class="text-[11px] text-slate-400">บันทึกประเภทการทำงานเป็น WFH พร้อมแนบพิกัดสถานที่ทำงาน</p>
+          <h2 id="wfh-clock-heading" class="text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
+            <span id="icon-wfh-clock" class="text-brand-primary inline-flex"></span>
+            <span>ลงเวลาทำงาน WFH วันนี้</span>
+          </h2>
+          <p class="text-xs text-brand-muted mt-1 m-0">บันทึกเวลาทำงานแบบ WFH พร้อมแนบพิกัดสถานที่ทำงานปัจจุบัน</p>
         </div>
-        <span class="text-xs font-mono text-slate-500" id="live-time">00:00:00</span>
+        <span id="live-time" class="ms-badge ms-badge-brand tabular-nums shrink-0" aria-label="เวลาปัจจุบัน">--:--:--</span>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
-        <button onclick="submitWfhClock('เข้างาน')" class="bg-emerald-500 hover:bg-emerald-600 active:scale-95 transition text-white p-4 rounded-2xl shadow-md shadow-emerald-100 flex flex-col items-center space-y-1.5">
-          <span class="text-2xl">🏠☀️</span>
+        <button type="button" id="btn-wfh-checkin" class="ms-btn ms-btn-success flex-col py-4 px-3 h-auto gap-1.5 rounded-2xl" disabled>
+          <span id="icon-wfh-in" class="inline-flex"></span>
           <span class="font-semibold text-sm">Check-in WFH</span>
-          <span class="text-[10px] text-emerald-100">ส่ง Location & เข้างาน</span>
+          <span class="text-xs font-normal text-emerald-50">ส่งพิกัด &amp; เข้างาน</span>
         </button>
 
-        <button onclick="submitWfhClock('ออกงาน')" class="bg-rose-500 hover:bg-rose-600 active:scale-95 transition text-white p-4 rounded-2xl shadow-md shadow-rose-100 flex flex-col items-center space-y-1.5">
-          <span class="text-2xl">🏠🌙</span>
+        <button type="button" id="btn-wfh-checkout" class="ms-btn ms-btn-danger flex-col py-4 px-3 h-auto gap-1.5 rounded-2xl" disabled>
+          <span id="icon-wfh-out" class="inline-flex"></span>
           <span class="font-semibold text-sm">Check-out WFH</span>
-          <span class="text-[10px] text-rose-100">บันทึกเวลาเลิกงาน</span>
+          <span class="text-xs font-normal text-rose-50">บันทึกเวลาเลิกงาน</span>
         </button>
       </div>
-    </div>
+    </section>
 
-    <!-- แบบฟอร์มส่งคำร้องขอ WFH ฉุกเฉิน / รายบุคคล -->
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-3.5">
-      <h2 class="text-sm font-bold text-slate-800">📨 ส่งคำร้องขออนุญาต WFH (ให้ Admin อนุมัติ)</h2>
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1">วันที่ต้องการขอ WFH</label>
-        <input type="date" id="wfh-date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-indigo-500">
+    <!-- แบบฟอร์มส่งคำร้องขออนุญาต WFH -->
+    <section aria-labelledby="wfh-form-heading" class="ms-card">
+      <div class="ms-section-title">
+        <h2 id="wfh-form-heading" class="text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
+          <span id="icon-wfh-form" class="text-brand-primary inline-flex"></span>
+          <span>ส่งคำร้องขออนุญาต WFH</span>
+        </h2>
       </div>
-      <div>
-        <label class="block text-xs font-medium text-slate-500 mb-1">เหตุผล / รายละเอียดงานที่ทำ</label>
-        <textarea id="wfh-reason" rows="2" placeholder="เช่น ตัดต่อวิดีโอที่บ้าน, เหตุฉุกเฉินฝนตกน้ำท่วมเดินทางไม่ได้..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-indigo-500"></textarea>
+      <p class="text-xs text-brand-muted -mt-1 mb-4">ส่งคำร้องขอทำงานจากบ้านล่วงหน้าหรือกรณีฉุกเฉิน เพื่อให้หัวหน้างาน / HR พิจารณาอนุมัติ (เวลาทำงานมาตรฐาน 10:00 – 18:00 น.)</p>
+
+      <form id="wfh-request-form" novalidate class="space-y-4">
+        <div class="ms-field">
+          <label for="wfh-date" class="ms-label">วันที่ต้องการขอ WFH <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <input type="date" id="wfh-date" name="targetDate" class="ms-input tabular-nums" required>
+          <p id="wfh-date-error" class="ms-field-error hidden" role="alert"></p>
+        </div>
+
+        <div class="ms-field">
+          <label for="wfh-reason" class="ms-label">เหตุผล / รายละเอียดงานที่ทำ <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <textarea id="wfh-reason" name="reason" rows="3" placeholder="เช่น ตัดต่อวิดีโอที่บ้าน, ฝนตกหนักเดินทางไม่สะดวก..." class="ms-textarea" required></textarea>
+          <p id="wfh-reason-error" class="ms-field-error hidden" role="alert"></p>
+        </div>
+
+        <button type="submit" id="btn-req-wfh" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block" disabled>
+          <span class="ms-spinner ms-spinner-sm" aria-hidden="true"></span>
+          <span>กำลังเตรียมข้อมูล...</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- ประวัติคำร้องขอ WFH -->
+    <section aria-labelledby="wfh-history-heading" class="ms-card">
+      <div class="ms-section-title">
+        <h2 id="wfh-history-heading" class="text-base font-semibold text-brand-ink m-0">ประวัติคำร้องขอ WFH ของคุณ</h2>
+        <button type="button" id="btn-refresh-wfh" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft" disabled>
+          <span id="icon-refresh-wfh" class="inline-flex text-brand-primary"></span>
+          <span>รีเฟรช</span>
+        </button>
       </div>
-      <button id="btn-req-wfh" onclick="submitWfhRequest()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition text-white font-semibold py-3 rounded-2xl text-xs shadow-sm">
-        💬 ส่งคำร้องขอ WFH เข้า LINE หัวหน้า
-      </button>
-    </div>
 
-  </div>
+      <div id="wfh-history-list" class="space-y-3" aria-live="polite">
+        <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-28"></div>
+          <div class="ms-skeleton ms-skeleton-text w-44"></div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">
+          <div class="ms-skeleton ms-skeleton-text w-24"></div>
+          <div class="ms-skeleton ms-skeleton-text w-40"></div>
+        </div>
+      </div>
+    </section>
 
-  <div class="text-center pb-4 text-[11px] text-slate-400">
-    MESATI Smart HR • Work From Home System (Section 3.4)
-  </div>
+  </main>
+
+  <footer class="ms-container pb-4 pt-1 text-center text-xs text-brand-muted">
+    MESATI Smart HR &bull; ระบบลงเวลาและคำร้อง Work From Home
+  </footer>
+
+  <div id="bottom-nav-root"></div>
 
   <script>
-    let currentUserId = "";
-    let currentEmp = { empId: "", name: "" };
+    (function () {
+      'use strict';
 
-    document.getElementById('wfh-date').value = new Date().toISOString().split('T')[0];
-    setInterval(() => {
-      document.getElementById('live-time').innerText = new Date().toLocaleTimeString('th-TH', { hour12: false });
-    }, 1000);
+      let currentUserId = '';
+      let currentEmp = { empId: '', name: '' };
+      let isSessionReady = false;
+      let isClocking = false;
+      let isSubmittingReq = false;
 
-    async function initWfhPage() {
-      try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) { liff.login(); return; }
-        const profile = await liff.getProfile();
-        currentUserId = profile.userId;
+      const el = {
+        backBtn: document.getElementById('header-back-btn'),
+        empBadge: document.getElementById('emp-badge'),
+        empSub: document.getElementById('emp-subtitle'),
+        liveTime: document.getElementById('live-time'),
+        btnCheckin: document.getElementById('btn-wfh-checkin'),
+        btnCheckout: document.getElementById('btn-wfh-checkout'),
+        form: document.getElementById('wfh-request-form'),
+        wfhDate: document.getElementById('wfh-date'),
+        wfhDateError: document.getElementById('wfh-date-error'),
+        wfhReason: document.getElementById('wfh-reason'),
+        wfhReasonError: document.getElementById('wfh-reason-error'),
+        btnReqWfh: document.getElementById('btn-req-wfh'),
+        btnRefresh: document.getElementById('btn-refresh-wfh'),
+        historyList: document.getElementById('wfh-history-list')
+      };
 
-        const res = await fetch(`${API_URL}?action=getUserInfo&userId=${encodeURIComponent(currentUserId)}`);
-        const data = await res.json();
-        if (data.emp) {
-          currentEmp = data.emp;
-          document.getElementById('emp-subtitle').innerText = `พนักงาน: ${data.emp.name} (${data.emp.empId})`;
-        }
-      } catch (err) {
-        showAlert('ไม่สามารถเชื่อมต่อ LINE LIFF: ' + err.message, 'error');
-      }
-    }
-
-    function getGPS() {
-      return new Promise((resolve, reject) => {
-        if (!navigator.geolocation) return reject(new Error('อุปกรณ์ไม่รองรับ GPS'));
-        navigator.geolocation.getCurrentPosition(
-          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-          () => reject(new Error('กรุณาเปิด GPS และกดอนุญาต (Allow) เพื่อส่ง Location สถานที่ทำงาน WFH')),
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-        );
-      });
-    }
-
-    async function submitWfhClock(type) {
-      showAlert('📍 กำลังดึงพิกัดสถานที่ทำงาน WFH...', 'loading');
-      let pos = { lat: null, lng: null };
-      try {
-        pos = await getGPS();
-      } catch (err) {
-        if (type === 'เข้างาน') {
-          return showAlert('❌ ' + err.message, 'error');
-        }
+      function mountStaticIcons() {
+        el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
+        document.getElementById('icon-wfh-clock').innerHTML = MesatiUI.icon('map-pin', 'w-4 h-4');
+        document.getElementById('icon-wfh-in').innerHTML = MesatiUI.icon('log-in', 'w-6 h-6');
+        document.getElementById('icon-wfh-out').innerHTML = MesatiUI.icon('log-out', 'w-6 h-6');
+        document.getElementById('icon-wfh-form').innerHTML = MesatiUI.icon('file-text', 'w-4 h-4');
+        document.getElementById('icon-refresh-wfh').innerHTML = MesatiUI.icon('refresh', 'w-4 h-4');
+        MesatiUI.renderBottomNav('wfh', '#bottom-nav-root');
       }
 
-      showAlert('⏳ กำลังบันทึกเวลาทำงาน WFH...', 'loading');
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+      function enableInteractiveControls() {
+        el.btnCheckin.disabled = false;
+        el.btnCheckout.disabled = false;
+        el.btnReqWfh.disabled = false;
+        el.btnReqWfh.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งคำร้องขอ WFH ให้หัวหน้างาน / HR</span>';
+        el.btnRefresh.disabled = false;
+      }
+
+      function startClock() {
+        function update() {
+          el.liveTime.textContent = new Date().toLocaleTimeString('th-TH', { hour12: false });
+        }
+        update();
+        setInterval(update, 1000);
+      }
+
+      function clearFieldError(inputEl, errorEl) {
+        if (inputEl) inputEl.classList.remove('is-invalid');
+        if (errorEl) {
+          errorEl.textContent = '';
+          errorEl.classList.add('hidden');
+        }
+      }
+
+      function setFieldError(inputEl, errorEl, msg) {
+        if (inputEl) inputEl.classList.add('is-invalid');
+        if (errorEl) {
+          errorEl.textContent = msg;
+          errorEl.classList.remove('hidden');
+        }
+      }
+
+      function getGPS() {
+        return new Promise(function (resolve, reject) {
+          if (!navigator.geolocation) return reject(new Error('อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง GPS'));
+          navigator.geolocation.getCurrentPosition(
+            function (pos) {
+              resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+            },
+            function () {
+              reject(new Error('กรุณาเปิด GPS และกดอนุญาต (Allow) เพื่อส่งพิกัดสถานที่ทำงาน WFH'));
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+          );
+        });
+      }
+
+      async function submitWfhClock(type) {
+        if (!isSessionReady || isClocking) return;
+
+        const activeBtn = type === 'เข้างาน' ? el.btnCheckin : el.btnCheckout;
+        const siblingBtn = type === 'เข้างาน' ? el.btnCheckout : el.btnCheckin;
+
+        isClocking = true;
+        siblingBtn.disabled = true;
+        MesatiUI.setButtonLoading(activeBtn, true, 'กำลังดึงพิกัด...');
+        const loadingToast = MesatiUI.showToast('กำลังดึงพิกัดสถานที่ทำงาน WFH...', 'loading', 0);
+
+        let pos = { lat: null, lng: null };
+        try {
+          pos = await getGPS();
+        } catch (err) {
+          if (type === 'เข้างาน') {
+            loadingToast.close();
+            MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถดึงพิกัด GPS ได้', 'error', 5000);
+            MesatiUI.setButtonLoading(activeBtn, false);
+            siblingBtn.disabled = false;
+            isClocking = false;
+            return;
+          }
+        }
+
+        MesatiUI.setButtonLoading(activeBtn, true, 'กำลังบันทึกเวลา...');
+        try {
+          const data = await MesatiSession.apiPost({
             action: 'checkin',
             userId: currentUserId,
             type: type,
@@ -141,134 +246,229 @@
             branch: 'WFH',
             lat: pos.lat,
             lng: pos.lng
-          })
-        });
-        const data = await res.json();
+          });
 
-        if (data.status === 'success') {
-          const smartText = data.smartMessage || `✅ ${data.message}\nเวลา ${data.time} น.`;
-          showAlert(smartText, 'success');
-          if (liff.isInClient()) {
-            const flexCard = data.flexMessage || buildWfhAttendanceSmartCard(type, data.time, data.stats, data.missingCheckin);
-            try {
-              await liff.sendMessages([flexCard]);
-            } catch (e) {
-              try { await liff.sendMessages([{ type: 'text', text: smartText }]); } catch (e2) {}
+          loadingToast.close();
+          if (data.status === 'success') {
+            const smartText = data.smartMessage || (data.message + '\nเวลา ' + data.time + ' น.');
+            MesatiUI.showToast(smartText, 'success', 5500);
+            if (window.liff && liff.isInClient()) {
+              const flexCard = data.flexMessage || buildWfhAttendanceSmartCard(type, data.time, data.stats, data.missingCheckin);
+              try {
+                await liff.sendMessages([flexCard]);
+              } catch (_) {
+                try { await liff.sendMessages([{ type: 'text', text: smartText }]); } catch (__) {}
+              }
             }
+          } else {
+            MesatiUI.showToast(data.message || 'ไม่สามารถบันทึกเวลาได้ กรุณาลองใหม่อีกครั้ง', 'error', 5000);
+          }
+        } catch (err) {
+          loadingToast.close();
+          MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error', 5000);
+        } finally {
+          MesatiUI.setButtonLoading(activeBtn, false);
+          siblingBtn.disabled = false;
+          isClocking = false;
+        }
+      }
+
+      function buildWfhAttendanceSmartCard(type, timeStr, statsObj, missingCheckin) {
+        const shortTime = String(timeStr || '09:00:00').slice(0, 5).replace(':', '.');
+        const parts = String(timeStr || '09:00:00').split(':');
+        const currentMins = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+        const lateMins = currentMins > (10 * 60 + 15) ? Math.max(0, currentMins - 10 * 60) : 0;
+        const stats = statsObj || { lateCount: 1, extraEffortCount: 1 };
+
+        let headerTitle = '';
+        let statusLabel = '';
+        let bodyMessage = '';
+        let isExtraEffort = false;
+
+        if (type === 'เข้างาน') {
+          statusLabel = 'เช็กอินสำเร็จ';
+          if (lateMins === 0 && timeStr < '09:30:00') {
+            headerTitle = 'Early Bird! ☀️';
+            bodyMessage = 'ขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ';
+          } else if (lateMins === 0) {
+            headerTitle = 'Good Morning! 😊';
+            bodyMessage = 'ขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ';
+          } else {
+            const lateCountVal = (stats.lateCount && stats.lateCount > 0) ? stats.lateCount : 1;
+            headerTitle = 'Check-in Successful';
+            bodyMessage = 'วันนี้คุณมาสาย ' + lateMins + ' นาที เป็นการมาสายครั้งที่ ' + lateCountVal + ' ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ';
           }
         } else {
-          showAlert('❌ ' + data.message, 'error');
+          statusLabel = 'เช็กเอาต์สำเร็จ';
+          if (missingCheckin) {
+            headerTitle = 'Check-out Successful';
+            bodyMessage = 'แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?';
+          } else if (timeStr < '18:00:00' && timeStr >= '03:00:00') {
+            headerTitle = 'Early Check-out';
+            bodyMessage = 'วันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ';
+          } else if (timeStr >= '19:00:00' || timeStr < '03:00:00') {
+            headerTitle = 'Thank You for Going the Extra Mile! 💛';
+            bodyMessage = 'ขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา';
+            isExtraEffort = true;
+          } else {
+            headerTitle = 'Great Work Today! 👋';
+            bodyMessage = 'ขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ';
+          }
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
-      }
-    }
 
-    function buildWfhAttendanceSmartCard(type, timeStr, statsObj, missingCheckin) {
-      const shortTime = String(timeStr || '09:00:00').slice(0, 5).replace(':', '.');
-      const parts = String(timeStr || '09:00:00').split(':');
-      const currentMins = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
-      const lateMins = currentMins > (10 * 60 + 15) ? Math.max(0, currentMins - 10 * 60) : 0;
-      const stats = statsObj || { lateCount: 1, extraEffortCount: 1 };
-
-      let headerTitle = '';
-      let statusLabel = '';
-      let bodyMessage = '';
-      let isExtraEffort = false;
-
-      if (type === 'เข้างาน') {
-        statusLabel = 'เช็กอินสำเร็จ';
-        if (lateMins === 0 && timeStr < '09:30:00') {
-          headerTitle = 'Early Bird! ☀️';
-          bodyMessage = 'ขอบคุณที่เริ่มต้นวันแต่เช้า ขอให้วันนี้ทุกอย่างราบรื่นและเต็มไปด้วยไอเดียดี ๆ นะ';
-        } else if (lateMins === 0) {
-          headerTitle = 'Good Morning! 😊';
-          bodyMessage = 'ขอให้เป็นอีกหนึ่งวันที่ดีของการทำงานนะ';
-        } else {
-          const lateCountVal = (stats.lateCount && stats.lateCount > 0) ? stats.lateCount : 1;
-          headerTitle = 'Check-in Successful';
-          bodyMessage = `วันนี้คุณมาสาย ${lateMins} นาที เป็นการมาสายครั้งที่ ${lateCountVal} ของเดือนนี้ พรุ่งนี้มาเริ่มต้นวันให้ทันเวลากันนะ`;
-        }
-      } else {
-        statusLabel = 'เช็กเอาต์สำเร็จ';
-        if (missingCheckin) {
-          headerTitle = 'Check-out Successful';
-          bodyMessage = 'แต่วันนี้เราไม่พบข้อมูลการเช็กอินของคุณ ลืมเช็กอินหรือเปล่า?';
-        } else if (timeStr < '18:00:00' && timeStr >= '03:00:00') {
-          headerTitle = 'Early Check-out';
-          bodyMessage = 'วันนี้คุณออกงานก่อนเวลาปกติ ระบบบันทึกข้อมูลเรียบร้อยแล้วนะ';
-        } else if (timeStr >= '19:00:00' || timeStr < '03:00:00') {
-          headerTitle = 'Thank You for Going the Extra Mile! 💛';
-          bodyMessage = 'ขอบคุณสำหรับความทุ่มเทเป็นพิเศษในวันนี้ ทุกความตั้งใจของคุณมีความหมายกับเรา';
-          isExtraEffort = true;
-        } else {
-          headerTitle = 'Great Work Today! 👋';
-          bodyMessage = 'ขอบคุณสำหรับความตั้งใจในวันนี้ พักผ่อนให้เต็มที่ แล้วเจอกันใหม่นะ';
-        }
-      }
-
-      const contents = [
-        { type: 'text', text: headerTitle, weight: 'bold', size: 'md', color: '#0F172A', wrap: true },
-        { type: 'separator', color: '#E2E8F0' },
-        {
-          type: 'box',
-          layout: 'vertical',
-          spacing: 'xs',
-          contents: [
-            { type: 'text', text: statusLabel, size: 'xs', color: '#64748B' },
-            { type: 'text', text: `${shortTime} น.`, size: 'xl', weight: 'bold', color: '#0F172A' },
-            { type: 'text', text: bodyMessage, size: 'xs', color: '#0F172A', wrap: true }
-          ]
-        }
-      ];
-
-      if (isExtraEffort) {
-        const extraCountVal = (stats.extraEffortCount && stats.extraEffortCount > 0) ? stats.extraEffortCount : 1;
-        contents.push(
+        const contents = [
+          { type: 'text', text: headerTitle, weight: 'bold', size: 'md', color: '#0F172A', wrap: true },
           { type: 'separator', color: '#E2E8F0' },
           {
             type: 'box',
-            layout: 'horizontal',
-            alignItems: 'center',
+            layout: 'vertical',
+            spacing: 'xs',
             contents: [
-              { type: 'text', text: 'Extra Effort เดือนนี้', size: 'xs', color: '#0F172A', flex: 3 },
-              { type: 'text', text: `${extraCountVal} ครั้ง`, size: 'md', weight: 'bold', color: '#0F172A', align: 'end', flex: 2 }
+              { type: 'text', text: statusLabel, size: 'xs', color: '#64748B' },
+              { type: 'text', text: shortTime + ' น.', size: 'xl', weight: 'bold', color: '#0F172A' },
+              { type: 'text', text: bodyMessage, size: 'xs', color: '#0F172A', wrap: true }
             ]
           }
-        );
-      }
+        ];
 
-      return {
-        type: 'flex',
-        altText: `${headerTitle} — ${statusLabel} ${shortTime} น.`,
-        contents: {
-          type: 'bubble',
-          body: {
-            type: 'box',
-            layout: 'vertical',
-            paddingAll: '20px',
-            spacing: 'md',
-            contents: contents
-          }
+        if (isExtraEffort) {
+          const extraCountVal = (stats.extraEffortCount && stats.extraEffortCount > 0) ? stats.extraEffortCount : 1;
+          contents.push(
+            { type: 'separator', color: '#E2E8F0' },
+            {
+              type: 'box',
+              layout: 'horizontal',
+              alignItems: 'center',
+              contents: [
+                { type: 'text', text: 'Extra Effort เดือนนี้', size: 'xs', color: '#0F172A', flex: 3 },
+                { type: 'text', text: extraCountVal + ' ครั้ง', size: 'md', weight: 'bold', color: '#0F172A', align: 'end', flex: 2 }
+              ]
+            }
+          );
         }
-      };
-    }
 
-    async function submitWfhRequest() {
-      const targetDate = document.getElementById('wfh-date').value;
-      const reason = document.getElementById('wfh-reason').value.trim();
-      if (!targetDate || !reason) {
-        return showAlert('กรุณาระบุวันที่และเหตุผลการขอ WFH', 'error');
+        return {
+          type: 'flex',
+          altText: headerTitle + ' — ' + statusLabel + ' ' + shortTime + ' น.',
+          contents: {
+            type: 'bubble',
+            body: {
+              type: 'box',
+              layout: 'vertical',
+              paddingAll: '20px',
+              spacing: 'md',
+              contents: contents
+            }
+          }
+        };
       }
 
-      const btn = document.getElementById('btn-req-wfh');
-      btn.disabled = true;
-      btn.innerText = '⏳ กำลังส่งคำร้อง...';
+      function renderHistorySkeleton() {
+        el.historyList.innerHTML =
+          '<div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">' +
+            '<div class="ms-skeleton ms-skeleton-text w-28"></div>' +
+            '<div class="ms-skeleton ms-skeleton-text w-44"></div>' +
+          '</div>' +
+          '<div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider space-y-2">' +
+            '<div class="ms-skeleton ms-skeleton-text w-24"></div>' +
+            '<div class="ms-skeleton ms-skeleton-text w-40"></div>' +
+          '</div>';
+      }
 
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+      function renderHistoryError(message) {
+        el.historyList.innerHTML =
+          '<div class="ms-empty">' +
+            '<span class="text-rose-600">' + MesatiUI.icon('alert-triangle', 'w-7 h-7') + '</span>' +
+            '<p class="font-medium text-brand-ink m-0">โหลดประวัติคำร้อง WFH ไม่สำเร็จ</p>' +
+            '<p class="text-xs text-brand-muted m-0">' + MesatiUI.escapeHtml(message || 'กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่อีกครั้ง') + '</p>' +
+            '<button type="button" class="ms-btn ms-btn-secondary ms-btn-sm mt-2" data-action="retry-wfh-history">' +
+              MesatiUI.icon('refresh', 'w-4 h-4') + '<span>ลองใหม่อีกครั้ง</span>' +
+            '</button>' +
+          '</div>';
+      }
+
+      function renderWfhHistory(items) {
+        if (!items || items.length === 0) {
+          el.historyList.innerHTML =
+            '<div class="ms-empty">' +
+              '<span class="text-brand-primary">' + MesatiUI.icon('map-pin', 'w-8 h-8') + '</span>' +
+              '<p class="font-medium text-brand-ink m-0">ยังไม่มีประวัติคำร้องขอ WFH</p>' +
+              '<p class="text-xs text-brand-muted m-0">เมื่อคุณส่งคำร้องขออนุญาต WFH สถานะการอนุมัติจะแสดงที่นี่</p>' +
+            '</div>';
+          return;
+        }
+
+        el.historyList.innerHTML = items.map(function (item) {
+          const dateLabel = MesatiUI.formatThaiDate(item.targetDate);
+          const timeLabel = item.targetTime ? ' • ' + item.targetTime : '';
+          return (
+            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex items-start justify-between gap-3">' +
+              '<div class="min-w-0">' +
+                '<div class="flex items-center flex-wrap gap-2">' +
+                  '<span class="font-semibold text-brand-ink text-sm">' + MesatiUI.escapeHtml(item.reqType || 'ขออนุญาต WFH') + '</span>' +
+                  (item.reqId ? '<span class="text-xs text-brand-muted tabular-nums">#' + MesatiUI.escapeHtml(item.reqId) + '</span>' : '') +
+                '</div>' +
+                '<p class="text-xs text-brand-sub mt-1 m-0 tabular-nums">' + MesatiUI.escapeHtml(dateLabel + timeLabel) + '</p>' +
+                (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
+              '</div>' +
+              '<div class="shrink-0">' + MesatiUI.renderStatusBadge(item.status || 'Pending') + '</div>' +
+            '</article>'
+          );
+        }).join('');
+      }
+
+      async function loadWfhHistory(showSkeleton) {
+        if (!currentUserId) return;
+        if (showSkeleton) renderHistorySkeleton();
+        try {
+          const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId });
+          if (data.status === 'unregistered') {
+            window.location.replace('index.html');
+            return;
+          }
+          const all = Array.isArray(data.corrections) ? data.corrections : [];
+          const wfhOnly = all.filter(function (item) {
+            const reqType = String(item.reqType || '').toLowerCase();
+            const workType = String(item.workType || '').toLowerCase();
+            return reqType.indexOf('wfh') !== -1 || workType === 'wfh';
+          });
+          renderWfhHistory(wfhOnly);
+        } catch (err) {
+          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+        }
+      }
+
+      async function handleWfhRequestSubmit(e) {
+        e.preventDefault();
+        if (!isSessionReady || isSubmittingReq) return;
+
+        const targetDate = el.wfhDate.value;
+        const reason = el.wfhReason.value.trim();
+
+        clearFieldError(el.wfhDate, el.wfhDateError);
+        clearFieldError(el.wfhReason, el.wfhReasonError);
+
+        let firstInvalid = null;
+        if (!targetDate) {
+          setFieldError(el.wfhDate, el.wfhDateError, 'กรุณาเลือกวันที่ต้องการขอ WFH');
+          firstInvalid = firstInvalid || el.wfhDate;
+        }
+        if (!reason) {
+          setFieldError(el.wfhReason, el.wfhReasonError, 'กรุณาระบุเหตุผลหรือรายละเอียดงานที่ทำ');
+          firstInvalid = firstInvalid || el.wfhReason;
+        }
+
+        if (firstInvalid) {
+          firstInvalid.focus();
+          MesatiUI.showToast('กรุณากรอกข้อมูลคำร้องขอ WFH ให้ครบถ้วน', 'warning');
+          return;
+        }
+
+        isSubmittingReq = true;
+        MesatiUI.setButtonLoading(el.btnReqWfh, true, 'กำลังส่งคำร้อง...');
+
+        try {
+          const data = await MesatiSession.apiPost({
             action: 'submitCorrection',
             reqType: 'ขออนุญาต WFH',
             userId: currentUserId,
@@ -276,37 +476,80 @@
             name: currentEmp.name,
             targetDate: targetDate,
             targetTime: '10:00 - 18:00',
+            workType: 'WFH',
             reason: reason
-          })
-        });
-        const data = await res.json();
-        if (data.status === 'success') {
-          if (liff.isInClient() && data.flexMessage) {
-            try { await liff.sendMessages([data.flexMessage]); } catch (e) {}
+          });
+
+          if (data.status === 'success') {
+            if (window.liff && liff.isInClient() && data.flexMessage) {
+              try { await liff.sendMessages([data.flexMessage]); } catch (_) {}
+            }
+            MesatiUI.showToast('ส่งคำร้องขอ WFH วันที่ ' + MesatiUI.formatThaiDate(targetDate) + ' ให้หัวหน้างาน / HR เรียบร้อยแล้ว', 'success');
+            el.wfhReason.value = '';
+            clearFieldError(el.wfhReason, el.wfhReasonError);
+            await loadWfhHistory(false);
+          } else {
+            MesatiUI.showToast(data.message || 'ส่งคำร้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
           }
-          showAlert(`✅ ส่งคำร้องขอ WFH วันที่ ${targetDate} ให้ Admin อนุมัติเรียบร้อยแล้ว`, 'success');
-          document.getElementById('wfh-reason').value = '';
-        } else {
-          showAlert('❌ ' + (data.message || 'ส่งคำร้องไม่สำเร็จ'), 'error');
+        } catch (err) {
+          MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error');
+        } finally {
+          isSubmittingReq = false;
+          MesatiUI.setButtonLoading(el.btnReqWfh, false);
         }
-      } catch (err) {
-        showAlert('❌ เกิดข้อผิดพลาด: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.innerText = '💬 ส่งคำร้องขอ WFH เข้า LINE หัวหน้า';
       }
-    }
 
-    function showAlert(msg, type) {
-      const box = document.getElementById('alert-box');
-      box.innerText = msg;
-      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
-      if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-700');
-      else if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-700');
-      else box.classList.add('bg-slate-100', 'text-slate-600');
-    }
+      async function initWfhPage() {
+        mountStaticIcons();
+        startClock();
+        el.wfhDate.value = MesatiUI.getLocalIsoDate();
 
-    initWfhPage();
+        el.btnCheckin.addEventListener('click', function () { submitWfhClock('เข้างาน'); });
+        el.btnCheckout.addEventListener('click', function () { submitWfhClock('ออกงาน'); });
+        el.form.addEventListener('submit', handleWfhRequestSubmit);
+
+        el.wfhDate.addEventListener('change', function () { clearFieldError(el.wfhDate, el.wfhDateError); });
+        el.wfhReason.addEventListener('input', function () { clearFieldError(el.wfhReason, el.wfhReasonError); });
+
+        el.btnRefresh.addEventListener('click', async function () {
+          MesatiUI.setButtonLoading(el.btnRefresh, true, 'กำลังโหลด...');
+          await loadWfhHistory(false);
+          MesatiUI.setButtonLoading(el.btnRefresh, false);
+        });
+
+        el.historyList.addEventListener('click', function (e) {
+          const retryBtn = e.target.closest('[data-action="retry-wfh-history"]');
+          if (retryBtn) loadWfhHistory(true);
+        });
+
+        try {
+          const session = await MesatiSession.init({ requireRegistered: true });
+          if (session.redirecting) return;
+
+          currentUserId = session.userId || '';
+          if (session.emp) {
+            currentEmp = session.emp;
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
+            el.empBadge.textContent = session.emp.empId || 'พนักงาน';
+            el.empSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
+          }
+
+          isSessionReady = true;
+          enableInteractiveControls();
+          await loadWfhHistory(false);
+        } catch (err) {
+          el.empSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
+          el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
+          el.empBadge.textContent = 'ออฟไลน์';
+          el.btnReqWfh.disabled = true;
+          el.btnReqWfh.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
+          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้');
+          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+        }
+      }
+
+      initWfhPage();
+    })();
   </script>
 </body>
 </html>

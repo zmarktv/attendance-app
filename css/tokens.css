@@ -1,0 +1,209 @@
+/* ============================================================================
+ * MESATI — Design Tokens (Official Brand CI: Simple, Friendly & Flexible)
+ * Ratio: 70% White (#FFFFFF/#F8F9FA) : 20% Yellow (#F4B400/#FCC72C) : 10% Charcoal/Gray
+ * WCAG AA/AAA compliant palette, Thai typography scale, safe-area & elevations
+ * ============================================================================ */
+
+:root {
+  /* --- Surface & Canvas (70% Crisp White & Light Gray) --- */
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F8F9FA;
+  --bg-card: #F8F9FA;
+  --bg-muted: #F3F4F6;
+  --bg-header: rgba(255, 255, 255, 0.95);
+  --bg-overlay: rgba(34, 34, 34, 0.52);
+
+  /* --- Borders & Neutral Accents (10% Charcoal / Gray) --- */
+  --border-default: #E5E7EB;
+  --border-strong: #A6A6A6;
+  --border-subtle: #F1F3F5;
+  --accent-gray: #A6A6A6;
+
+  /* --- Text (WCAG AAA/AA on white & yellow) --- */
+  --text-primary: #222222;   /* Charcoal black — headings, nav, & text on yellow (~8.7:1 AAA) */
+  --text-secondary: #333333; /* Body details (~12.6:1 on #FFFFFF) */
+  --text-muted: #666666;     /* Captions & helper text (~5.7:1 on #FFFFFF, ~5.4:1 on #F8F9FA) */
+  --text-inverse: #FFFFFF;
+
+  /* --- Brand Identity (20% MESATI Mustard & Golden Yellow) --- */
+  --brand-50: #FFFBEB;
+  --brand-100: #FEF3C7;
+  --brand-200: #FDE68A;
+  --brand-400: #FCC72C;      /* Secondary — hover states, badges, status highlights */
+  --brand-500: #F4B400;      /* Primary — buttons, key icons, highlight bars, active indicators */
+  --brand-600: #F4B400;
+  --brand-700: #D99E00;
+  --brand-active: #E0A500;
+  --brand-ink: #222222;      /* Always dark charcoal text on yellow backgrounds */
+  --brand-ring: rgba(244, 180, 0, 0.25);
+
+  /* --- Semantic Status: Success (Emerald — Check-in / Approved / Early Bird) --- */
+  --status-success-bg: #ECFDF5;
+  --status-success-border: #A7F3D0;
+  --status-success-text: #065F46;
+  --status-success-solid: #059669;
+  --status-success-solid-hover: #047857;
+
+  /* --- Semantic Status: Warning (Amber/Yellow — Late / Pending / Early Out) --- */
+  --status-warning-bg: #FFFBEB;
+  --status-warning-border: #FDE68A;
+  --status-warning-text: #92400E;
+  --status-warning-solid: #D97706;
+  --status-warning-solid-hover: #B45309;
+
+  /* --- Semantic Status: Danger (Rose — Check-out / Rejected / Delete) --- */
+  --status-danger-bg: #FFF1F2;
+  --status-danger-border: #FECDD3;
+  --status-danger-text: #9F1239;
+  --status-danger-solid: #E11D48;
+  --status-danger-solid-hover: #BE123C;
+
+  /* --- Semantic Status: Info (Indigo / Sky — WFH / e-Slip / Working) --- */
+  --status-info-bg: #EEF2FF;
+  --status-info-border: #C7D2FE;
+  --status-info-text: #3730A3;
+  --status-info-solid: #4F46E5;
+  --status-sky-bg: #F0F9FF;
+  --status-sky-border: #BAE6FD;
+  --status-sky-text: #075985;
+
+  /* --- Semantic Status: Neutral --- */
+  --status-neutral-bg: #F8F9FA;
+  --status-neutral-border: #E5E7EB;
+  --status-neutral-text: #333333;
+
+  /* --- Typography (Thai-first Prompt scale, strict 12px floor) --- */
+  --font-sans: 'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --text-caption: 0.75rem;   /* 12px — strict readable floor for Thai */
+  --text-body: 0.875rem;     /* 14px — default body copy */
+  --text-input: 1rem;        /* 16px — prevents iOS Safari auto-zoom */
+  --text-title: 1.125rem;    /* 18px — card / section headers */
+  --text-heading: 1.375rem;  /* 22px — page titles */
+  --leading-thai: 1.6;
+  --leading-tight: 1.35;
+
+  /* --- Radii --- */
+  --radius-sm: 0.5rem;       /* 8px */
+  --radius-md: 0.75rem;      /* 12px */
+  --radius-lg: 1rem;         /* 16px */
+  --radius-xl: 1.25rem;      /* 20px */
+  --radius-2xl: 1.5rem;      /* 24px */
+  --radius-full: 9999px;
+
+  /* --- Touch & Layout --- */
+  --touch-min: 44px;
+  --header-height: 60px;
+  --bottom-nav-height: 64px;
+  --container-sm: 448px;
+  --container-md: 640px;
+  --container-lg: 1120px;
+
+  /* --- Safe-Area Insets (iOS Notch / Home Indicator / LINE LIFF) --- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* --- Elevation Shadows (Neutral Charcoal-tinted) --- */
+  --shadow-xs: 0 1px 2px rgba(34, 34, 34, 0.04);
+  --shadow-sm: 0 1px 3px rgba(34, 34, 34, 0.06), 0 1px 2px rgba(34, 34, 34, 0.04);
+  --shadow-md: 0 6px 16px -4px rgba(34, 34, 34, 0.08), 0 2px 6px -2px rgba(34, 34, 34, 0.04);
+  --shadow-lg: 0 16px 32px -8px rgba(34, 34, 34, 0.14), 0 4px 12px -4px rgba(34, 34, 34, 0.06);
+
+  /* --- Z-Index Scale --- */
+  --z-sticky: 30;
+  --z-nav: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+
+  /* --- Motion --- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+}
+
+/* Optional dark kiosk theme (e.g. location-qr.html / qr.html) */
+[data-theme="dark"] {
+  --bg-canvas: #18181B;
+  --bg-surface: #222222;
+  --bg-subtle: #2A2A2E;
+  --bg-card: #222222;
+  --bg-muted: #3A3A40;
+  --bg-header: rgba(24, 24, 27, 0.92);
+  --bg-overlay: rgba(0, 0, 0, 0.65);
+  --border-default: #333338;
+  --border-strong: #52525B;
+  --border-subtle: #2A2A2E;
+  --text-primary: #FFFFFF;
+  --text-secondary: #E5E7EB;
+  --text-muted: #A6A6A6;
+  --brand-50: rgba(244, 180, 0, 0.14);
+  --brand-100: rgba(244, 180, 0, 0.22);
+  --brand-200: rgba(252, 199, 44, 0.35);
+  --brand-ring: rgba(252, 199, 44, 0.32);
+}
+
+/* --- Base Document Defaults --- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: var(--leading-thai);
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-thai);
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Tabular numerals for clocks, salaries, counts, and timestamps */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accessible keyboard focus ring */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+/* Screen-reader only utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

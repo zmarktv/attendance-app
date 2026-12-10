@@ -1,0 +1,9 @@
+{
+  "name": "mesati-attendance-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MESATI Employee Attendance & HR LIFF Web App",
+  "scripts": {
+    "build:css": "npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/app.min.css --minify"
+  }
+}

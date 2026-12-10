@@ -2,82 +2,455 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4B400">
   <title>MESATI — จุดสแกนลงเวลาพนักงาน (Office QR)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="stylesheet" href="css/app.min.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
   <script src="js/config.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Prompt', sans-serif; }</style>
+  <script src="js/ui.js"></script>
+  <script src="js/liff-session.js"></script>
+  <style>
+    .kiosk-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-color: #F8F9FA;
+      padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
+      transition: background-color 400ms var(--ease-out);
+    }
+    .kiosk-shell.mode-checkin {
+      background: radial-gradient(circle at top, #FFFBEB 0%, #F8F9FA 55%);
+    }
+    .kiosk-shell.mode-checkout {
+      background: radial-gradient(circle at top, #FFE4E6 0%, #F8F9FA 55%);
+    }
+    .kiosk-card {
+      border-top: 4px solid #F4B400;
+    }
+    #qrcode img,
+    #qrcode canvas {
+      margin: 0 auto;
+      display: block;
+      border-radius: 10px;
+    }
+    .qr-progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: var(--radius-full);
+      background-color: var(--bg-subtle);
+      overflow: hidden;
+      border: 1px solid var(--border-default);
+    }
+    .qr-progress-fill {
+      height: 100%;
+      border-radius: var(--radius-full);
+      transition: width 350ms linear, background-color 300ms ease;
+    }
+    .qr-progress-fill.is-brand {
+      background: linear-gradient(90deg, #F4B400 0%, #FCC72C 100%);
+    }
+    .qr-blurred {
+      filter: blur(6px);
+      opacity: 0.35;
+      pointer-events: none;
+      transition: filter 220ms ease, opacity 220ms ease;
+    }
+  </style>
 </head>
-<body class="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+<body class="kiosk-shell mode-checkin">
 
-  <div class="bg-white p-10 rounded-3xl shadow-lg max-w-sm w-full text-center border border-slate-100">
-    <!-- แถบสถานะประเภทการลงเวลาอัตโนมัติ (03.00-13.00 = Check-in, 13.01-02.59 = Check-out) -->
-    <div id="mode-badge" class="inline-block bg-emerald-50 text-emerald-600 text-xs font-semibold px-3.5 py-1 rounded-full mb-3">
-      ☀️ ช่วงเวลา Check-in (เข้างาน)
-    </div>
-    <h1 class="text-2xl font-bold text-slate-800 mb-1">MESATI • สแกนผ่าน LINE</h1>
-    <p class="text-sm text-slate-400 mb-1" id="branch-label">สำนักงานใหญ่ (Office)</p>
-    <p id="date-display" class="text-xs text-slate-400 mb-5">-</p>
-
-    <div class="bg-slate-50 p-5 rounded-2xl inline-block border border-slate-100 mb-5">
-      <div id="qrcode" class="flex justify-center"></div>
+  <!-- Top Kiosk Utility Bar -->
+  <header class="w-full max-w-xl mx-auto flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span id="brand-icon" class="w-9 h-9 rounded-xl bg-brand-primary text-brand-ink inline-flex items-center justify-center shrink-0 shadow-xs"></span>
+      <div class="min-w-0">
+        <p class="text-xs font-semibold uppercase tracking-wider text-brand-sub leading-tight">MESATI • Office Kiosk</p>
+        <p id="branch-label" class="text-sm font-semibold text-brand-ink truncate">สำนักงานใหญ่ (Office)</p>
+      </div>
     </div>
 
-    <div class="text-sm text-slate-500">
-      รีเฟรชรหัสใหม่ใน <span id="countdown" class="font-bold text-rose-500 text-base">30</span> วินาที
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="wakelock-pill" class="hidden sm:inline-flex ms-badge ms-badge-neutral" title="สถานะการเปิดหน้าจอค้างไว้">
+        หน้าจอปกติ
+      </span>
+      <button
+        type="button"
+        id="btn-fullscreen"
+        onclick="toggleFullscreen()"
+        class="ms-btn ms-btn-secondary px-3 text-xs"
+        style="min-height:44px; min-width:44px;"
+        aria-label="สลับโหมดเต็มหน้าจอ"
+      >
+        <span id="icon-fullscreen" class="inline-flex"></span>
+        <span id="fullscreen-label" class="hidden sm:inline">เต็มจอ</span>
+      </button>
     </div>
-    <div id="clock" class="text-2xl font-bold text-slate-800 mt-4 pt-4 border-t border-slate-100">00:00:00</div>
-    <p class="text-[11px] text-slate-400 mt-1">สแกนแล้วระบบบันทึกเวลาอัตโนมัติทันที</p>
-  </div>
+  </header>
+
+  <!-- Main Kiosk Card -->
+  <main class="w-full max-w-xl mx-auto my-4">
+    <section class="kiosk-card bg-white p-6 sm:p-8 md:p-10 rounded-3xl shadow-md border border-brand-divider border-t-4 border-t-[#F4B400] text-center space-y-5" aria-labelledby="kiosk-heading">
+      <!-- Mode Badge & Titles -->
+      <div class="space-y-2">
+        <div class="flex justify-center">
+          <span id="mode-badge" class="ms-badge ms-badge-success text-sm px-4 py-1.5">
+            ช่วงเวลา Check-in (เข้างาน)
+          </span>
+        </div>
+        <h1 id="kiosk-heading" class="text-2xl sm:text-3xl font-bold text-brand-ink tracking-tight">
+          สแกนผ่าน LINE เพื่อลงเวลา
+        </h1>
+        <p id="date-display" class="text-sm text-brand-muted">-</p>
+      </div>
+
+      <!-- Offline / Error Banner -->
+      <div id="qr-error-banner" class="hidden rounded-2xl bg-rose-50 border border-rose-200 p-4 text-left space-y-3" role="alert">
+        <div class="flex items-start gap-2.5">
+          <span id="icon-qr-error" class="text-rose-700 shrink-0 mt-0.5"></span>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-rose-900">ไม่สามารถสร้างรหัส QR ใหม่ได้ (ออฟไลน์ / ขัดข้อง)</p>
+            <p id="qr-error-detail" class="text-xs text-rose-800 mt-0.5">รหัสเดิมหมดอายุแล้ว กรุณากดลองใหม่เมื่อเชื่อมต่ออินเทอร์เน็ตได้</p>
+          </div>
+        </div>
+        <button type="button" id="btn-retry-qr" onclick="manualRetryQR()" class="ms-btn ms-btn-danger ms-btn-block">
+          <span id="icon-retry-qr" class="inline-flex"></span>
+          <span>ลองโหลดรหัส QR ใหม่</span>
+        </button>
+      </div>
+
+      <!-- QR Code Stage -->
+      <div class="flex justify-center">
+        <div class="relative bg-white p-5 rounded-2xl border-2 border-brand-divider shadow-xs inline-flex items-center justify-center">
+          <!-- Initial Loading Skeleton -->
+          <div id="qr-skeleton" class="flex flex-col items-center justify-center gap-3" style="width:260px; height:260px;">
+            <div class="ms-skeleton w-full h-full rounded-xl"></div>
+            <span class="sr-only">กำลังสร้างรหัส QR Code</span>
+          </div>
+
+          <!-- Rendered QR Container -->
+          <div id="qrcode" class="hidden"></div>
+
+          <!-- Expired Overlay Badge (when fetch fails after initial render) -->
+          <div id="qr-expired-overlay" class="hidden absolute inset-0 flex items-center justify-center p-4">
+            <span class="ms-badge ms-badge-danger text-sm px-4 py-2 shadow-md">รหัสหมดอายุ — รอเชื่อมต่อใหม่</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Countdown Progress & Status -->
+      <div class="space-y-2 max-w-sm mx-auto">
+        <div class="flex items-center justify-between text-sm text-brand-sub">
+          <span id="countdown-label">รีเฟรชรหัสอัตโนมัติใน</span>
+          <span class="font-bold text-brand-ink tabular-nums">
+            <span id="countdown" class="inline-block px-2 py-0.5 rounded-md bg-brand-secondary/40 text-base text-brand-ink">30</span> วินาที
+          </span>
+        </div>
+        <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-bar-wrap">
+          <div id="qr-progress-fill" class="qr-progress-fill is-brand bg-brand-primary" style="width:100%;"></div>
+        </div>
+      </div>
+
+      <!-- Live Clock -->
+      <div class="pt-4 border-t border-brand-divider space-y-1">
+        <div id="clock" class="text-3xl sm:text-4xl font-bold text-brand-ink tracking-tight tabular-nums">--:--:--</div>
+        <p class="text-xs text-brand-muted">เปิดแอป LINE แล้วสแกน QR Code นี้ ระบบจะบันทึกเวลาให้อัตโนมัติ</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="w-full max-w-xl mx-auto text-center">
+    <p class="text-xs text-brand-muted">MESATI — Smart HR System • Dynamic QR Security</p>
+  </footer>
 
   <script>
-    const BRANCH = "Office";
-    let timeLeft = 30;
-    const qrObj = new QRCode(document.getElementById("qrcode"), { width: 230, height: 230 });
+    const BRANCH = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_BRANCH) ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office';
+    const REFRESH_SECONDS = (window.APP_CONFIG && Number(window.APP_CONFIG.QR_REFRESH_INTERVAL) > 0)
+      ? Number(window.APP_CONFIG.QR_REFRESH_INTERVAL)
+      : 30;
+
+    let timeLeft = REFRESH_SECONDS;
+    let isFetching = false;
+    let hasError = false;
+    let hasLoadedOnce = false;
+    let lastModeType = '';
+    let qrObj = null;
+    let wakeLockSentinel = null;
+
+    function getQrPixelSize() {
+      return window.innerWidth >= 640 ? 320 : 260;
+    }
+
+    function initQrInstance() {
+      const qrEl = document.getElementById('qrcode');
+      const skelEl = document.getElementById('qr-skeleton');
+      const size = getQrPixelSize();
+      if (skelEl) {
+        skelEl.style.width = size + 'px';
+        skelEl.style.height = size + 'px';
+      }
+      qrEl.innerHTML = '';
+      qrObj = new QRCode(qrEl, {
+        width: size,
+        height: size,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function hydrateIcons() {
+      const setIcon = function (id, name, cls) {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = MesatiUI.icon(name, cls || 'w-5 h-5');
+      };
+      setIcon('brand-icon', 'qr-code', 'w-5 h-5');
+      setIcon('icon-fullscreen', 'maximize', 'w-4 h-4');
+      setIcon('icon-qr-error', 'alert-triangle', 'w-5 h-5');
+      setIcon('icon-retry-qr', 'refresh', 'w-4 h-4');
+    }
 
     function getCurrentCheckMode() {
-      const now = new Date();
-      const mins = now.getHours() * 60 + now.getMinutes();
-      // 03.00 (180) ถึง 13.00 (780) = เข้างาน, 13.01 - 02.59 = ออกงาน
-      if (mins >= 180 && mins <= 780) {
-        return { type: "เข้างาน", text: "☀️ ช่วงเวลา Check-in (03.00–13.00 น.)", cls: "inline-block bg-emerald-50 text-emerald-600 text-xs font-semibold px-3.5 py-1 rounded-full mb-3" };
+      const mode = typeof window.getAutoQrModeByTime === 'function'
+        ? window.getAutoQrModeByTime(new Date())
+        : { type: 'เข้างาน', label: 'Check-in (เข้างาน)', badgeColor: 'emerald' };
+
+      if (mode.type === 'เข้างาน') {
+        return {
+          type: 'เข้างาน',
+          text: 'ช่วงเวลา Check-in (03.00–13.00 น.)',
+          iconName: 'sun',
+          badgeClass: 'ms-badge ms-badge-success text-sm px-4 py-1.5',
+          shellClass: 'kiosk-shell mode-checkin',
+          barClass: 'qr-progress-fill is-brand bg-brand-primary'
+        };
       }
-      return { type: "ออกงาน", text: "🌙 ช่วงเวลา Check-out (13.01–02.59 น.)", cls: "inline-block bg-rose-50 text-rose-600 text-xs font-semibold px-3.5 py-1 rounded-full mb-3" };
+      return {
+        type: 'ออกงาน',
+        text: 'ช่วงเวลา Check-out (13.01–02.59 น.)',
+        iconName: 'moon',
+        badgeClass: 'ms-badge ms-badge-danger text-sm px-4 py-1.5',
+        shellClass: 'kiosk-shell mode-checkout',
+        barClass: 'qr-progress-fill bg-rose-600'
+      };
     }
 
-    setInterval(() => {
+    function updateClockAndMode() {
       const now = new Date();
-      document.getElementById('clock').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
-      document.getElementById('date-display').innerText = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      document.getElementById('clock').textContent = now.toLocaleTimeString('th-TH', { hour12: false });
+      document.getElementById('date-display').textContent = now.toLocaleDateString('th-TH', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+
       const mode = getCurrentCheckMode();
       const badge = document.getElementById('mode-badge');
-      badge.innerText = mode.text;
-      badge.className = mode.cls;
-    }, 1000);
+      badge.className = mode.badgeClass;
+      badge.innerHTML = MesatiUI.icon(mode.iconName, 'w-4 h-4') + '<span>' + MesatiUI.escapeHtml(mode.text) + '</span>';
+      document.body.className = mode.shellClass;
 
-    async function refreshQR() {
-      try {
-        const mode = getCurrentCheckMode();
-        const res = await fetch(`${API_URL}?action=getToken&branch=${encodeURIComponent(BRANCH)}&mode=${encodeURIComponent(mode.type)}`);
-        const data = await res.json();
-        if (data.status === 'success') {
-          const scanUrl = `https://liff.line.me/${LIFF_ID}?token=${encodeURIComponent(data.token)}&branch=${encodeURIComponent(BRANCH)}&workType=Office&autoType=${encodeURIComponent(mode.type)}`;
-          qrObj.clear();
-          qrObj.makeCode(scanUrl);
-          timeLeft = 30;
+      const fill = document.getElementById('qr-progress-fill');
+      if (fill && !hasError) fill.className = mode.barClass;
+
+      // If check-in/check-out window flipped while running, refresh token immediately
+      if (lastModeType && lastModeType !== mode.type && !isFetching) {
+        refreshQR();
+      }
+      lastModeType = mode.type;
+    }
+
+    function updateCountdownUI() {
+      const safeLeft = Math.max(0, timeLeft);
+      const countEl = document.getElementById('countdown');
+      const fillEl = document.getElementById('qr-progress-fill');
+      const wrapEl = document.getElementById('qr-progress-bar-wrap');
+      const labelEl = document.getElementById('countdown-label');
+
+      if (countEl) countEl.textContent = String(safeLeft);
+      if (wrapEl) {
+        wrapEl.setAttribute('aria-valuemax', String(REFRESH_SECONDS));
+        wrapEl.setAttribute('aria-valuenow', String(safeLeft));
+      }
+      if (fillEl) {
+        const pct = Math.max(0, Math.min(100, (safeLeft / REFRESH_SECONDS) * 100));
+        fillEl.style.width = pct + '%';
+      }
+      if (labelEl) {
+        if (isFetching) {
+          labelEl.textContent = 'กำลังอัปเดตรหัส QR ใหม่...';
+        } else if (hasError) {
+          labelEl.textContent = 'หยุดนับถอยหลังชั่วคราว (ออฟไลน์)';
+        } else {
+          labelEl.textContent = 'รีเฟรชรหัสอัตโนมัติใน';
         }
-      } catch (err) {
-        console.error("โหลด QR ไม่สำเร็จ:", err);
       }
     }
 
+    function showQrError(message) {
+      hasError = true;
+      const banner = document.getElementById('qr-error-banner');
+      const detail = document.getElementById('qr-error-detail');
+      const qrEl = document.getElementById('qrcode');
+      const skelEl = document.getElementById('qr-skeleton');
+      const overlay = document.getElementById('qr-expired-overlay');
+
+      if (detail) detail.textContent = message || 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้ กรุณากดลองโหลดใหม่';
+      if (banner) banner.classList.remove('hidden');
+
+      if (hasLoadedOnce) {
+        qrEl.classList.remove('hidden');
+        qrEl.classList.add('qr-blurred');
+        skelEl.classList.add('hidden');
+        overlay.classList.remove('hidden');
+      } else {
+        skelEl.classList.remove('hidden');
+        qrEl.classList.add('hidden');
+        overlay.classList.add('hidden');
+      }
+
+      updateCountdownUI();
+    }
+
+    function clearQrError() {
+      hasError = false;
+      document.getElementById('qr-error-banner').classList.add('hidden');
+      document.getElementById('qr-expired-overlay').classList.add('hidden');
+      document.getElementById('qrcode').classList.remove('qr-blurred');
+    }
+
+    async function refreshQR() {
+      if (isFetching) return;
+      isFetching = true;
+      updateCountdownUI();
+
+      try {
+        const mode = getCurrentCheckMode();
+        const data = await MesatiSession.apiGet(
+          { action: 'getToken', branch: BRANCH, mode: mode.type },
+          { timeoutMs: 12000, retries: 1 }
+        );
+
+        if (data && data.status === 'success' && data.token) {
+          const scanUrl = 'https://liff.line.me/' + LIFF_ID +
+            '?token=' + encodeURIComponent(data.token) +
+            '&branch=' + encodeURIComponent(BRANCH) +
+            '&workType=Office' +
+            '&autoType=' + encodeURIComponent(mode.type);
+
+          document.getElementById('qr-skeleton').classList.add('hidden');
+          document.getElementById('qrcode').classList.remove('hidden');
+          qrObj.clear();
+          qrObj.makeCode(scanUrl);
+          hasLoadedOnce = true;
+          clearQrError();
+          timeLeft = REFRESH_SECONDS;
+        } else {
+          throw new Error((data && data.message) ? data.message : 'เซิร์ฟเวอร์ไม่ได้ส่งรหัส Token กลับมา');
+        }
+      } catch (err) {
+        console.error('โหลด QR ไม่สำเร็จ:', err);
+        showQrError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+      } finally {
+        isFetching = false;
+        updateCountdownUI();
+      }
+    }
+
+    async function manualRetryQR() {
+      const btn = document.getElementById('btn-retry-qr');
+      MesatiUI.setButtonLoading(btn, true, 'กำลังโหลดใหม่...');
+      try {
+        await refreshQR();
+      } finally {
+        MesatiUI.setButtonLoading(btn, false);
+      }
+    }
+
+    // --- Fullscreen Toggle ---
+    function updateFullscreenButton() {
+      const label = document.getElementById('fullscreen-label');
+      const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (label) label.textContent = isFull ? 'ออกเต็มจอ' : 'เต็มจอ';
+    }
+
+    async function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (err) {
+        MesatiUI.showToast('เบราว์เซอร์นี้ไม่รองรับโหมดเต็มหน้าจออัตโนมัติ', 'info');
+      }
+      updateFullscreenButton();
+    }
+
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+    // --- Screen Wake Lock API ---
+    function setWakeLockPill(active) {
+      const pill = document.getElementById('wakelock-pill');
+      if (!pill) return;
+      if (active) {
+        pill.className = 'hidden sm:inline-flex ms-badge ms-badge-brand';
+        pill.textContent = 'เปิดหน้าจอค้างไว้';
+      } else {
+        pill.className = 'hidden sm:inline-flex ms-badge ms-badge-neutral';
+        pill.textContent = 'โหมดจอปกติ';
+      }
+    }
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        setWakeLockPill(false);
+        return;
+      }
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        setWakeLockPill(true);
+        wakeLockSentinel.addEventListener('release', function () {
+          setWakeLockPill(false);
+        });
+      } catch (_) {
+        setWakeLockPill(false);
+      }
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+        if (hasError && !isFetching) refreshQR();
+      }
+    });
+
+    // --- Start Kiosk ---
+    hydrateIcons();
+    initQrInstance();
+    updateClockAndMode();
+    updateCountdownUI();
+    requestWakeLock();
     refreshQR();
-    setInterval(() => {
+
+    setInterval(updateClockAndMode, 1000);
+    setInterval(function () {
+      // Pause countdown during fetch or error to prevent negative retry storm
+      if (isFetching || hasError) return;
       timeLeft--;
-      if (timeLeft <= 0) refreshQR();
-      document.getElementById("countdown").innerText = timeLeft;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        updateCountdownUI();
+        refreshQR();
+      } else {
+        updateCountdownUI();
+      }
     }, 1000);
   </script>
 </body>
