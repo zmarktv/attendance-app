@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — จุดสแกนลงเวลาพนักงาน (Office QR)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
   <style>
     .kiosk-shell {
       min-height: 100dvh;
@@ -33,6 +34,7 @@
     }
     .kiosk-card {
       border-top: 4px solid #F4B400;
+      box-shadow: var(--shadow-lg);
     }
     #qrcode img,
     #qrcode canvas {
@@ -71,7 +73,7 @@
     <div class="flex items-center gap-2.5 min-w-0">
       <span id="brand-icon" class="w-9 h-9 rounded-xl bg-brand-primary text-brand-ink inline-flex items-center justify-center shrink-0 shadow-xs"></span>
       <div class="min-w-0">
-        <p class="text-xs font-semibold uppercase tracking-wider text-brand-sub leading-tight">MESATI • Office Kiosk</p>
+        <p class="ms-eyebrow leading-tight">MESATI • Office Kiosk</p>
         <p id="branch-label" class="text-sm font-semibold text-brand-ink truncate">สำนักงานใหญ่ (Office)</p>
       </div>
     </div>
@@ -95,8 +97,8 @@
   </header>
 
   <!-- Main Kiosk Card -->
-  <main class="w-full max-w-xl mx-auto my-4">
-    <section class="kiosk-card bg-white p-6 sm:p-8 md:p-10 rounded-3xl shadow-md border border-brand-divider border-t-4 border-t-[#F4B400] text-center space-y-5" aria-labelledby="kiosk-heading">
+  <main class="w-full max-w-xl mx-auto my-5">
+    <section class="kiosk-card bg-white p-6 sm:p-8 md:p-10 rounded-3xl border border-brand-divider text-center space-y-6" aria-labelledby="kiosk-heading">
       <!-- Mode Badge & Titles -->
       <div class="space-y-2">
         <div class="flex justify-center">
@@ -104,7 +106,7 @@
             ช่วงเวลา Check-in (เข้างาน)
           </span>
         </div>
-        <h1 id="kiosk-heading" class="text-2xl sm:text-3xl font-bold text-brand-ink tracking-tight">
+        <h1 id="kiosk-heading" class="text-2xl sm:text-3xl font-bold text-brand-ink ms-heading">
           สแกนผ่าน LINE เพื่อลงเวลา
         </h1>
         <p id="date-display" class="text-sm text-brand-muted">-</p>
@@ -127,7 +129,7 @@
 
       <!-- QR Code Stage -->
       <div class="flex justify-center">
-        <div class="relative bg-white p-5 rounded-2xl border-2 border-brand-divider shadow-xs inline-flex items-center justify-center">
+        <div class="relative bg-white p-5 rounded-2xl border border-brand-divider shadow-xs inline-flex items-center justify-center">
           <!-- Initial Loading Skeleton -->
           <div id="qr-skeleton" class="flex flex-col items-center justify-center gap-3" style="width:260px; height:260px;">
             <div class="ms-skeleton w-full h-full rounded-xl"></div>
@@ -149,7 +151,7 @@
         <div class="flex items-center justify-between text-sm text-brand-sub">
           <span id="countdown-label">รีเฟรชรหัสอัตโนมัติใน</span>
           <span class="font-bold text-brand-ink tabular-nums">
-            <span id="countdown" class="inline-block px-2 py-0.5 rounded-md bg-brand-secondary/40 text-base text-brand-ink">30</span> วินาที
+            <span id="countdown" class="inline-block px-2 py-0.5 rounded-md bg-brand-secondary/40 text-base text-brand-ink ms-display-num">30</span> วินาที
           </span>
         </div>
         <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-bar-wrap">
@@ -158,8 +160,8 @@
       </div>
 
       <!-- Live Clock -->
-      <div class="pt-4 border-t border-brand-divider space-y-1">
-        <div id="clock" class="text-3xl sm:text-4xl font-bold text-brand-ink tracking-tight tabular-nums">--:--:--</div>
+      <div class="pt-4 border-t border-brand-divider space-y-1.5">
+        <div id="clock" class="text-3xl sm:text-4xl font-bold text-brand-ink ms-display-num">--:--:--</div>
         <p class="text-xs text-brand-muted">เปิดแอป LINE แล้วสแกน QR Code นี้ ระบบจะบันทึกเวลาให้อัตโนมัติ</p>
       </div>
     </section>
@@ -360,6 +362,7 @@
     }
 
     async function manualRetryQR() {
+      MesatiUI.haptic('light');
       const btn = document.getElementById('btn-retry-qr');
       MesatiUI.setButtonLoading(btn, true, 'กำลังโหลดใหม่...');
       try {
@@ -377,6 +380,7 @@
     }
 
     async function toggleFullscreen() {
+      MesatiUI.haptic('light');
       try {
         if (!document.fullscreenElement && !document.webkitFullscreenElement) {
           const el = document.documentElement;

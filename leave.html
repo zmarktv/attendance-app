@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — แจ้งลา &amp; วันลาคงเหลือ</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -42,11 +43,11 @@
     <!-- โควตาวันลาคงเหลือ -->
     <section aria-labelledby="quota-heading" class="ms-card ms-card-accent">
       <div class="ms-section-title">
-        <h2 id="quota-heading" class="text-sm font-semibold text-brand-ink flex items-center gap-2 m-0">
+        <h2 id="quota-heading" class="ms-heading text-sm font-semibold text-brand-ink flex items-center gap-2 m-0">
           <span id="icon-quota-heading" class="text-brand-primary inline-flex"></span>
           <span>สิทธิ์วันลาคงเหลือประจำปี</span>
         </h2>
-        <span class="text-xs text-brand-muted">หน่วย: วัน</span>
+        <span class="ms-eyebrow">หน่วย: วัน</span>
       </div>
 
       <div id="tenure-banner" class="hidden mb-3 inline-flex items-center gap-1.5 rounded-full bg-brand-soft border border-brand-200 px-3 py-1 text-xs font-medium text-brand-ink">
@@ -78,7 +79,7 @@
     <!-- ฟอร์มยื่นใบลา -->
     <section aria-labelledby="leave-form-heading" class="ms-card">
       <div class="ms-section-title">
-        <h2 id="leave-form-heading" class="text-base font-semibold text-brand-ink m-0">สร้างคำขอลาใหม่</h2>
+        <h2 id="leave-form-heading" class="ms-heading text-base font-semibold text-brand-ink m-0">สร้างคำขอลาใหม่</h2>
         <span id="days-count-badge" class="ms-badge ms-badge-success tabular-nums">1 วันทำการ</span>
       </div>
 
@@ -144,7 +145,7 @@
     <!-- ประวัติการยื่นใบลา -->
     <section aria-labelledby="history-heading" class="ms-card">
       <div class="ms-section-title">
-        <h2 id="history-heading" class="text-base font-semibold text-brand-ink m-0">ประวัติการลาของคุณ</h2>
+        <h2 id="history-heading" class="ms-heading text-base font-semibold text-brand-ink m-0">ประวัติการลาของคุณ</h2>
         <button type="button" id="btn-refresh-leaves" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft" disabled>
           <span id="icon-refresh-leaves" class="inline-flex text-brand-primary"></span>
           <span>รีเฟรช</span>
@@ -405,7 +406,7 @@
           return (
             '<div class="p-3 rounded-2xl bg-brand-surface border border-brand-divider border-t-2 border-t-brand-primary text-center">' +
               '<p class="text-xs font-medium text-brand-sub leading-snug">' + MesatiUI.escapeHtml(item.label) + '</p>' +
-              '<p class="text-xl font-bold mt-1 tabular-nums text-brand-ink"><span id="' + item.quotaId + '">' + MesatiUI.escapeHtml(remaining) + '</span></p>' +
+              '<p class="ms-display-num text-xl font-bold mt-1 text-brand-ink"><span id="' + item.quotaId + '">' + MesatiUI.escapeHtml(remaining) + '</span></p>' +
               '<p class="text-xs text-brand-muted tabular-nums">จาก <span id="' + item.baseId + '">' + MesatiUI.escapeHtml(total) + '</span> วัน</p>' +
               (item.key === 'ลาพักร้อน'
                 ? '<p id="vacation-lock-note" class="' + (isVacLocked ? '' : 'hidden ') + 'text-xs text-rose-700 font-medium mt-1">ยังไม่ครบกำหนด</p>'
@@ -554,6 +555,7 @@
           });
 
           if (data.status === 'success') {
+            MesatiUI.haptic('success');
             MesatiUI.showToast(
               isApproved
                 ? 'ส่งคำขอยกเลิกใบลา #' + leaveId + ' ให้หัวหน้างาน / HR เรียบร้อยแล้ว'
@@ -562,10 +564,12 @@
             );
             await loadLeaveData(false);
           } else {
+            MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ไม่สามารถยกเลิกใบลาได้', 'error');
             MesatiUI.setButtonLoading(triggerBtn, false);
           }
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเพื่อยกเลิกใบลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
           MesatiUI.setButtonLoading(triggerBtn, false);
         }
@@ -664,6 +668,7 @@
         const elig = currentEligibility ? currentEligibility[leaveType] : null;
         if (elig && elig.eligible === false) {
           updateLeaveEligibilityUI();
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถยื่น' + leaveType + 'ได้: ' + (elig.reason || ''), 'warning');
           return;
         }
@@ -693,6 +698,7 @@
 
         if (firstInvalid) {
           firstInvalid.focus();
+          MesatiUI.haptic('error');
           MesatiUI.showToast('กรุณาตรวจสอบข้อมูลในช่องที่ทำเครื่องหมายให้ครบถ้วน', 'warning');
           return;
         }
@@ -716,6 +722,7 @@
           });
 
           if (data.status === 'success') {
+            MesatiUI.haptic('success');
             if (window.liff && liff.isInClient() && data.flexMessage) {
               try {
                 await liff.sendMessages([data.flexMessage]);
@@ -739,9 +746,11 @@
             clearFieldError(el.reason, el.reasonError);
             await loadLeaveData(false);
           } else {
+            MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ไม่สามารถส่งใบลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
           }
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error');
         } finally {
           isSubmitting = false;
@@ -767,6 +776,7 @@
         el.durationSegmented.addEventListener('click', function (e) {
           const btn = e.target.closest('[data-duration]');
           if (!btn) return;
+          MesatiUI.haptic('light');
           setDurationMode(btn.getAttribute('data-duration'));
         });
 

@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — WFH / ทำงานนอกสถานที่</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -43,13 +44,13 @@
     <section aria-labelledby="wfh-clock-heading" class="ms-card ms-card-accent space-y-4">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <h2 id="wfh-clock-heading" class="text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
+          <h2 id="wfh-clock-heading" class="ms-heading text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
             <span id="icon-wfh-clock" class="text-brand-primary inline-flex"></span>
             <span>ลงเวลาทำงาน WFH วันนี้</span>
           </h2>
           <p class="text-xs text-brand-muted mt-1 m-0">บันทึกเวลาทำงานแบบ WFH พร้อมแนบพิกัดสถานที่ทำงานปัจจุบัน</p>
         </div>
-        <span id="live-time" class="ms-badge ms-badge-brand tabular-nums shrink-0" aria-label="เวลาปัจจุบัน">--:--:--</span>
+        <span id="live-time" class="ms-badge ms-badge-brand ms-display-num shrink-0" aria-label="เวลาปัจจุบัน">--:--:--</span>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
@@ -70,7 +71,7 @@
     <!-- แบบฟอร์มส่งคำร้องขออนุญาต WFH -->
     <section aria-labelledby="wfh-form-heading" class="ms-card">
       <div class="ms-section-title">
-        <h2 id="wfh-form-heading" class="text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
+        <h2 id="wfh-form-heading" class="ms-heading text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
           <span id="icon-wfh-form" class="text-brand-primary inline-flex"></span>
           <span>ส่งคำร้องขออนุญาต WFH</span>
         </h2>
@@ -100,7 +101,7 @@
     <!-- ประวัติคำร้องขอ WFH -->
     <section aria-labelledby="wfh-history-heading" class="ms-card">
       <div class="ms-section-title">
-        <h2 id="wfh-history-heading" class="text-base font-semibold text-brand-ink m-0">ประวัติคำร้องขอ WFH ของคุณ</h2>
+        <h2 id="wfh-history-heading" class="ms-heading text-base font-semibold text-brand-ink m-0">ประวัติคำร้องขอ WFH ของคุณ</h2>
         <button type="button" id="btn-refresh-wfh" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft" disabled>
           <span id="icon-refresh-wfh" class="inline-flex text-brand-primary"></span>
           <span>รีเฟรช</span>
@@ -213,6 +214,7 @@
 
       async function submitWfhClock(type) {
         if (!isSessionReady || isClocking) return;
+        MesatiUI.haptic('medium');
 
         const activeBtn = type === 'เข้างาน' ? el.btnCheckin : el.btnCheckout;
         const siblingBtn = type === 'เข้างาน' ? el.btnCheckout : el.btnCheckin;
@@ -228,6 +230,7 @@
         } catch (err) {
           if (type === 'เข้างาน') {
             loadingToast.close();
+            MesatiUI.haptic('error');
             MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถดึงพิกัด GPS ได้', 'error', 5000);
             MesatiUI.setButtonLoading(activeBtn, false);
             siblingBtn.disabled = false;
@@ -250,6 +253,7 @@
 
           loadingToast.close();
           if (data.status === 'success') {
+            MesatiUI.haptic('success');
             const smartText = data.smartMessage || (data.message + '\nเวลา ' + data.time + ' น.');
             MesatiUI.showToast(smartText, 'success', 5500);
             if (window.liff && liff.isInClient()) {
@@ -261,10 +265,12 @@
               }
             }
           } else {
+            MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ไม่สามารถบันทึกเวลาได้ กรุณาลองใหม่อีกครั้ง', 'error', 5000);
           }
         } catch (err) {
           loadingToast.close();
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error', 5000);
         } finally {
           MesatiUI.setButtonLoading(activeBtn, false);
@@ -460,6 +466,7 @@
 
         if (firstInvalid) {
           firstInvalid.focus();
+          MesatiUI.haptic('error');
           MesatiUI.showToast('กรุณากรอกข้อมูลคำร้องขอ WFH ให้ครบถ้วน', 'warning');
           return;
         }
@@ -481,6 +488,7 @@
           });
 
           if (data.status === 'success') {
+            MesatiUI.haptic('success');
             if (window.liff && liff.isInClient() && data.flexMessage) {
               try { await liff.sendMessages([data.flexMessage]); } catch (_) {}
             }
@@ -489,9 +497,11 @@
             clearFieldError(el.wfhReason, el.wfhReasonError);
             await loadWfhHistory(false);
           } else {
+            MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ส่งคำร้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
           }
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error');
         } finally {
           isSubmittingReq = false;

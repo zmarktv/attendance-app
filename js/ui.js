@@ -256,6 +256,219 @@
     }
   }
 
+  // --- Motion Preference & Tactile Haptics ---
+  function prefersReducedMotion() {
+    try {
+      return Boolean(
+        global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  const HAPTIC_PATTERNS = {
+    light: 10,
+    medium: 18,
+    success: [12, 40, 18],
+    error: [24, 35, 24]
+  };
+
+  function haptic(type) {
+    if (prefersReducedMotion()) return;
+    const kind = type || 'light';
+    const pattern = HAPTIC_PATTERNS[kind] !== undefined ? HAPTIC_PATTERNS[kind] : HAPTIC_PATTERNS.light;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch (_) {
+      // Ignore unsupported or blocked vibration calls
+    }
+  }
+
+  // --- 1:1 Pointer Swipe-Down to Dismiss for Mobile Bottom Sheets ---
+  function isInteractiveTarget(el) {
+    if (!el || !el.closest) return false;
+    return Boolean(el.closest('input, textarea, select, button, a, label, [contenteditable="true"]'));
+  }
+
+  function attachSheetSwipe(sheetEl, onClose, options) {
+    if (!sheetEl || typeof onClose !== 'function') {
+      return function () {};
+    }
+    const opts = options || {};
+    const mobileMaxWidth = typeof opts.mobileMaxWidth === 'number' ? opts.mobileMaxWidth : 640;
+    const backdropEl = opts.backdropEl || (sheetEl.closest ? sheetEl.closest('.ms-modal-backdrop') : null);
+
+    let activePointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastTime = 0;
+    let velocity = 0;
+    let currentDy = 0;
+    let dragging = false;
+    let startedOnHandle = false;
+    let dismissing = false;
+
+    function resetStyles() {
+      sheetEl.classList.remove('is-dragging', 'is-snapping');
+      sheetEl.style.transform = '';
+      sheetEl.style.transition = '';
+      if (backdropEl) {
+        backdropEl.style.opacity = '';
+        backdropEl.style.transition = '';
+      }
+    }
+
+    function onPointerDown(e) {
+      if (dismissing) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (!opts.alwaysEnable && global.innerWidth >= mobileMaxWidth) return;
+
+      const onHandle = Boolean(e.target && e.target.closest && e.target.closest('.ms-sheet-handle'));
+      if (!onHandle) {
+        if (isInteractiveTarget(e.target)) return;
+        if (sheetEl.scrollTop > 0) return;
+      }
+
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      lastY = e.clientY;
+      lastTime = Date.now();
+      velocity = 0;
+      currentDy = 0;
+      startedOnHandle = onHandle;
+      dragging = onHandle;
+
+      if (onHandle) {
+        sheetEl.classList.remove('is-snapping');
+        sheetEl.classList.add('is-dragging');
+        try { sheetEl.setPointerCapture(activePointerId); } catch (_) {}
+      }
+    }
+
+    function onPointerMove(e) {
+      if (activePointerId === null || e.pointerId !== activePointerId || dismissing) return;
+
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      if (!dragging) {
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          activePointerId = null;
+          return;
+        }
+        if (dy > 6 && Math.abs(dy) > Math.abs(dx) && sheetEl.scrollTop <= 0) {
+          dragging = true;
+          startY = e.clientY;
+          lastY = e.clientY;
+          lastTime = Date.now();
+          sheetEl.classList.remove('is-snapping');
+          sheetEl.classList.add('is-dragging');
+          try { sheetEl.setPointerCapture(activePointerId); } catch (_) {}
+        } else {
+          return;
+        }
+      }
+
+      const now = Date.now();
+      const dt = Math.max(now - lastTime, 1);
+      velocity = (e.clientY - lastY) / dt;
+      lastY = e.clientY;
+      lastTime = now;
+
+      const rawDy = e.clientY - startY;
+      currentDy = rawDy;
+
+      // 1:1 tracking downward, rubber-band resistance upward
+      const translateY = rawDy >= 0
+        ? rawDy
+        : -Math.pow(-rawDy, 0.65);
+
+      sheetEl.style.transform = 'translate3d(0, ' + translateY.toFixed(1) + 'px, 0)';
+
+      if (backdropEl && rawDy > 0) {
+        const fade = Math.max(0.25, 1 - rawDy / 420);
+        backdropEl.style.transition = 'none';
+        backdropEl.style.opacity = String(fade);
+      }
+    }
+
+    function finishDrag(e) {
+      if (activePointerId === null || (e && e.pointerId !== activePointerId)) return;
+      const pointerId = activePointerId;
+      activePointerId = null;
+
+      try {
+        if (sheetEl.hasPointerCapture && sheetEl.hasPointerCapture(pointerId)) {
+          sheetEl.releasePointerCapture(pointerId);
+        }
+      } catch (_) {}
+
+      if (!dragging) return;
+      dragging = false;
+      sheetEl.classList.remove('is-dragging');
+
+      const sheetHeight = sheetEl.offsetHeight || 300;
+      const threshold = Math.min(120, sheetHeight * 0.28);
+      const shouldDismiss = (currentDy > threshold) || (velocity > 0.55 && currentDy > 32);
+
+      if (shouldDismiss) {
+        dismissing = true;
+        haptic('light');
+
+        if (prefersReducedMotion()) {
+          resetStyles();
+          dismissing = false;
+          onClose();
+          return;
+        }
+
+        sheetEl.style.transition = 'transform 180ms var(--ease-press, cubic-bezier(0.2, 0, 0, 1))';
+        sheetEl.style.transform = 'translate3d(0, 100%, 0)';
+        if (backdropEl) {
+          backdropEl.style.transition = 'opacity 180ms var(--ease-press, cubic-bezier(0.2, 0, 0, 1))';
+          backdropEl.style.opacity = '0';
+        }
+
+        setTimeout(function () {
+          resetStyles();
+          dismissing = false;
+          onClose();
+        }, 185);
+      } else {
+        // Spring snap-back to resting position
+        sheetEl.classList.add('is-snapping');
+        sheetEl.style.transform = 'translate3d(0, 0, 0)';
+        if (backdropEl) {
+          backdropEl.style.transition = 'opacity var(--dur-fast, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1))';
+          backdropEl.style.opacity = '';
+        }
+        setTimeout(function () {
+          if (!dragging && !dismissing) {
+            resetStyles();
+          }
+        }, 350);
+      }
+    }
+
+    sheetEl.addEventListener('pointerdown', onPointerDown);
+    sheetEl.addEventListener('pointermove', onPointerMove);
+    sheetEl.addEventListener('pointerup', finishDrag);
+    sheetEl.addEventListener('pointercancel', finishDrag);
+
+    return function detach() {
+      sheetEl.removeEventListener('pointerdown', onPointerDown);
+      sheetEl.removeEventListener('pointermove', onPointerMove);
+      sheetEl.removeEventListener('pointerup', finishDrag);
+      sheetEl.removeEventListener('pointercancel', finishDrag);
+      resetStyles();
+    };
+  }
+
   // --- Accessible Confirm & Prompt Modals ---
   function openConfirmModal(options) {
     const opts = options || {};
@@ -272,6 +485,7 @@
       backdrop.className = 'ms-modal-backdrop';
       backdrop.innerHTML =
         '<div class="ms-modal" role="dialog" aria-modal="true" aria-labelledby="' + titleId + '">' +
+          '<div class="ms-sheet-handle" aria-hidden="true"></div>' +
           '<div class="ms-modal-header">' +
             '<h3 id="' + titleId + '" class="ms-modal-title">' + escapeHtml(title) + '</h3>' +
           '</div>' +
@@ -282,16 +496,37 @@
           '</div>' +
         '</div>';
 
+      const modalEl = backdrop.querySelector('.ms-modal');
       let settled = false;
-      function cleanup(result) {
-        if (settled) return;
-        settled = true;
-        document.removeEventListener('keydown', onKeyDown);
+      let detachSwipe = null;
+
+      function finish(result) {
+        if (detachSwipe) {
+          detachSwipe();
+          detachSwipe = null;
+        }
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         if (previousFocus && typeof previousFocus.focus === 'function') {
           try { previousFocus.focus(); } catch (_) {}
         }
         resolve(result);
+      }
+
+      function cleanup(result, immediate) {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeyDown);
+
+        if (immediate) {
+          finish(result);
+          return;
+        }
+
+        backdrop.classList.add('is-closing');
+        const delay = prefersReducedMotion() ? 125 : 185;
+        setTimeout(function () {
+          finish(result);
+        }, delay);
       }
 
       function onKeyDown(e) {
@@ -308,8 +543,13 @@
         cleanup(false);
       });
       backdrop.querySelector('[data-ms-confirm]').addEventListener('click', function () {
+        haptic('light');
         cleanup(true);
       });
+
+      detachSwipe = attachSheetSwipe(modalEl, function () {
+        cleanup(false, true);
+      }, { backdropEl: backdrop });
 
       document.addEventListener('keydown', onKeyDown);
       document.body.appendChild(backdrop);
@@ -345,6 +585,7 @@
       backdrop.className = 'ms-modal-backdrop';
       backdrop.innerHTML =
         '<div class="ms-modal" role="dialog" aria-modal="true" aria-labelledby="' + titleId + '">' +
+          '<div class="ms-sheet-handle" aria-hidden="true"></div>' +
           '<div class="ms-modal-header">' +
             '<h3 id="' + titleId + '" class="ms-modal-title">' + escapeHtml(title) + '</h3>' +
           '</div>' +
@@ -359,14 +600,18 @@
           '</div>' +
         '</div>';
 
+      const modalEl = backdrop.querySelector('.ms-modal');
       const inputEl = backdrop.querySelector('#' + inputId);
       const errEl = backdrop.querySelector('#' + errId);
 
       let settled = false;
-      function cleanup(result) {
-        if (settled) return;
-        settled = true;
-        document.removeEventListener('keydown', onKeyDown);
+      let detachSwipe = null;
+
+      function finish(result) {
+        if (detachSwipe) {
+          detachSwipe();
+          detachSwipe = null;
+        }
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         if (previousFocus && typeof previousFocus.focus === 'function') {
           try { previousFocus.focus(); } catch (_) {}
@@ -374,9 +619,27 @@
         resolve(result);
       }
 
+      function cleanup(result, immediate) {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeyDown);
+
+        if (immediate) {
+          finish(result);
+          return;
+        }
+
+        backdrop.classList.add('is-closing');
+        const delay = prefersReducedMotion() ? 125 : 185;
+        setTimeout(function () {
+          finish(result);
+        }, delay);
+      }
+
       function submit() {
         const val = inputEl ? inputEl.value.trim() : '';
         if (required && !val) {
+          haptic('error');
           if (inputEl) inputEl.classList.add('is-invalid');
           if (errEl) {
             errEl.textContent = 'กรุณากรอกข้อมูลก่อนยืนยัน';
@@ -385,6 +648,7 @@
           if (inputEl) inputEl.focus();
           return;
         }
+        haptic('light');
         cleanup(val);
       }
 
@@ -412,6 +676,10 @@
         cleanup(null);
       });
       backdrop.querySelector('[data-ms-confirm]').addEventListener('click', submit);
+
+      detachSwipe = attachSheetSwipe(modalEl, function () {
+        cleanup(null, true);
+      }, { backdropEl: backdrop });
 
       document.addEventListener('keydown', onKeyDown);
       document.body.appendChild(backdrop);
@@ -503,6 +771,8 @@
     renderStatusBadge: renderStatusBadge,
     setButtonLoading: setButtonLoading,
     icon: icon,
-    renderBottomNav: renderBottomNav
+    renderBottomNav: renderBottomNav,
+    haptic: haptic,
+    attachSheetSwipe: attachSheetSwipe
   };
 })(window);
