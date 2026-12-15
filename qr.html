@@ -4,36 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
-  <title>MESATI — จุดสแกนลงเวลาพนักงาน (Office QR)</title>
+  <title>MESATI | จุดสแกนลงเวลาพนักงาน (Office QR)</title>
+  <meta name="description" content="จุดสแกน QR Code ลงเวลาเข้า-ออกงานอัตโนมัติสำหรับสำนักงาน MESATI">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css?v=20261215">
-  <link rel="stylesheet" href="css/tokens.css?v=20261215">
-  <link rel="stylesheet" href="css/components.css?v=20261215">
-  <script src="js/config.js?v=20261215"></script>
-  <script src="js/ui.js?v=20261215"></script>
-  <script src="js/liff-session.js?v=20261215"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261215b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215b">
+  <link rel="stylesheet" href="css/components.css?v=20261215b">
+  <script src="js/config.js?v=20261215b"></script>
+  <script src="js/ui.js?v=20261215b"></script>
+  <script src="js/liff-session.js?v=20261215b"></script>
   <style>
     .kiosk-shell {
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      background-color: #F8F9FA;
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
       padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
       transition: background-color 400ms var(--ease-out);
     }
     .kiosk-shell.mode-checkin {
-      background: radial-gradient(circle at top, #FFFBEB 0%, #F8F9FA 55%);
+      background: radial-gradient(circle at top, var(--kiosk-checkin-tint) 0%, var(--bg-subtle) 55%);
     }
     .kiosk-shell.mode-checkout {
-      background: radial-gradient(circle at top, #FFE4E6 0%, #F8F9FA 55%);
+      background: radial-gradient(circle at top, var(--kiosk-checkout-tint) 0%, var(--bg-subtle) 55%);
     }
     .kiosk-card {
-      border-top: 4px solid #F4B400;
+      border-top: 4px solid var(--brand-primary);
       box-shadow: var(--shadow-lg);
     }
     #qrcode img,
@@ -51,12 +53,15 @@
       border: 1px solid var(--border-default);
     }
     .qr-progress-fill {
+      width: 100%;
       height: 100%;
       border-radius: var(--radius-full);
-      transition: width 350ms linear, background-color 300ms ease;
+      transform-origin: left center;
+      transform: scaleX(1);
+      transition: transform 350ms linear, background-color 300ms ease;
     }
     .qr-progress-fill.is-brand {
-      background: linear-gradient(90deg, #F4B400 0%, #FCC72C 100%);
+      background: linear-gradient(90deg, var(--brand-primary) 0%, var(--brand-400) 100%);
     }
     .qr-blurred {
       filter: blur(6px);
@@ -73,7 +78,7 @@
     <div class="flex items-center gap-2.5 min-w-0">
       <span id="brand-icon" class="w-9 h-9 rounded-xl bg-brand-primary text-brand-ink inline-flex items-center justify-center shrink-0 shadow-xs"></span>
       <div class="min-w-0">
-        <p class="ms-eyebrow leading-tight">MESATI • Office Kiosk</p>
+        <p class="ms-eyebrow leading-tight">MESATI Office Kiosk</p>
         <p id="branch-label" class="text-sm font-semibold text-brand-ink truncate">สำนักงานใหญ่ (Office)</p>
       </div>
     </div>
@@ -141,7 +146,7 @@
 
           <!-- Expired Overlay Badge (when fetch fails after initial render) -->
           <div id="qr-expired-overlay" class="hidden absolute inset-0 flex items-center justify-center p-4">
-            <span class="ms-badge ms-badge-danger text-sm px-4 py-2 shadow-md">รหัสหมดอายุ — รอเชื่อมต่อใหม่</span>
+            <span class="ms-badge ms-badge-danger text-sm px-4 py-2 shadow-md">รหัสหมดอายุ | รอเชื่อมต่อใหม่</span>
           </div>
         </div>
       </div>
@@ -155,7 +160,7 @@
           </span>
         </div>
         <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-bar-wrap">
-          <div id="qr-progress-fill" class="qr-progress-fill is-brand bg-brand-primary" style="width:100%;"></div>
+          <div id="qr-progress-fill" class="qr-progress-fill is-brand bg-brand-primary" style="transform:scaleX(1);"></div>
         </div>
       </div>
 
@@ -168,7 +173,7 @@
   </main>
 
   <footer class="w-full max-w-xl mx-auto text-center">
-    <p class="text-xs text-brand-muted">MESATI — Smart HR System • Dynamic QR Security</p>
+    <p class="text-xs text-brand-muted">MESATI Smart HR System | Dynamic QR Security</p>
   </footer>
 
   <script>
@@ -277,12 +282,12 @@
         wrapEl.setAttribute('aria-valuenow', String(safeLeft));
       }
       if (fillEl) {
-        const pct = Math.max(0, Math.min(100, (safeLeft / REFRESH_SECONDS) * 100));
-        fillEl.style.width = pct + '%';
+        const ratio = Math.max(0, Math.min(1, safeLeft / REFRESH_SECONDS));
+        fillEl.style.transform = 'scaleX(' + ratio + ')';
       }
       if (labelEl) {
         if (isFetching) {
-          labelEl.textContent = 'กำลังอัปเดตรหัส QR ใหม่...';
+          labelEl.textContent = 'กำลังอัปเดตรหัส QR ใหม่…';
         } else if (hasError) {
           labelEl.textContent = 'หยุดนับถอยหลังชั่วคราว (ออฟไลน์)';
         } else {

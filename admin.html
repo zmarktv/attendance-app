@@ -4,20 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
-  <title>MESATI — Admin Dashboard & Report System</title>
+  <meta name="description" content="MESATI Admin Dashboard สำหรับผู้ดูแลระบบ HR ตรวจสอบการลงเวลา อนุมัติคำร้อง จัดการทะเบียนพนักงาน และส่งออกรายงาน Excel">
+  <title>MESATI | Admin Dashboard & Report System</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261215">
-  <link rel="stylesheet" href="css/tokens.css?v=20261215">
-  <link rel="stylesheet" href="css/components.css?v=20261215">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215b">
+  <link rel="stylesheet" href="css/components.css?v=20261215b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <!-- SheetJS สำหรับส่งออกรายงาน Excel (.xlsx) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script src="js/config.js?v=20261215"></script>
-  <script src="js/ui.js?v=20261215"></script>
-  <script src="js/liff-session.js?v=20261215"></script>
+  <script src="js/config.js?v=20261215b"></script>
+  <script src="js/ui.js?v=20261215b"></script>
+  <script src="js/liff-session.js?v=20261215b"></script>
   <style>
     body {
       font-family: var(--font-sans);
@@ -39,13 +40,12 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       width: 100%;
       min-height: 44px;
-      padding: 10px 14px;
+      padding: 12px 16px;
       border-radius: var(--radius-md);
       border: 1px solid transparent;
-      border-left: 4px solid transparent;
       background: transparent;
       color: var(--text-secondary);
       font-size: 0.875rem;
@@ -65,7 +65,6 @@
     .admin-sidebar-link.is-active {
       background-color: var(--brand-50);
       border-color: var(--brand-200);
-      border-left: 4px solid var(--brand-500);
       color: var(--brand-ink);
       font-weight: 600;
     }
@@ -73,10 +72,10 @@
     .admin-mobile-tab {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       white-space: nowrap;
       min-height: 40px;
-      padding: 8px 14px;
+      padding: 8px 16px;
       border-radius: var(--radius-full);
       border: 1px solid var(--border-default);
       background-color: var(--bg-surface);
@@ -105,6 +104,7 @@
       text-align: left;
       width: 100%;
       background-color: var(--bg-surface);
+      color: var(--text-primary);
       border: 1px solid var(--border-default);
       border-radius: var(--radius-xl);
       padding: 16px;
@@ -137,16 +137,16 @@
 
     .admin-kbd-hint {
       position: absolute;
-      right: 10px;
+      right: 8px;
       top: 50%;
       transform: translateY(-50%);
       pointer-events: none;
       align-items: center;
       justify-content: center;
-      min-width: 22px;
-      height: 22px;
-      padding: 0 6px;
-      border-radius: 6px;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border-default);
       background-color: var(--bg-subtle);
       color: var(--text-muted);
@@ -183,16 +183,14 @@
 
     .admin-table thead th {
       position: sticky;
-      top: 0;
+      inset-block-start: 0;
       z-index: 5;
-      background-color: rgba(248, 249, 250, 0.9);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background-color: var(--bg-subtle);
       color: var(--text-secondary);
       font-weight: 600;
       font-size: 0.75rem;
       letter-spacing: 0.01em;
-      padding: 13px 16px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border-default);
       white-space: nowrap;
     }
@@ -202,7 +200,7 @@
     }
 
     .admin-table tbody td {
-      padding: 14px 16px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border-subtle);
       color: var(--text-primary);
       vertical-align: middle;
@@ -221,9 +219,7 @@
       position: fixed;
       inset: 0;
       z-index: var(--z-modal);
-      background-color: var(--bg-overlay);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background-color: var(--scrim-bg);
       display: flex;
       justify-content: flex-end;
       animation: admin-scrim-in var(--dur-base) var(--ease-spring) forwards;
@@ -239,6 +235,7 @@
       max-width: 480px;
       height: 100%;
       background-color: var(--bg-surface);
+      color: var(--text-primary);
       box-shadow: var(--shadow-lg);
       display: flex;
       flex-direction: column;
@@ -281,14 +278,10 @@
 
       .admin-table thead th {
         background-color: var(--bg-subtle);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
       }
 
       .admin-drawer-backdrop {
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-        background-color: rgba(34, 34, 34, 0.68);
+        background-color: var(--scrim-bg-solid);
       }
     }
 
@@ -335,7 +328,7 @@
 <body class="min-h-screen bg-white text-brand-ink">
 
   <!-- Mobile Sidebar Drawer Backdrop -->
-  <div id="mobile-drawer-backdrop" class="fixed inset-0 z-50 bg-brand-ink/50 backdrop-blur-sm hidden lg:hidden" aria-hidden="true">
+  <div id="mobile-drawer-backdrop" class="fixed inset-0 z-50 bg-brand-ink/50 hidden lg:hidden" aria-hidden="true">
     <div id="mobile-drawer-panel" class="w-72 max-w-[85vw] h-full bg-white shadow-xl flex flex-col justify-between p-4 overflow-y-auto">
       <div class="space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-brand-divider">
@@ -455,9 +448,9 @@
             <div class="min-w-0">
               <h1 id="topbar-section-title" class="ms-heading text-base sm:text-lg font-bold text-brand-ink truncate">ภาพรวมรายวัน (Daily Overview)</h1>
               <div class="flex items-center gap-2 text-xs text-brand-muted">
-                <span id="admin-session-label" class="truncate">กำลังตรวจสอบสิทธิ์ผู้ดูแลระบบ...</span>
-                <span aria-hidden="true" class="hidden sm:inline">•</span>
-                <span id="last-synced-label" class="hidden sm:inline tabular-nums">อัปเดตล่าสุด: —</span>
+                <span id="admin-session-label" class="truncate">กำลังตรวจสอบสิทธิ์ผู้ดูแลระบบ…</span>
+                <span aria-hidden="true" class="hidden sm:inline text-brand-divider">|</span>
+                <span id="last-synced-label" class="hidden sm:inline tabular-nums">อัปเดตล่าสุด: -</span>
               </div>
             </div>
           </div>
@@ -500,7 +493,7 @@
         <div id="demo-mode-banner" class="hidden rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" role="status">
           <div class="flex items-center gap-2.5 text-sm text-amber-900">
             <span data-icon="eye" data-icon-class="w-4 h-4 text-amber-700 flex-shrink-0"></span>
-            <span><strong>โหมดข้อมูลตัวอย่าง (Demo Mode)</strong> — กำลังแสดงข้อมูลสมมติเพื่อดูตัวอย่าง ระบบปิดการส่งออก Excel ชั่วคราว</span>
+            <span><strong>โหมดข้อมูลตัวอย่าง (Demo Mode):</strong> กำลังแสดงข้อมูลสมมติเพื่อดูตัวอย่าง ระบบปิดการส่งออก Excel ชั่วคราว</span>
           </div>
           <button type="button" id="btn-exit-demo-banner" class="ms-btn ms-btn-secondary ms-btn-sm">
             กลับสู่ข้อมูลจริง
@@ -533,8 +526,7 @@
         <!-- LINE Quick Approval Status Banner -->
         <div id="quick-action-banner" class="hidden rounded-2xl bg-brand-primary text-brand-ink border border-brand-700/20 px-5 py-4 shadow-md flex items-center justify-between gap-3" role="status">
           <div>
-            <p class="ms-eyebrow !text-brand-sub">LINE Quick Approval</p>
-            <h2 id="quick-action-title" class="ms-heading text-base font-bold text-brand-ink mt-0.5">กำลังประมวลผลคำสั่ง...</h2>
+            <h2 id="quick-action-title" class="ms-heading text-base font-bold text-brand-ink">กำลังประมวลผลคำสั่ง LINE Quick Approval…</h2>
           </div>
           <span data-icon="check-circle" data-icon-class="w-6 h-6 text-brand-ink flex-shrink-0"></span>
         </div>
@@ -551,7 +543,7 @@
                 <label for="daily-date-picker" class="ms-label block mb-1 text-xs font-semibold text-brand-sub">เลือกวันที่ดูสรุป</label>
                 <input type="date" id="daily-date-picker" class="ms-input !min-h-[40px] !py-1.5 !w-auto">
               </div>
-              <p id="daily-overview-subtitle" class="text-xs text-brand-muted pb-2.5">กำลังโหลดข้อมูลประจำวัน...</p>
+              <p id="daily-overview-subtitle" class="text-xs text-brand-muted pb-2.5">กำลังโหลดข้อมูลประจำวัน…</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -622,11 +614,11 @@
 
             <!-- Segmented Horizontal Bar -->
             <div class="w-full h-3 rounded-full bg-brand-surface border border-brand-divider overflow-hidden flex" aria-label="สัดส่วนสถานที่ทำงาน">
-              <div id="bar-seg-office" class="h-full bg-brand-primary transition-all duration-500" style="width: 0%"></div>
-              <div id="bar-seg-onloc" class="h-full bg-sky-500 transition-all duration-500" style="width: 0%"></div>
-              <div id="bar-seg-wfh" class="h-full bg-indigo-500 transition-all duration-500" style="width: 0%"></div>
-              <div id="bar-seg-leave" class="h-full bg-brand-accent transition-all duration-500" style="width: 0%"></div>
-              <div id="bar-seg-missing" class="h-full bg-rose-400 transition-all duration-500" style="width: 0%"></div>
+              <div id="bar-seg-office" class="h-full bg-brand-primary" style="width: 0%"></div>
+              <div id="bar-seg-onloc" class="h-full bg-sky-500" style="width: 0%"></div>
+              <div id="bar-seg-wfh" class="h-full bg-indigo-500" style="width: 0%"></div>
+              <div id="bar-seg-leave" class="h-full bg-brand-accent" style="width: 0%"></div>
+              <div id="bar-seg-missing" class="h-full bg-rose-400" style="width: 0%"></div>
             </div>
 
             <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-brand-sub">
@@ -643,13 +635,13 @@
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 class="ms-heading text-base font-bold text-brand-ink">ตารางลงเวลารายวัน (Daily Attendance)</h2>
-                <p id="daily-table-count" class="text-xs text-brand-muted mt-0.5">กำลังโหลด...</p>
+                <p id="daily-table-count" class="text-xs text-brand-muted mt-0.5">กำลังโหลด…</p>
               </div>
 
               <div class="flex flex-wrap items-end gap-2.5 w-full sm:w-auto">
                 <div class="admin-search-wrap flex-1 sm:w-56">
                   <label for="daily-search-input" class="sr-only">ค้นหาพนักงาน</label>
-                  <input type="search" id="daily-search-input" placeholder="ค้นหารหัส ชื่อ แผนก..." class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
+                  <input type="search" id="daily-search-input" placeholder="ค้นหารหัส ชื่อ แผนก…" class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
                   <kbd class="admin-kbd-hint hidden sm:inline-flex" aria-hidden="true">/</kbd>
                 </div>
                 <div class="w-full sm:w-48">
@@ -684,7 +676,7 @@
                   </tr>
                 </thead>
                 <tbody id="daily-records-tbody">
-                  <tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูล...</td></tr>
+                  <tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูล…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -716,7 +708,7 @@
                 </div>
                 <div class="admin-search-wrap flex-1 sm:w-52">
                   <label for="appr-search-input" class="sr-only">ค้นหาคำร้อง</label>
-                  <input type="search" id="appr-search-input" placeholder="ค้นหาชื่อ รหัส เหตุผล..." class="ms-input !min-h-[38px] !py-1.5 sm:!pr-9">
+                  <input type="search" id="appr-search-input" placeholder="ค้นหาชื่อ รหัส เหตุผล…" class="ms-input !min-h-[38px] !py-1.5 sm:!pr-9">
                   <kbd class="admin-kbd-hint hidden sm:inline-flex" aria-hidden="true">/</kbd>
                 </div>
               </div>
@@ -736,7 +728,7 @@
 
             <!-- Approvals List Container -->
             <div id="approvals-list-container" class="space-y-3">
-              <p class="text-sm text-brand-muted text-center py-8">กำลังโหลดรายการคำร้อง...</p>
+              <p class="text-sm text-brand-muted text-center py-8">กำลังโหลดรายการคำร้อง…</p>
             </div>
           </div>
         </section>
@@ -765,7 +757,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="ms-heading text-base font-bold text-brand-ink">ประวัติการลงเวลาทั้งหมด (Attendance Logs)</h2>
-                <p id="logs-total-caption" class="text-xs text-brand-muted mt-0.5">กำลังโหลด...</p>
+                <p id="logs-total-caption" class="text-xs text-brand-muted mt-0.5">กำลังโหลด…</p>
               </div>
               <button type="button" id="btn-logs-reset-filters" class="ms-btn ms-btn-ghost ms-btn-sm">
                 ล้างตัวกรอง
@@ -777,7 +769,7 @@
               <div class="lg:col-span-2">
                 <label for="logs-search-input" class="ms-label block mb-1 text-xs">ค้นหาพนักงาน / สถานที่</label>
                 <div class="admin-search-wrap">
-                  <input type="search" id="logs-search-input" placeholder="รหัส ชื่อ หรือสถานที่..." class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
+                  <input type="search" id="logs-search-input" placeholder="รหัส ชื่อ หรือสถานที่…" class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
                   <kbd class="admin-kbd-hint hidden sm:inline-flex" aria-hidden="true">/</kbd>
                 </div>
               </div>
@@ -825,7 +817,7 @@
                   </tr>
                 </thead>
                 <tbody id="admin-logs-tbody">
-                  <tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูล...</td></tr>
+                  <tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูล…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -927,7 +919,7 @@
                   </tr>
                 </thead>
                 <tbody id="report-summary-tbody">
-                  <tr><td colspan="9" class="text-center py-8 text-brand-muted">กำลังคำนวณรายงาน...</td></tr>
+                  <tr><td colspan="9" class="text-center py-8 text-brand-muted">กำลังคำนวณรายงาน…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -937,18 +929,17 @@
           <div id="employee-monthly-card" class="ms-card space-y-6">
             <div class="flex flex-wrap items-start justify-between gap-4 border-b border-brand-divider pb-4">
               <div>
-                <p class="ms-eyebrow inline-block px-2 py-0.5 rounded-md bg-brand-soft border border-brand-200 !text-brand-ink">Employee Detail Report</p>
-                <h3 id="monthly-emp-name" class="ms-heading text-xl font-bold text-brand-ink mt-1">—</h3>
-                <p id="monthly-emp-dept" class="text-xs text-brand-muted mt-0.5">—</p>
+                <h3 id="monthly-emp-name" class="ms-heading text-xl font-bold text-brand-ink">-</h3>
+                <p id="monthly-emp-dept" class="text-xs text-brand-muted mt-0.5">-</p>
               </div>
               <div class="flex flex-wrap items-center gap-3">
                 <div>
                   <label for="monthly-emp-select" class="sr-only">เลือกดูรายบุคคล</label>
                   <select id="monthly-emp-select" class="ms-select !min-h-[40px] !py-1.5 !w-auto min-w-[200px]">
-                    <option value="">กำลังโหลดรายชื่อ...</option>
+                    <option value="">กำลังโหลดรายชื่อ…</option>
                   </select>
                 </div>
-                <span id="monthly-period-label" class="ms-badge ms-badge-neutral">—</span>
+                <span id="monthly-period-label" class="ms-badge ms-badge-neutral">-</span>
               </div>
             </div>
 
@@ -956,35 +947,35 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">วันทำงานตามตาราง</p>
-                <p id="monthly-scheduled-days" class="ms-display-num text-xl font-bold text-brand-ink mt-1.5">—</p>
+                <p id="monthly-scheduled-days" class="ms-display-num text-xl font-bold text-brand-ink mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider border-t-[3px] border-t-brand-primary">
                 <p class="text-xs text-brand-muted">วันที่มีข้อมูลลงเวลา</p>
-                <p id="monthly-recorded-days" class="ms-display-num text-xl font-bold text-brand-ink mt-1.5">—</p>
+                <p id="monthly-recorded-days" class="ms-display-num text-xl font-bold text-brand-ink mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">Early Bird</p>
-                <p id="monthly-early-bird" class="ms-display-num text-xl font-bold text-emerald-700 mt-1.5">—</p>
+                <p id="monthly-early-bird" class="ms-display-num text-xl font-bold text-emerald-700 mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">Late Check-in</p>
-                <p id="monthly-late-count" class="ms-display-num text-xl font-bold text-amber-700 mt-1.5">—</p>
+                <p id="monthly-late-count" class="ms-display-num text-xl font-bold text-amber-700 mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">Extra Effort</p>
-                <p id="monthly-extra-effort" class="ms-display-num text-xl font-bold text-indigo-700 mt-1.5">—</p>
+                <p id="monthly-extra-effort" class="ms-display-num text-xl font-bold text-indigo-700 mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">เวลาที่มาสายสะสม</p>
-                <p id="monthly-late-minutes" class="ms-display-num text-xl font-bold text-amber-700 mt-1.5">—</p>
+                <p id="monthly-late-minutes" class="ms-display-num text-xl font-bold text-amber-700 mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">Missing Check-in</p>
-                <p id="monthly-missing-in" class="ms-display-num text-xl font-bold text-rose-700 mt-1.5">—</p>
+                <p id="monthly-missing-in" class="ms-display-num text-xl font-bold text-rose-700 mt-1.5">-</p>
               </div>
               <div class="p-3.5 rounded-xl bg-brand-surface border border-brand-divider">
                 <p class="text-xs text-brand-muted">Missing Check-out</p>
-                <p id="monthly-missing-out" class="ms-display-num text-xl font-bold text-amber-700 mt-1.5">—</p>
+                <p id="monthly-missing-out" class="ms-display-num text-xl font-bold text-amber-700 mt-1.5">-</p>
               </div>
             </div>
 
@@ -1038,21 +1029,21 @@
                   <tbody class="divide-y divide-brand-divider">
                     <tr>
                       <td class="py-2.5 text-brand-ink font-medium">ลากิจ</td>
-                      <td id="monthly-lv-personal-quota" class="py-2.5 text-right text-brand-sub tabular-nums">—</td>
-                      <td id="monthly-lv-personal-used" class="py-2.5 text-right text-brand-sub tabular-nums">—</td>
-                      <td id="monthly-lv-personal-left" class="py-2.5 text-right font-bold text-emerald-700 tabular-nums">—</td>
+                      <td id="monthly-lv-personal-quota" class="py-2.5 text-right text-brand-sub tabular-nums">-</td>
+                      <td id="monthly-lv-personal-used" class="py-2.5 text-right text-brand-sub tabular-nums">-</td>
+                      <td id="monthly-lv-personal-left" class="py-2.5 text-right font-bold text-emerald-700 tabular-nums">-</td>
                     </tr>
                     <tr>
                       <td class="py-2.5 text-brand-ink font-medium">ลาป่วย (ค่าจ้าง)</td>
-                      <td id="monthly-lv-sick-quota" class="py-2.5 text-right text-brand-sub tabular-nums">—</td>
-                      <td id="monthly-lv-sick-used" class="py-2.5 text-right text-brand-sub tabular-nums">—</td>
-                      <td id="monthly-lv-sick-left" class="py-2.5 text-right font-bold text-emerald-700 tabular-nums">—</td>
+                      <td id="monthly-lv-sick-quota" class="py-2.5 text-right text-brand-sub tabular-nums">-</td>
+                      <td id="monthly-lv-sick-used" class="py-2.5 text-right text-brand-sub tabular-nums">-</td>
+                      <td id="monthly-lv-sick-left" class="py-2.5 text-right font-bold text-emerald-700 tabular-nums">-</td>
                     </tr>
                     <tr>
                       <td class="py-2.5 text-brand-ink font-medium">ลาพักร้อน</td>
-                      <td id="monthly-lv-annual-quota" class="py-2.5 text-right text-brand-sub tabular-nums">—</td>
-                      <td id="monthly-lv-annual-used" class="py-2.5 text-right text-brand-sub tabular-nums">—</td>
-                      <td id="monthly-lv-annual-left" class="py-2.5 text-right font-bold text-emerald-700 tabular-nums">—</td>
+                      <td id="monthly-lv-annual-quota" class="py-2.5 text-right text-brand-sub tabular-nums">-</td>
+                      <td id="monthly-lv-annual-used" class="py-2.5 text-right text-brand-sub tabular-nums">-</td>
+                      <td id="monthly-lv-annual-left" class="py-2.5 text-right font-bold text-emerald-700 tabular-nums">-</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1080,7 +1071,7 @@
             <div class="flex flex-wrap items-center gap-3">
               <div class="admin-search-wrap flex-1 min-w-[220px]">
                 <label for="emp-search-input" class="sr-only">ค้นหาพนักงาน</label>
-                <input type="search" id="emp-search-input" placeholder="ค้นหารหัส ชื่อ แผนก หรือสิทธิ์..." class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
+                <input type="search" id="emp-search-input" placeholder="ค้นหารหัส ชื่อ แผนก หรือสิทธิ์…" class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
                 <kbd class="admin-kbd-hint hidden sm:inline-flex" aria-hidden="true">/</kbd>
               </div>
               <div class="w-full sm:w-48">
@@ -1110,7 +1101,7 @@
                   </tr>
                 </thead>
                 <tbody id="admin-emp-tbody">
-                  <tr><td colspan="8" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลพนักงาน...</td></tr>
+                  <tr><td colspan="8" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลพนักงาน…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1257,7 +1248,7 @@
             <div class="ms-field">
               <label for="line-oa-token" class="ms-label text-xs">LINE OA Channel Access Token (Long-lived)</label>
               <div class="flex items-center gap-2">
-                <input type="password" id="line-oa-token" placeholder="วาง Channel Access Token ที่นี่..." class="ms-input font-mono flex-1" autocomplete="off">
+                <input type="password" id="line-oa-token" placeholder="วาง Channel Access Token ที่นี่…" class="ms-input font-mono flex-1" autocomplete="off">
                 <button type="button" id="btn-toggle-token-visibility" class="ms-btn ms-btn-secondary !px-3" aria-label="แสดงหรือซ่อน Token">
                   <span data-icon="eye" data-icon-class="w-4 h-4"></span>
                 </button>
@@ -1265,7 +1256,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span id="token-status-badge" class="text-xs font-medium text-brand-muted">สถานะ: รอตรวจสอบ...</span>
+              <span id="token-status-badge" class="text-xs font-medium text-brand-muted">สถานะ: รอตรวจสอบ…</span>
               <button type="button" id="btn-save-token" class="ms-btn ms-btn-primary">
                 <span data-icon="send" data-icon-class="w-4 h-4"></span>
                 <span>บันทึก Token &amp; ทดสอบแจ้งเตือน</span>
@@ -1291,12 +1282,12 @@
                 </div>
                 <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
                   <p class="text-xs text-brand-muted">เข้างานปกติ / ผ่อนผัน</p>
-                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">09:30 – 10:15 น.</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">09:30 - 10:15 น.</p>
                   <p class="text-xs text-brand-muted mt-0.5">หลัง 10:15 น. นับสายจาก 10:00 น.</p>
                 </div>
                 <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
                   <p class="text-xs text-brand-muted">เวลาเลิกงานปกติ</p>
-                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">18:00 – 19:00 น.</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">18:00 - 19:00 น.</p>
                 </div>
                 <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
                   <p class="text-xs text-brand-muted">Extra Effort</p>
@@ -1379,7 +1370,7 @@
 
       <!-- Subtle Footer with Demo Mode Toggle -->
       <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 border-t border-brand-divider flex flex-wrap items-center justify-between gap-2 text-xs text-brand-muted">
-        <span>MESATI — Smart HR System • Admin Dashboard &amp; Excel Report Engine</span>
+        <span>MESATI | Smart HR System | Admin Dashboard &amp; Excel Report Engine</span>
         <button type="button" id="btn-toggle-demo-footer" class="text-xs text-brand-muted hover:text-brand-ink underline underline-offset-2 cursor-pointer bg-transparent border-0 p-1">
           ดูตัวอย่างข้อมูลสมมติ (Demo Mode)
         </button>
@@ -1983,7 +1974,7 @@
             empId: c.empId || '',
             name: c.name || '-',
             title: c.reqType || 'ขอแก้ไขเวลา',
-            subtitle: `วันที่: ${c.targetDate || '-'} • เวลา: ${c.targetTime || '-'} (${c.workType || 'Office'})`,
+            subtitle: `วันที่: ${c.targetDate || '-'} | เวลา: ${c.targetTime || '-'} (${c.workType || 'Office'})`,
             reason: c.reason || '',
             status: c.status || 'Pending',
             isPending,
@@ -2451,7 +2442,7 @@
         const scheduledDays = countScheduledWeekdaysInRange(startIso, endIso);
         const rangeCaption = document.getElementById('report-range-caption');
         if (rangeCaption && startIso && endIso) {
-          rangeCaption.textContent = `ช่วงวันที่ ${UI.formatThaiDate(startIso)} – ${UI.formatThaiDate(endIso)} (วันทำงานตามตาราง ${scheduledDays} วัน) • คลิกที่แถวเพื่อดูรายละเอียดรายบุคคล`;
+          rangeCaption.textContent = `ช่วงวันที่ ${UI.formatThaiDate(startIso)} – ${UI.formatThaiDate(endIso)} (วันทำงานตามตาราง ${scheduledDays} วัน) | คลิกที่แถวเพื่อดูรายละเอียดรายบุคคล`;
         }
 
         const filteredEmps = state.allEmployees.filter(e => {
@@ -3965,7 +3956,7 @@
             if (sessionLabel) sessionLabel.textContent = `${sess.emp.name} (${role})`;
             const isAdminRole = /admin/i.test(role);
             if (!isAdminRole && roleBanner && roleBannerText) {
-              roleBannerText.textContent = `เข้าสู่ระบบด้วยบัญชี ${sess.emp.name} (สิทธิ์: ${role}) — บางฟังก์ชันสำหรับผู้ดูแลระบบเท่านั้น`;
+              roleBannerText.textContent = `เข้าสู่ระบบด้วยบัญชี ${sess.emp.name} (สิทธิ์: ${role}): บางฟังก์ชันสำหรับผู้ดูแลระบบเท่านั้น`;
               roleBanner.classList.remove('hidden');
             }
           } else if (sess && sess.profile && sess.profile.displayName) {
