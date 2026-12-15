@@ -42,7 +42,7 @@
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border-top: 2px solid var(--brand-500);
-  border-bottom: 1px solid var(--glass-border, rgba(229, 231, 235, 0.85));
+  border-bottom: 1px solid var(--glass-border);
   padding-top: var(--safe-top);
 }
 
@@ -68,7 +68,7 @@
 .ms-header-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -134,9 +134,9 @@
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  border-top: 1px solid var(--glass-border, rgba(229, 231, 235, 0.85));
+  border-top: 1px solid var(--glass-border);
   padding-bottom: var(--safe-bottom);
-  box-shadow: 0 -1px 0 rgba(34, 34, 34, 0.03), 0 -6px 20px rgba(34, 34, 34, 0.05);
+  box-shadow: var(--shadow-nav);
 }
 
 .ms-bottom-nav-inner {
@@ -145,7 +145,7 @@
   align-items: center;
   max-width: var(--container-sm);
   margin: 0 auto;
-  padding: 4px 6px;
+  padding: 4px 8px;
 }
 
 .ms-bottom-nav-item {
@@ -156,7 +156,7 @@
   justify-content: center;
   gap: 2px;
   min-height: 52px;
-  padding: 6px 4px;
+  padding: 8px 4px;
   border-radius: var(--radius-md);
   color: var(--text-muted);
   text-decoration: none;
@@ -208,6 +208,7 @@
 /* --- Cards & Section Titles (Calm 70/20/10 Restraint) --- */
 .ms-card {
   background-color: var(--bg-surface);
+  color: var(--text-primary);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
   padding: 20px;
@@ -216,6 +217,7 @@
 
 .ms-card-subtle {
   background-color: var(--bg-subtle);
+  color: var(--text-primary);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
   padding: 20px;
@@ -229,7 +231,7 @@
   background-color: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
-  padding: 18px;
+  padding: 20px;
   box-shadow: var(--shadow-sm);
   text-decoration: none;
   color: inherit;
@@ -271,7 +273,7 @@
   justify-content: center;
   gap: 8px;
   min-height: var(--touch-min);
-  padding: 10px 18px;
+  padding: 12px 20px;
   border-radius: var(--radius-lg);
   border: 1px solid transparent;
   font-family: var(--font-sans);
@@ -286,7 +288,6 @@
               border-color var(--dur-fast) var(--ease-spring),
               color var(--dur-fast) var(--ease-spring),
               transform var(--dur-fast) var(--ease-spring),
-              box-shadow var(--dur-fast) var(--ease-spring),
               opacity var(--dur-fast) var(--ease-spring);
 }
 
@@ -296,8 +297,8 @@
 }
 
 .ms-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--brand-ring);
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
 }
 
 .ms-btn:disabled,
@@ -309,14 +310,14 @@
 
 .ms-btn-sm {
   min-height: 38px;
-  padding: 7px 14px;
+  padding: 8px 16px;
   font-size: var(--text-body);
   border-radius: var(--radius-md);
 }
 
 .ms-btn-lg {
   min-height: 52px;
-  padding: 12px 22px;
+  padding: 12px 24px;
   font-size: 1rem;
   border-radius: var(--radius-xl);
 }
@@ -341,13 +342,13 @@
 }
 
 .ms-btn-success {
-  background-color: var(--status-success-solid);
+  background-color: var(--success-solid);
   color: var(--text-inverse);
   box-shadow: var(--shadow-xs);
 }
 
 .ms-btn-success:hover:not(:disabled) {
-  background-color: var(--status-success-solid-hover);
+  background-color: var(--success-solid-hover);
 }
 
 .ms-btn-secondary {
@@ -373,7 +374,7 @@
 }
 
 .ms-btn-danger:focus-visible {
-  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.28);
+  outline-color: var(--danger-text);
 }
 
 .ms-btn-ghost {
@@ -391,7 +392,7 @@
 .ms-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ms-label {
@@ -407,7 +408,7 @@
 .ms-textarea {
   width: 100%;
   min-height: var(--touch-min);
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-default);
   background-color: var(--bg-surface);
@@ -456,7 +457,7 @@
 .ms-input.is-invalid:focus,
 .ms-select.is-invalid:focus,
 .ms-textarea.is-invalid:focus {
-  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22);
+  box-shadow: 0 0 0 3px var(--danger-ring-soft);
 }
 
 .ms-field-error {
@@ -491,7 +492,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 40px;
   padding: 8px 12px;
   border: 0;
@@ -531,8 +532,8 @@
 .ms-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 4px;
+  padding: 4px 12px;
   border-radius: var(--radius-full);
   border: 1px solid transparent;
   font-size: var(--text-caption);
@@ -597,8 +598,8 @@
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 12px 16px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-default);
   border-left-width: 3px;
@@ -648,7 +649,7 @@
 
 .ms-toast-close:hover {
   opacity: 1;
-  background-color: rgba(34, 34, 34, 0.06);
+  background-color: var(--surface-hover-tint);
 }
 
 .ms-toast-success {
@@ -714,9 +715,7 @@
   align-items: flex-end;
   justify-content: center;
   padding: 0;
-  background-color: var(--bg-overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background-color: var(--scrim-bg);
   animation: ms-fade-in var(--dur-fast) var(--ease-spring) forwards;
 }
 
@@ -761,7 +760,7 @@
   align-items: center;
   justify-content: center;
   padding: 8px 0 12px;
-  margin: -12px -20px 6px;
+  margin: -12px -20px 8px;
   cursor: grab;
   touch-action: none;
 }
@@ -815,7 +814,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .ms-modal-title {
@@ -1040,7 +1039,7 @@
   .ms-modal-backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background-color: rgba(34, 34, 34, 0.72);
+    background-color: var(--scrim-bg-solid);
   }
 }
 
@@ -1053,7 +1052,7 @@
   .ms-segmented,
   .ms-toast,
   .ms-modal {
-    border-color: #666666;
+    border-color: var(--text-muted);
   }
 
   .ms-input,
@@ -1062,11 +1061,11 @@
   .ms-btn-secondary,
   .ms-back-btn,
   .ms-badge {
-    border-color: #222222;
+    border-color: var(--text-primary);
   }
 
   .ms-sheet-handle::before {
-    background-color: #222222;
+    background-color: var(--text-primary);
     opacity: 0.9;
   }
 }
@@ -1086,8 +1085,8 @@
   html,
   body,
   .ms-page {
-    background: #FFFFFF !important;
-    color: #222222 !important;
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
     padding: 0 !important;
     margin: 0 !important;
     min-height: auto !important;
@@ -1112,7 +1111,7 @@
 
   .ms-card {
     box-shadow: none !important;
-    border: 1px solid #E5E7EB !important;
+    border: 1px solid var(--border-default) !important;
     break-inside: avoid;
   }
 }

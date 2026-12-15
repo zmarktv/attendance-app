@@ -4,18 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
-  <title>MESATI — แจ้งลา &amp; วันลาคงเหลือ</title>
+  <meta name="description" content="ระบบแจ้งลาและตรวจสอบสิทธิ์วันลาคงเหลือประจำปีของพนักงาน MESATI Smart HR">
+  <title>MESATI | แจ้งลา &amp; วันลาคงเหลือ</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261215">
-  <link rel="stylesheet" href="css/tokens.css?v=20261215">
-  <link rel="stylesheet" href="css/components.css?v=20261215">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215b">
+  <link rel="stylesheet" href="css/components.css?v=20261215b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261215"></script>
-  <script src="js/ui.js?v=20261215"></script>
-  <script src="js/liff-session.js?v=20261215"></script>
+  <script src="js/config.js?v=20261215b"></script>
+  <script src="js/ui.js?v=20261215b"></script>
+  <script src="js/liff-session.js?v=20261215b"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -28,7 +29,7 @@
         </a>
         <div class="min-w-0">
           <h1 class="ms-header-title">แจ้งลา &amp; วันลาคงเหลือ</h1>
-          <p id="emp-name-sub" class="ms-header-subtitle">กำลังโหลดข้อมูลพนักงาน...</p>
+          <p id="emp-name-sub" class="ms-header-subtitle">กำลังโหลดข้อมูลพนักงาน…</p>
         </div>
       </div>
       <span id="emp-badge" class="ms-badge ms-badge-neutral shrink-0" aria-live="polite">
@@ -131,13 +132,13 @@
 
         <div class="ms-field">
           <label for="leave-reason" class="ms-label">เหตุผลการลา <span class="text-rose-600" aria-hidden="true">*</span></label>
-          <textarea id="leave-reason" name="reason" rows="3" placeholder="ระบุเหตุผลการลา เช่น มีไข้ไปพบแพทย์, ธุระส่วนตัว..." class="ms-textarea" required></textarea>
+          <textarea id="leave-reason" name="reason" rows="3" placeholder="ระบุเหตุผลการลา เช่น มีไข้ไปพบแพทย์, ธุระส่วนตัว…" class="ms-textarea" required></textarea>
           <p id="leave-reason-error" class="ms-field-error hidden" role="alert"></p>
         </div>
 
         <button type="submit" id="btn-submit-leave" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block" disabled>
           <span class="ms-spinner ms-spinner-sm" aria-hidden="true"></span>
-          <span>กำลังเตรียมข้อมูล...</span>
+          <span>กำลังเตรียมข้อมูล…</span>
         </button>
       </form>
     </section>
@@ -367,7 +368,7 @@
           const remaining = Number(currentQuota[selectedType]);
           if (Number.isFinite(remaining) && days > remaining) {
             warnings.push(
-              'จำนวนวันที่ขอลา (' + days + ' วัน) เกินสิทธิ์' + selectedType + 'คงเหลือ (' + remaining + ' วัน) — กรุณาตรวจสอบกับหัวหน้างาน / HR'
+              'จำนวนวันที่ขอลา (' + days + ' วัน) เกินสิทธิ์' + selectedType + 'คงเหลือ (' + remaining + ' วัน) กรุณาตรวจสอบกับหัวหน้างาน / HR'
             );
           }
         }
@@ -545,7 +546,7 @@
 
         if (!confirmed) return;
 
-        MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังยกเลิก...');
+        MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังยกเลิก…');
         try {
           const targetStatus = isApproved ? 'CancelRequested' : 'Cancelled';
           const data = await MesatiSession.apiPost({
@@ -705,7 +706,7 @@
 
         const fullReason = '[' + duration + '] ' + reasonInput;
         isSubmitting = true;
-        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งใบลา...');
+        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งใบลา…');
 
         try {
           const data = await MesatiSession.apiPost({
@@ -792,7 +793,7 @@
         el.form.addEventListener('submit', handleSubmit);
 
         el.refreshBtn.addEventListener('click', async function () {
-          MesatiUI.setButtonLoading(el.refreshBtn, true, 'กำลังโหลด...');
+          MesatiUI.setButtonLoading(el.refreshBtn, true, 'กำลังโหลด…');
           await loadLeaveData(false);
           MesatiUI.setButtonLoading(el.refreshBtn, false);
         });
