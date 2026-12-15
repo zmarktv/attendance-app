@@ -38,11 +38,11 @@
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  background-color: var(--bg-header);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 3px solid var(--brand-500);
-  border-bottom: 1px solid var(--border-default);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-top: 2px solid var(--brand-500);
+  border-bottom: 1px solid var(--glass-border, rgba(229, 231, 235, 0.85));
   padding-top: var(--safe-top);
 }
 
@@ -76,7 +76,8 @@
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
-  line-height: var(--leading-tight);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -106,10 +107,11 @@
   color: var(--text-primary);
   text-decoration: none;
   cursor: pointer;
+  touch-action: manipulation;
   box-shadow: var(--shadow-xs);
-  transition: background-color var(--duration-fast) var(--ease-out),
-              transform var(--duration-fast) var(--ease-out),
-              border-color var(--duration-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-spring),
+              transform var(--dur-fast) var(--ease-spring),
+              border-color var(--dur-fast) var(--ease-spring);
 }
 
 .ms-back-btn:hover {
@@ -118,7 +120,8 @@
 }
 
 .ms-back-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.97);
+  transition: transform var(--dur-press) var(--ease-press);
 }
 
 /* --- Mobile Bottom Quick-Switcher Navigation --- */
@@ -128,12 +131,12 @@
   right: 0;
   bottom: 0;
   z-index: var(--z-nav);
-  background-color: var(--bg-header);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-top: 1px solid var(--border-default);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-border, rgba(229, 231, 235, 0.85));
   padding-bottom: var(--safe-bottom);
-  box-shadow: 0 -4px 16px rgba(34, 34, 34, 0.05);
+  box-shadow: 0 -1px 0 rgba(34, 34, 34, 0.03), 0 -6px 20px rgba(34, 34, 34, 0.05);
 }
 
 .ms-bottom-nav-inner {
@@ -160,13 +163,20 @@
   font-size: var(--text-caption);
   font-weight: 500;
   line-height: 1.25;
-  transition: color var(--duration-fast) var(--ease-out),
-              background-color var(--duration-fast) var(--ease-out);
+  touch-action: manipulation;
+  transition: color var(--dur-fast) var(--ease-spring),
+              background-color var(--dur-fast) var(--ease-spring),
+              transform var(--dur-fast) var(--ease-spring);
 }
 
 .ms-bottom-nav-item:hover {
   color: var(--text-primary);
   background-color: var(--bg-subtle);
+}
+
+.ms-bottom-nav-item:active {
+  transform: scale(0.97);
+  transition: transform var(--dur-press) var(--ease-press);
 }
 
 .ms-bottom-nav-item[aria-current="page"],
@@ -195,12 +205,12 @@
   flex-shrink: 0;
 }
 
-/* --- Cards & Section Titles --- */
+/* --- Cards & Section Titles (Calm 70/20/10 Restraint) --- */
 .ms-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
-  padding: 18px;
+  padding: 20px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -208,7 +218,7 @@
   background-color: var(--bg-subtle);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
-  padding: 18px;
+  padding: 20px;
 }
 
 .ms-card-accent {
@@ -219,14 +229,15 @@
   background-color: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
-  padding: 16px;
+  padding: 18px;
   box-shadow: var(--shadow-sm);
   text-decoration: none;
   color: inherit;
   display: block;
-  transition: transform var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out),
-              border-color var(--duration-fast) var(--ease-out);
+  touch-action: manipulation;
+  transition: transform var(--dur-fast) var(--ease-spring),
+              box-shadow var(--dur-fast) var(--ease-spring),
+              border-color var(--dur-fast) var(--ease-spring);
 }
 
 .ms-card-interactive:hover {
@@ -236,7 +247,8 @@
 }
 
 .ms-card-interactive:active {
-  transform: scale(0.985);
+  transform: scale(0.97);
+  transition: transform var(--dur-press) var(--ease-press);
 }
 
 .ms-section-title {
@@ -247,8 +259,9 @@
   margin: 0 0 12px;
   font-size: 0.9375rem;
   font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
-  line-height: var(--leading-tight);
+  line-height: 1.25;
 }
 
 /* --- Buttons (>= 44px touch target) --- */
@@ -268,16 +281,18 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition: background-color var(--duration-fast) var(--ease-out),
-              border-color var(--duration-fast) var(--ease-out),
-              color var(--duration-fast) var(--ease-out),
-              transform var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out),
-              opacity var(--duration-fast) var(--ease-out);
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease-spring),
+              border-color var(--dur-fast) var(--ease-spring),
+              color var(--dur-fast) var(--ease-spring),
+              transform var(--dur-fast) var(--ease-spring),
+              box-shadow var(--dur-fast) var(--ease-spring),
+              opacity var(--dur-fast) var(--ease-spring);
 }
 
 .ms-btn:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: scale(0.97);
+  transition: transform var(--dur-press) var(--ease-press);
 }
 
 .ms-btn:focus-visible {
@@ -487,13 +502,20 @@
   font-size: var(--text-body);
   font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out),
-              color var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out);
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease-spring),
+              color var(--dur-fast) var(--ease-spring),
+              box-shadow var(--dur-fast) var(--ease-spring),
+              transform var(--dur-fast) var(--ease-spring);
 }
 
 .ms-segmented-btn:hover {
   color: var(--text-primary);
+}
+
+.ms-segmented-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition: transform var(--dur-press) var(--ease-press);
 }
 
 .ms-segmented-btn.is-active,
@@ -579,16 +601,17 @@
   padding: 12px 14px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-default);
+  border-left-width: 3px;
   background-color: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-md);
   font-size: var(--text-body);
   line-height: 1.5;
-  animation: ms-toast-in 240ms var(--ease-out) forwards;
+  animation: ms-toast-in var(--dur-base) var(--ease-spring) forwards;
 }
 
 .ms-toast.is-leaving {
-  animation: ms-toast-out 180ms ease-in forwards;
+  animation: ms-toast-out var(--dur-fast) var(--ease-press) forwards;
 }
 
 .ms-toast-icon {
@@ -618,34 +641,41 @@
   color: inherit;
   opacity: 0.7;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity var(--dur-fast) var(--ease-spring),
+              background-color var(--dur-fast) var(--ease-spring);
 }
 
 .ms-toast-close:hover {
   opacity: 1;
-  background-color: rgba(0, 0, 0, 0.06);
+  background-color: rgba(34, 34, 34, 0.06);
 }
 
 .ms-toast-success {
   background-color: var(--status-success-bg);
   border-color: var(--status-success-border);
+  border-left-color: var(--status-success-solid);
   color: var(--status-success-text);
 }
 
 .ms-toast-error {
   background-color: var(--status-danger-bg);
   border-color: var(--status-danger-border);
+  border-left-color: var(--status-danger-solid);
   color: var(--status-danger-text);
 }
 
 .ms-toast-warning {
   background-color: var(--status-warning-bg);
   border-color: var(--status-warning-border);
+  border-left-color: var(--status-warning-solid);
   color: var(--status-warning-text);
 }
 
 .ms-toast-info {
   background-color: var(--bg-surface);
-  border-color: var(--brand-500);
+  border-color: var(--border-default);
+  border-left-color: var(--brand-500);
   color: var(--text-primary);
 }
 
@@ -687,7 +717,12 @@
   background-color: var(--bg-overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  animation: ms-fade-in 180ms var(--ease-out);
+  animation: ms-fade-in var(--dur-fast) var(--ease-spring) forwards;
+}
+
+.ms-modal-backdrop.is-closing {
+  pointer-events: none;
+  animation: ms-fade-out var(--dur-fast) var(--ease-press) forwards;
 }
 
 .ms-modal {
@@ -695,12 +730,62 @@
   max-width: 460px;
   max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background-color: var(--bg-surface);
   color: var(--text-primary);
   border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
   padding: 20px 20px calc(20px + var(--safe-bottom));
-  box-shadow: var(--shadow-lg);
-  animation: ms-sheet-up 220ms var(--ease-out);
+  box-shadow: var(--shadow-sheet);
+  animation: ms-sheet-up var(--dur-sheet) var(--ease-spring) forwards;
+  will-change: transform;
+}
+
+.ms-modal-backdrop.is-closing .ms-modal {
+  animation: ms-sheet-down var(--dur-fast) var(--ease-press) forwards;
+}
+
+.ms-modal.is-dragging {
+  animation: none;
+  transition: none !important;
+  user-select: none;
+}
+
+.ms-modal.is-snapping {
+  animation: none;
+  transition: transform var(--dur-sheet) var(--ease-spring);
+}
+
+/* Mobile sheet drag-handle pill (36px x 4px with generous touch hit area) */
+.ms-sheet-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0 12px;
+  margin: -12px -20px 6px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ms-sheet-handle:active {
+  cursor: grabbing;
+}
+
+.ms-sheet-handle::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background-color: var(--border-strong);
+  opacity: 0.55;
+  transition: opacity var(--dur-fast) var(--ease-spring),
+              transform var(--dur-fast) var(--ease-spring);
+}
+
+.ms-sheet-handle:active::before,
+.ms-modal.is-dragging .ms-sheet-handle::before {
+  opacity: 0.85;
+  transform: scaleX(1.1);
 }
 
 @media (min-width: 640px) {
@@ -712,7 +797,16 @@
   .ms-modal {
     border-radius: var(--radius-2xl);
     padding: 24px;
-    animation: ms-modal-pop 200ms var(--ease-out);
+    box-shadow: var(--shadow-lg);
+    animation: ms-modal-pop var(--dur-base) var(--ease-spring) forwards;
+  }
+
+  .ms-modal-backdrop.is-closing .ms-modal {
+    animation: ms-modal-pop-out var(--dur-fast) var(--ease-press) forwards;
+  }
+
+  .ms-sheet-handle {
+    display: none;
   }
 }
 
@@ -728,8 +822,9 @@
   margin: 0;
   font-size: var(--text-title);
   font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
-  line-height: var(--leading-tight);
+  line-height: 1.25;
 }
 
 .ms-modal-body {
@@ -758,10 +853,15 @@
   to { opacity: 1; }
 }
 
+@keyframes ms-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes ms-sheet-up {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(36px);
   }
   to {
     opacity: 1;
@@ -769,14 +869,36 @@
   }
 }
 
+@keyframes ms-sheet-down {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+}
+
 @keyframes ms-modal-pop {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1);
+  }
+}
+
+@keyframes ms-modal-pop-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }
 
@@ -850,6 +972,103 @@
   background-color: var(--bg-subtle);
   color: var(--text-secondary);
   font-size: var(--text-body);
+}
+
+/* --- Accessibility Media Queries (Apple-Design §14) --- */
+@media (prefers-reduced-motion: reduce) {
+  .ms-btn,
+  .ms-segmented-btn,
+  .ms-bottom-nav-item,
+  .ms-card-interactive,
+  .ms-back-btn,
+  .ms-sheet-handle::before {
+    transition-property: background-color, border-color, color, opacity;
+    transition-duration: 120ms;
+    transition-timing-function: ease;
+  }
+
+  .ms-btn:active:not(:disabled),
+  .ms-segmented-btn:active:not(:disabled),
+  .ms-bottom-nav-item:active,
+  .ms-card-interactive:hover,
+  .ms-card-interactive:active,
+  .ms-back-btn:active,
+  .ms-sheet-handle:active::before,
+  .ms-modal.is-dragging .ms-sheet-handle::before {
+    transform: none !important;
+  }
+
+  .ms-toast {
+    animation: ms-fade-in 120ms ease forwards;
+  }
+
+  .ms-toast.is-leaving {
+    animation: ms-fade-out 120ms ease forwards;
+  }
+
+  .ms-modal-backdrop {
+    animation: ms-fade-in 120ms ease forwards;
+  }
+
+  .ms-modal-backdrop.is-closing {
+    animation: ms-fade-out 120ms ease forwards;
+  }
+
+  .ms-modal,
+  .ms-modal-backdrop.is-closing .ms-modal {
+    animation: ms-fade-in 120ms ease forwards;
+  }
+
+  .ms-modal-backdrop.is-closing .ms-modal {
+    animation: ms-fade-out 120ms ease forwards;
+  }
+
+  .ms-skeleton {
+    animation: none;
+    background: var(--bg-subtle);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ms-header,
+  .ms-bottom-nav {
+    background: var(--bg-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .ms-modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: rgba(34, 34, 34, 0.72);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .ms-header,
+  .ms-bottom-nav,
+  .ms-card,
+  .ms-card-subtle,
+  .ms-card-interactive,
+  .ms-segmented,
+  .ms-toast,
+  .ms-modal {
+    border-color: #666666;
+  }
+
+  .ms-input,
+  .ms-select,
+  .ms-textarea,
+  .ms-btn-secondary,
+  .ms-back-btn,
+  .ms-badge {
+    border-color: #222222;
+  }
+
+  .ms-sheet-handle::before {
+    background-color: #222222;
+    opacity: 0.9;
+  }
 }
 
 /* --- A4 Print Rules (Payslip / Reports) --- */

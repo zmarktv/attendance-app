@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — On Location QR (สำหรับออกกองถ่าย / นอกสถานที่)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
   <style>
     .loc-shell {
       min-height: 100dvh;
@@ -72,14 +73,14 @@
       background-color: #FFFFFF;
       padding: 18px;
       border-radius: var(--radius-xl);
-      border: 2px solid var(--border-default);
+      border: 1px solid var(--border-default);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       box-shadow: var(--shadow-sm);
     }
     [data-theme="dark"] .loc-qr-stage {
-      border-color: #F4B400;
+      border: 2px solid #F4B400;
     }
     #qrcode img,
     #qrcode canvas {
@@ -113,11 +114,11 @@
       <div class="ms-header-left">
         <a href="index.html" class="ms-back-btn" aria-label="กลับหน้าหลัก" id="back-btn"></a>
         <div class="min-w-0">
-          <p class="text-xs font-semibold uppercase tracking-wide loc-brand-kicker leading-tight whitespace-nowrap truncate flex items-center gap-1.5">
+          <p class="ms-eyebrow loc-brand-kicker leading-tight whitespace-nowrap truncate flex items-center gap-1.5">
             <span class="inline-block w-2 h-2 rounded-full bg-brand-primary shrink-0" aria-hidden="true"></span>
             <span>On Location • ออกกองถ่าย</span>
           </p>
-          <h1 class="ms-header-title">Project Leader QR</h1>
+          <h1 class="ms-header-title ms-heading">Project Leader QR</h1>
         </div>
       </div>
 
@@ -164,7 +165,7 @@
         <div class="flex items-center gap-2.5 min-w-0">
           <span id="icon-setup" class="w-9 h-9 rounded-xl loc-setup-icon inline-flex items-center justify-center shrink-0"></span>
           <div class="min-w-0">
-            <h2 id="setup-heading" class="text-base font-semibold leading-tight" style="color:var(--text-primary);">ตั้งค่ากองถ่าย</h2>
+            <h2 id="setup-heading" class="text-base font-semibold ms-heading" style="color:var(--text-primary);">ตั้งค่ากองถ่าย</h2>
             <p id="setup-summary" class="text-xs loc-subtext truncate">ระบุชื่อโปรเจกต์ โหมดสแกน และเวลานัดหมาย</p>
           </div>
         </div>
@@ -260,7 +261,7 @@
 
       <!-- Active Project Heading -->
       <div class="space-y-1">
-        <h2 id="active-project-title" class="text-lg sm:text-xl font-bold leading-snug" style="color:var(--text-primary);">
+        <h2 id="active-project-title" class="text-lg sm:text-xl font-bold ms-heading" style="color:var(--text-primary);">
           On Location Project
         </h2>
         <p id="active-time-range" class="text-sm loc-subtext tabular-nums">เวลานัดหมาย 10.00 – 18.00 น.</p>
@@ -291,7 +292,7 @@
         <div class="flex items-center justify-between text-sm">
           <span id="countdown-label" class="loc-subtext">รีเฟรชรหัสใน</span>
           <span class="font-bold tabular-nums" style="color:var(--text-primary);">
-            <span id="countdown" class="text-base loc-countdown-num">30</span> วินาที
+            <span id="countdown" class="text-base loc-countdown-num ms-display-num">30</span> วินาที
           </span>
         </div>
         <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-wrap">
@@ -299,7 +300,7 @@
         </div>
         <div class="pt-3 border-t flex items-center justify-between gap-2" style="border-color:var(--border-default);">
           <span id="date-display" class="text-xs loc-subtext">-</span>
-          <span id="clock" class="text-xl font-bold tabular-nums" style="color:var(--text-primary);">--:--:--</span>
+          <span id="clock" class="text-xl font-bold ms-display-num" style="color:var(--text-primary);">--:--:--</span>
         </div>
       </div>
     </section>
@@ -388,6 +389,7 @@
     }
 
     function toggleTheme() {
+      MesatiUI.haptic('light');
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       applyTheme(isDark ? 'light' : 'dark');
     }
@@ -414,6 +416,7 @@
     }
 
     function toggleSetupPanel() {
+      MesatiUI.haptic('light');
       setSetupPanelOpen(!isSetupOpen);
     }
 
@@ -448,6 +451,9 @@
 
     // --- Segmented Mode Toggle ---
     function setScanMode(mode, triggerRefresh) {
+      if (triggerRefresh) {
+        MesatiUI.haptic('light');
+      }
       currentMode = mode === 'ออกงาน' ? 'ออกงาน' : 'เข้างาน';
       const isIn = currentMode === 'เข้างาน';
 
@@ -624,6 +630,7 @@
     // --- Setup Form Submit ---
     document.getElementById('location-setup-form').addEventListener('submit', async function (evt) {
       evt.preventDefault();
+      MesatiUI.haptic('light');
       const btn = document.getElementById('btn-update-qr');
       MesatiUI.setButtonLoading(btn, true, 'กำลังอัปเดต QR...');
       try {
@@ -642,6 +649,7 @@
     }
 
     async function toggleFullscreen() {
+      MesatiUI.haptic('light');
       try {
         if (!document.fullscreenElement && !document.webkitFullscreenElement) {
           const el = document.documentElement;

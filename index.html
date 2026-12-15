@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — Smart HR System</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
   <style>
     .ms-hero-card {
       background-color: var(--bg-surface);
@@ -51,23 +52,27 @@
       min-height: 60px;
       padding: 12px;
       border-radius: var(--radius-lg);
-      border: 1px solid var(--border-default);
+      border: 1px solid transparent;
       background-color: var(--bg-subtle);
       color: var(--text-primary);
       text-decoration: none;
       text-align: left;
       width: 100%;
       cursor: pointer;
-      transition: background-color var(--duration-fast) var(--ease-out),
-                  border-color var(--duration-fast) var(--ease-out),
-                  transform var(--duration-fast) var(--ease-out);
+      touch-action: manipulation;
+      transition: background-color var(--dur-fast) var(--ease-spring),
+                  border-color var(--dur-fast) var(--ease-spring),
+                  box-shadow var(--dur-fast) var(--ease-spring),
+                  transform var(--dur-fast) var(--ease-spring);
     }
     .ms-service-tile:hover:not(:disabled) {
       background-color: var(--bg-surface);
       border-color: var(--brand-500);
+      box-shadow: var(--shadow-xs);
     }
     .ms-service-tile:active:not(:disabled) {
-      transform: scale(0.98);
+      transform: scale(0.97);
+      transition: transform var(--dur-press) var(--ease-press);
     }
     .ms-service-tile:disabled {
       opacity: 0.65;
@@ -161,17 +166,17 @@
           </span>
         </div>
         <div class="min-w-0">
-          <p class="text-xs font-semibold uppercase tracking-wider text-brand-sub leading-tight flex items-center gap-1.5">
+          <p class="ms-eyebrow flex items-center gap-1.5">
             <span class="inline-block w-2 h-2 rounded-full bg-brand-primary shrink-0" aria-hidden="true"></span>
             <span>MESATI • Smart HR</span>
           </p>
-          <h1 id="emp-name" class="ms-header-title">กำลังเชื่อมต่อ...</h1>
+          <h1 id="emp-name" class="ms-header-title ms-heading">กำลังเชื่อมต่อ...</h1>
           <span id="emp-id-badge" class="hidden inline-block mt-0.5 text-xs font-semibold bg-brand-secondary/35 border border-brand-primary/50 text-brand-ink px-2.5 py-0.5 rounded-full"></span>
         </div>
       </div>
 
       <div class="text-right shrink-0">
-        <div id="clock" class="text-lg font-bold text-brand-ink tracking-tight tabular-nums leading-tight">--:--:--</div>
+        <div id="clock" class="text-lg font-bold text-brand-ink ms-display-num">--:--:--</div>
         <div id="date-display" class="text-xs text-brand-muted leading-snug">-</div>
       </div>
     </div>
@@ -231,7 +236,7 @@
     <section id="init-error-card" class="hidden ms-card text-center space-y-4 py-8" role="alert">
       <div id="init-error-icon" class="w-14 h-14 mx-auto rounded-full bg-rose-50 text-rose-700 flex items-center justify-center"></div>
       <div class="space-y-1.5">
-        <h2 class="text-base font-semibold text-brand-ink">ไม่สามารถเชื่อมต่อระบบได้</h2>
+        <h2 class="text-base font-semibold text-brand-ink ms-heading">ไม่สามารถเชื่อมต่อระบบได้</h2>
         <p id="init-error-msg" class="text-sm text-brand-muted">กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง</p>
       </div>
       <button type="button" id="btn-retry-init" onclick="retryInit()" class="ms-btn ms-btn-primary ms-btn-block">
@@ -242,7 +247,7 @@
     <!-- First-Time Account Binding Form -->
     <section id="bind-section" class="hidden ms-card ms-card-accent space-y-4" aria-labelledby="bind-heading">
       <div class="space-y-1">
-        <h2 id="bind-heading" class="text-lg font-semibold text-brand-ink">ลงทะเบียนพนักงาน MESATI</h2>
+        <h2 id="bind-heading" class="text-lg font-semibold text-brand-ink ms-heading">ลงทะเบียนพนักงาน MESATI</h2>
         <p class="text-sm text-brand-muted">กรอกรหัสพนักงานเพื่อเชื่อมบัญชี LINE กับข้อมูลพนักงานของคุณ (เชื่อมต่อครั้งเดียว ไม่ต้องเข้าสู่ระบบใหม่)</p>
       </div>
       <form id="bind-form" class="space-y-4" novalidate>
@@ -294,8 +299,8 @@
       <section class="ms-hero-card space-y-4" aria-labelledby="today-status-heading">
         <div class="flex items-start justify-between gap-3">
           <div class="space-y-1 min-w-0">
-            <p class="text-xs font-semibold text-brand-sub">สถานะการลงเวลาวันนี้</p>
-            <h2 id="today-status-heading" class="text-lg font-bold text-brand-ink leading-snug">ยังไม่ได้ลงเวลาเข้างาน</h2>
+            <p class="ms-eyebrow">สถานะการลงเวลาวันนี้</p>
+            <h2 id="today-status-heading" class="text-lg font-bold text-brand-ink ms-heading">ยังไม่ได้ลงเวลาเข้างาน</h2>
             <p id="today-status-sub" class="text-xs text-brand-muted tabular-nums">เวลาทำงานปกติ 10.00–18.00 น.</p>
           </div>
           <div id="today-status-badge" class="shrink-0"></div>
@@ -313,7 +318,8 @@
             type="button"
             id="btn-checkin"
             onclick="submitClock('เข้างาน')"
-            class="min-h-[68px] p-3.5 rounded-2xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-xs"
+            class="min-h-[68px] p-3.5 rounded-2xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-xs"
+            style="touch-action:manipulation;"
           >
             <span class="inline-flex items-center gap-1.5 font-semibold text-sm">
               <span id="icon-checkin" class="inline-flex"></span>
@@ -326,7 +332,8 @@
             type="button"
             id="btn-checkout"
             onclick="submitClock('ออกงาน')"
-            class="min-h-[68px] p-3.5 rounded-2xl border border-rose-600 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-xs"
+            class="min-h-[68px] p-3.5 rounded-2xl border border-rose-600 bg-rose-600 hover:bg-rose-700 active:scale-[0.97] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-xs"
+            style="touch-action:manipulation;"
           >
             <span class="inline-flex items-center gap-1.5 font-semibold text-sm">
               <span id="icon-checkout" class="inline-flex"></span>
@@ -337,7 +344,7 @@
         </div>
 
         <!-- Compact GPS Geofence Status Bar -->
-        <div id="gps-status-card" class="hidden rounded-2xl bg-brand-surface border border-brand-divider p-3 flex items-center justify-between gap-3">
+        <div id="gps-status-card" class="hidden rounded-2xl bg-brand-surface p-3 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
             <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-brand-primary animate-pulse shrink-0" aria-hidden="true"></span>
             <div class="min-w-0">
@@ -360,32 +367,32 @@
 
       <!-- Monthly Attendance Stats (Roomy 2x2 Grid) -->
       <section id="stats-card" class="hidden ms-card space-y-3" aria-labelledby="stats-heading">
-        <h2 id="stats-heading" class="ms-section-title mb-0">สถิติการลงเวลาเดือนนี้</h2>
+        <h2 id="stats-heading" class="ms-section-title ms-heading mb-0">สถิติการลงเวลาเดือนนี้</h2>
         <div class="grid grid-cols-2 gap-3">
-          <div class="rounded-2xl bg-brand-surface border border-brand-divider p-3.5">
+          <div class="rounded-2xl bg-brand-surface p-3.5">
             <p class="text-xs font-medium text-brand-muted">วันทำงาน</p>
-            <p class="mt-1 text-xl font-bold text-brand-ink tabular-nums">
+            <p class="mt-1.5 text-2xl font-bold text-brand-ink ms-display-num">
               <span id="stat-days">0</span>
               <span class="text-xs font-normal text-brand-muted">วัน</span>
             </p>
           </div>
-          <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5">
+          <div class="rounded-2xl bg-emerald-50/75 p-3.5">
             <p class="text-xs font-medium text-emerald-800">Early Bird</p>
-            <p class="mt-1 text-xl font-bold text-emerald-700 tabular-nums">
+            <p class="mt-1.5 text-2xl font-bold text-emerald-700 ms-display-num">
               <span id="stat-early">0</span>
               <span class="text-xs font-normal text-emerald-800">ครั้ง</span>
             </p>
           </div>
-          <div class="rounded-2xl bg-rose-50/70 border border-rose-200 p-3.5">
+          <div class="rounded-2xl bg-rose-50/75 p-3.5">
             <p class="text-xs font-medium text-rose-800">มาสาย (Late)</p>
-            <p class="mt-1 text-xl font-bold text-rose-700 tabular-nums">
+            <p class="mt-1.5 text-2xl font-bold text-rose-700 ms-display-num">
               <span id="stat-late-count">0</span>
               <span class="text-xs font-normal text-rose-800">ครั้ง (<span id="stat-late-mins">0</span> น.)</span>
             </p>
           </div>
-          <div class="rounded-2xl bg-brand-50 border border-brand-200 p-3.5">
+          <div class="rounded-2xl bg-brand-50 p-3.5">
             <p class="text-xs font-medium text-brand-sub">Extra Effort</p>
-            <p class="mt-1 text-xl font-bold text-brand-ink tabular-nums">
+            <p class="mt-1.5 text-2xl font-bold text-brand-ink ms-display-num">
               <span id="stat-extra">0</span>
               <span class="text-xs font-normal text-brand-sub">ครั้ง</span>
             </p>
@@ -396,8 +403,8 @@
       <!-- Employee Self-Service Grid (6 Services) -->
       <section class="ms-card space-y-3" aria-labelledby="services-heading">
         <div class="flex items-center justify-between gap-2">
-          <h2 id="services-heading" class="ms-section-title mb-0">บริการพนักงาน</h2>
-          <span class="text-xs text-brand-muted">LINE &amp; Web</span>
+          <h2 id="services-heading" class="ms-section-title ms-heading mb-0">บริการพนักงาน</h2>
+          <span class="ms-eyebrow">LINE &amp; Web</span>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
@@ -516,7 +523,7 @@
 
       <!-- Recent Attendance Logs -->
       <section class="ms-card space-y-3" aria-labelledby="recent-heading">
-        <h2 id="recent-heading" class="ms-section-title mb-0">ประวัติการลงเวลาล่าสุดของคุณ</h2>
+        <h2 id="recent-heading" class="ms-section-title ms-heading mb-0">ประวัติการลงเวลาล่าสุดของคุณ</h2>
         <div id="recent-list" class="divide-y divide-brand-divider">
           <p class="text-sm text-brand-muted text-center py-4">ยังไม่มีประวัติการลงเวลา</p>
         </div>
@@ -533,9 +540,10 @@
 
   <!-- Step-Progress & Celebration Modal for Check-in / Check-out -->
   <div id="clock-modal" class="hidden ms-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clock-modal-title">
-    <div class="ms-modal">
+    <div id="clock-modal-sheet" class="ms-modal">
+      <div id="clock-sheet-handle" class="ms-sheet-handle hidden" aria-hidden="true"></div>
       <div class="ms-modal-header">
-        <h3 id="clock-modal-title" class="ms-modal-title">กำลังลงเวลา...</h3>
+        <h3 id="clock-modal-title" class="ms-modal-title ms-heading">กำลังลงเวลา...</h3>
         <button type="button" id="clock-modal-close-x" onclick="closeClockModal()" class="hidden ms-btn ms-btn-ghost p-2" style="min-height:44px; min-width:44px;" aria-label="ปิดหน้าต่าง"></button>
       </div>
 
@@ -559,10 +567,10 @@
       <div id="clock-success-view" class="hidden text-center space-y-4 py-2">
         <div id="clock-success-icon" class="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center"></div>
         <div class="space-y-1">
-          <p id="clock-success-badge" class="text-xs font-semibold uppercase tracking-wide text-emerald-700"></p>
-          <p id="clock-success-time" class="text-3xl font-bold text-brand-ink tabular-nums"></p>
+          <p id="clock-success-badge" class="ms-eyebrow text-emerald-700"></p>
+          <p id="clock-success-time" class="text-3xl font-bold text-brand-ink ms-display-num"></p>
         </div>
-        <p id="clock-success-msg" class="text-sm text-brand-sub whitespace-pre-line leading-relaxed bg-brand-surface border border-brand-divider rounded-2xl p-4"></p>
+        <p id="clock-success-msg" class="text-sm text-brand-sub whitespace-pre-line leading-relaxed bg-brand-surface rounded-2xl p-4"></p>
         <div class="space-y-2 pt-1">
           <button type="button" id="btn-clock-done" onclick="finishClockSuccess()" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
             เสร็จสิ้น / ปิดหน้าต่าง
@@ -574,7 +582,7 @@
       <div id="clock-error-view" class="hidden text-center space-y-4 py-2">
         <div id="clock-error-icon" class="w-14 h-14 mx-auto rounded-full bg-rose-100 text-rose-700 flex items-center justify-center"></div>
         <div class="space-y-1.5">
-          <h4 id="clock-error-heading" class="text-base font-semibold text-brand-ink">ไม่สามารถลงเวลาได้</h4>
+          <h4 id="clock-error-heading" class="text-base font-semibold text-brand-ink ms-heading">ไม่สามารถลงเวลาได้</h4>
           <p id="clock-error-msg" class="text-sm text-brand-sub whitespace-pre-line leading-relaxed"></p>
         </div>
         <div id="clock-error-actions" class="space-y-2 pt-1"></div>
@@ -768,10 +776,10 @@
 
     function styleClockButtons(btnIn, btnOut, emphasis) {
       if (!btnIn || !btnOut) return;
-      const activeIn = 'min-h-[68px] p-3.5 rounded-2xl border-2 border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-sm';
-      const mutedIn = 'min-h-[68px] p-3.5 rounded-2xl border border-brand-divider bg-white hover:bg-brand-surface active:scale-[0.98] text-brand-ink transition flex flex-col items-center justify-center gap-0.5 text-center';
-      const activeOut = 'min-h-[68px] p-3.5 rounded-2xl border-2 border-rose-600 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-sm';
-      const mutedOut = 'min-h-[68px] p-3.5 rounded-2xl border border-brand-divider bg-white hover:bg-brand-surface active:scale-[0.98] text-brand-ink transition flex flex-col items-center justify-center gap-0.5 text-center';
+      const activeIn = 'min-h-[68px] p-3.5 rounded-2xl border-2 border-emerald-600 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-sm';
+      const mutedIn = 'min-h-[68px] p-3.5 rounded-2xl border border-brand-divider bg-white hover:bg-brand-surface active:scale-[0.97] text-brand-ink transition flex flex-col items-center justify-center gap-0.5 text-center';
+      const activeOut = 'min-h-[68px] p-3.5 rounded-2xl border-2 border-rose-600 bg-rose-600 hover:bg-rose-700 active:scale-[0.97] text-white transition flex flex-col items-center justify-center gap-0.5 text-center shadow-sm';
+      const mutedOut = 'min-h-[68px] p-3.5 rounded-2xl border border-brand-divider bg-white hover:bg-brand-surface active:scale-[0.97] text-brand-ink transition flex flex-col items-center justify-center gap-0.5 text-center';
 
       const startSub = document.getElementById('schedule-start-label');
       const endSub = document.getElementById('schedule-end-label');
@@ -1147,6 +1155,7 @@
 
     // --- LINE QR Scanner ---
     async function openLineQrScanner() {
+      MesatiUI.haptic('light');
       if (window.liff && liff.isInClient() && liff.scanCodeV2) {
         try {
           const result = await liff.scanCodeV2();
@@ -1154,6 +1163,7 @@
             window.location.href = result.value;
           }
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเปิดกล้องสแกน QR ได้: ' + err.message, 'error');
         }
       } else {
@@ -1163,6 +1173,7 @@
 
     // --- Secondary Service Actions (Button-level loading + Toast feedback) ---
     async function sendLeaveRequestCardToLine(btnEl) {
+      if (btnEl) MesatiUI.haptic('light');
       const chooser = document.getElementById('leave-request-chooser');
       if (chooser) {
         chooser.classList.remove('hidden');
@@ -1201,7 +1212,10 @@
     }
 
     async function sendLeaveBalanceToLine(btnEl) {
-      if (btnEl) MesatiUI.setButtonLoading(btnEl, true, 'กำลังโหลด...');
+      if (btnEl) {
+        MesatiUI.haptic('light');
+        MesatiUI.setButtonLoading(btnEl, true, 'กำลังโหลด...');
+      }
       try {
         let quota = { 'ลากิจ': 5, 'ลาป่วย': 30, 'ลาพักร้อน': 10 };
         let pendingDays = 0;
@@ -1276,7 +1290,10 @@
     }
 
     async function sendMyAttendanceToLine(btnEl) {
-      if (btnEl) MesatiUI.setButtonLoading(btnEl, true, 'กำลังส่ง...');
+      if (btnEl) {
+        MesatiUI.haptic('light');
+        MesatiUI.setButtonLoading(btnEl, true, 'กำลังส่ง...');
+      }
       try {
         let textSummary = '';
         let flexCard = null;
@@ -1411,6 +1428,7 @@
     }
 
     function retryInit() {
+      MesatiUI.haptic('light');
       const btn = document.getElementById('btn-retry-init');
       MesatiUI.setButtonLoading(btn, true, 'กำลังเชื่อมต่อ...');
       initApp().finally(function () {
@@ -1450,6 +1468,7 @@
     // --- Account Binding (Form submit, Enter key, disabled + loading + try/catch) ---
     async function bindAccount(evt) {
       if (evt) evt.preventDefault();
+      MesatiUI.haptic('light');
       const input = document.getElementById('input-emp-id');
       const errEl = document.getElementById('bind-error-text');
       const btn = document.getElementById('btn-bind');
@@ -1462,6 +1481,7 @@
       if (input) input.classList.remove('is-invalid');
 
       if (!empId) {
+        MesatiUI.haptic('error');
         if (input) {
           input.classList.add('is-invalid');
           input.focus();
@@ -1482,9 +1502,11 @@
         });
 
         if (data && data.status === 'success') {
+          MesatiUI.haptic('success');
           MesatiUI.showToast('ผูกบัญชีพนักงานเรียบร้อยแล้ว กำลังเข้าสู่ระบบ...', 'success');
           setTimeout(function () { location.reload(); }, 700);
         } else {
+          MesatiUI.haptic('error');
           const msg = (data && data.message) ? data.message : 'ไม่พบรหัสพนักงานนี้ในระบบ';
           if (errEl) {
             errEl.textContent = msg;
@@ -1494,6 +1516,7 @@
           MesatiUI.showToast(msg, 'error');
         }
       } catch (err) {
+        MesatiUI.haptic('error');
         const errMsg = 'เชื่อมต่อไม่สำเร็จ: ' + (err && err.message ? err.message : 'กรุณาลองใหม่');
         if (errEl) {
           errEl.textContent = errMsg;
@@ -1610,9 +1633,34 @@
     }
 
     // --- Step-Progress Modal Controls ---
+    let detachClockSheetSwipe = null;
+
+    function disableClockSheetSwipe() {
+      if (typeof detachClockSheetSwipe === 'function') {
+        detachClockSheetSwipe();
+        detachClockSheetSwipe = null;
+      }
+      const handle = document.getElementById('clock-sheet-handle');
+      if (handle) handle.classList.add('hidden');
+    }
+
+    function enableClockSheetSwipe() {
+      disableClockSheetSwipe();
+      const modal = document.getElementById('clock-modal');
+      const sheet = document.getElementById('clock-modal-sheet');
+      const handle = document.getElementById('clock-sheet-handle');
+      if (handle) handle.classList.remove('hidden');
+      if (sheet && typeof MesatiUI.attachSheetSwipe === 'function') {
+        detachClockSheetSwipe = MesatiUI.attachSheetSwipe(sheet, closeClockModal, {
+          backdropEl: modal
+        });
+      }
+    }
+
     function openClockModal(type) {
       lastClockType = type;
       lastClockWasMissingIn = false;
+      disableClockSheetSwipe();
       const modal = document.getElementById('clock-modal');
       document.getElementById('clock-modal-title').textContent = 'กำลังลงเวลา' + type + ' (' + workTypeParam + ')';
       document.getElementById('clock-modal-close-x').classList.add('hidden');
@@ -1646,11 +1694,13 @@
 
     function showClockSuccessModal(type, timeStr, message, isMissingIn) {
       lastClockWasMissingIn = Boolean(isMissingIn);
+      MesatiUI.haptic('success');
       document.getElementById('clock-modal-title').textContent = type === 'เข้างาน' ? 'เช็กอินสำเร็จ' : 'เช็กเอาต์สำเร็จ';
       document.getElementById('clock-modal-close-x').classList.remove('hidden');
       document.getElementById('clock-steps-view').classList.add('hidden');
       document.getElementById('clock-error-view').classList.add('hidden');
       document.getElementById('clock-success-view').classList.remove('hidden');
+      enableClockSheetSwipe();
 
       document.getElementById('clock-success-badge').textContent = workTypeParam + ' • ' + branchParam;
       document.getElementById('clock-success-time').textContent = (timeStr ? String(timeStr).slice(0, 5).replace(':', '.') : '--.--') + ' น.';
@@ -1671,11 +1721,13 @@
 
     function showClockErrorModal(heading, message, options) {
       const opts = options || {};
+      MesatiUI.haptic('error');
       document.getElementById('clock-modal-title').textContent = 'แจ้งเตือนการลงเวลา';
       document.getElementById('clock-modal-close-x').classList.remove('hidden');
       document.getElementById('clock-steps-view').classList.add('hidden');
       document.getElementById('clock-success-view').classList.add('hidden');
       document.getElementById('clock-error-view').classList.remove('hidden');
+      enableClockSheetSwipe();
 
       document.getElementById('clock-error-heading').textContent = heading;
       document.getElementById('clock-error-msg').textContent = message;
@@ -1713,10 +1765,12 @@
     }
 
     function closeClockModal() {
+      disableClockSheetSwipe();
       document.getElementById('clock-modal').classList.add('hidden');
     }
 
     function finishClockSuccess() {
+      MesatiUI.haptic('light');
       closeClockModal();
       if (lastClockWasMissingIn) {
         const box = document.getElementById('missing-checkin-box');
@@ -1741,6 +1795,7 @@
 
     // --- Main Clock-In / Clock-Out Submission ---
     async function submitClock(type, forceFreshGps) {
+      MesatiUI.haptic('light');
       document.getElementById('missing-checkin-box').classList.add('hidden');
       openClockModal(type);
 

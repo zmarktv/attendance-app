@@ -105,11 +105,17 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
-  /* --- Elevation Shadows (Neutral Charcoal-tinted) --- */
+  /* --- Elevation Shadows (Layered Neutral Charcoal-tinted) --- */
   --shadow-xs: 0 1px 2px rgba(34, 34, 34, 0.04);
-  --shadow-sm: 0 1px 3px rgba(34, 34, 34, 0.06), 0 1px 2px rgba(34, 34, 34, 0.04);
-  --shadow-md: 0 6px 16px -4px rgba(34, 34, 34, 0.08), 0 2px 6px -2px rgba(34, 34, 34, 0.04);
-  --shadow-lg: 0 16px 32px -8px rgba(34, 34, 34, 0.14), 0 4px 12px -4px rgba(34, 34, 34, 0.06);
+  --shadow-sm: 0 1px 2px rgba(34, 34, 34, 0.04), 0 2px 6px rgba(34, 34, 34, 0.04);
+  --shadow-md: 0 2px 4px rgba(34, 34, 34, 0.04), 0 8px 20px -4px rgba(34, 34, 34, 0.08);
+  --shadow-lg: 0 4px 10px -2px rgba(34, 34, 34, 0.06), 0 18px 36px -8px rgba(34, 34, 34, 0.14);
+  --shadow-sheet: 0 -2px 10px rgba(34, 34, 34, 0.05), 0 -16px 40px -8px rgba(34, 34, 34, 0.14);
+
+  /* --- Translucent Frosted Materials --- */
+  --glass-bg: rgba(255, 255, 255, 0.82);
+  --glass-blur: blur(20px) saturate(180%);
+  --glass-border: rgba(229, 231, 235, 0.85);
 
   /* --- Z-Index Scale --- */
   --z-sticky: 30;
@@ -117,8 +123,14 @@
   --z-modal: 60;
   --z-toast: 80;
 
-  /* --- Motion --- */
+  /* --- Motion (Apple-Design critically damped spring & tactile press) --- */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-press: 100ms;
+  --dur-fast: 180ms;
+  --dur-base: 260ms;
+  --dur-sheet: 340ms;
   --duration-fast: 150ms;
   --duration-base: 220ms;
 }
@@ -132,6 +144,8 @@
   --bg-muted: #3A3A40;
   --bg-header: rgba(24, 24, 27, 0.92);
   --bg-overlay: rgba(0, 0, 0, 0.65);
+  --glass-bg: rgba(24, 24, 27, 0.82);
+  --glass-border: rgba(51, 51, 56, 0.85);
   --border-default: #333338;
   --border-strong: #52525B;
   --border-subtle: #2A2A2E;
@@ -172,9 +186,30 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* --- Optical Typography Utilities --- */
 /* Tabular numerals for clocks, salaries, counts, and timestamps */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.ms-display-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.ms-heading {
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.ms-eyebrow {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 /* Accessible keyboard focus ring */
@@ -196,14 +231,18 @@ body {
   border: 0;
 }
 
-/* Respect reduced motion preference */
+/* Respect reduced motion preference (short opacity cross-fades handled in components.css) */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  :root {
+    --dur-press: 0.01ms;
+    --dur-fast: 120ms;
+    --dur-base: 140ms;
+    --dur-sheet: 140ms;
+    --duration-fast: 120ms;
+    --duration-base: 140ms;
+  }
+
+  html {
     scroll-behavior: auto !important;
   }
 }

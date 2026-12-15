@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — สลิปเงินเดือน (e-Slip)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
   <style>
     .pin-dot {
       width: 16px;
@@ -22,7 +23,7 @@
       border-radius: 9999px;
       border: 2px solid var(--border-strong);
       background-color: transparent;
-      transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+      transition: transform 140ms var(--ease-spring), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
     }
     .pin-dot.is-filled {
       background-color: var(--brand-500);
@@ -34,6 +35,16 @@
       border-color: var(--status-danger-solid);
       background-color: var(--status-danger-solid);
       box-shadow: none;
+    }
+    @keyframes pin-shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(2px); }
+    }
+    #pin-dots.is-shaking {
+      animation: pin-shake 340ms var(--ease-spring);
     }
     .pin-key {
       min-height: 52px;
@@ -48,7 +59,9 @@
       justify-content: center;
       cursor: pointer;
       user-select: none;
-      transition: background-color 120ms ease, transform 100ms ease, border-color 120ms ease, color 120ms ease;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color var(--dur-press) var(--ease-press), transform var(--dur-press) var(--ease-press), border-color var(--dur-fast) ease, color var(--dur-press) var(--ease-press);
     }
     .pin-key:hover:not(:disabled) {
       background-color: var(--brand-50);
@@ -63,6 +76,15 @@
     .pin-key:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #pin-dots.is-shaking {
+        animation: none;
+      }
+      .pin-dot.is-filled,
+      .pin-key:active:not(:disabled) {
+        transform: none;
+      }
     }
     @media print {
       #slip-card-printable {
@@ -114,7 +136,7 @@
       <div class="w-14 h-14 mx-auto bg-brand-soft text-brand-ink border border-brand-primary/40 rounded-2xl flex items-center justify-center" id="icon-pin-lock"></div>
 
       <div>
-        <h2 id="pin-heading" class="text-base font-bold text-brand-ink m-0">ยืนยันรหัสผ่านส่วนบุคคล (PIN)</h2>
+        <h2 id="pin-heading" class="ms-heading text-base font-bold text-brand-ink m-0">ยืนยันรหัสผ่านส่วนบุคคล (PIN)</h2>
         <p class="text-xs text-brand-muted mt-1.5 m-0">ระบุรหัส PIN 4 หลักที่ลงทะเบียนไว้เพื่อเปิดดูสลิปเงินเดือน (ติดต่อ HR หากลืมรหัส)</p>
       </div>
 
@@ -186,7 +208,7 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <span class="ms-badge ms-badge-brand text-xs uppercase tracking-wider font-semibold">MESATI Digital Payslip &bull; e-Slip</span>
-              <h2 id="slip-emp-name" class="text-lg font-bold mt-2 m-0 break-words text-white">-</h2>
+              <h2 id="slip-emp-name" class="ms-heading text-lg font-bold mt-2 m-0 break-words text-white">-</h2>
               <p class="text-xs text-brand-divider mt-1 m-0">
                 รหัสพนักงาน: <span id="slip-emp-id" class="font-semibold tabular-nums text-white">-</span>
                 &bull; ตำแหน่ง: <span id="slip-emp-role" class="font-medium text-white">-</span>
@@ -203,11 +225,11 @@
         <div class="grid grid-cols-3 divide-x divide-brand-divider bg-brand-surface border-b border-brand-divider text-center py-3.5 px-2">
           <div>
             <p class="text-xs text-brand-muted m-0">วันทำงานเดือนนี้</p>
-            <p class="text-sm font-bold text-brand-ink mt-0.5 m-0 tabular-nums"><span id="slip-work-days">0</span> วัน</p>
+            <p class="ms-display-num text-sm font-bold text-brand-ink mt-0.5 m-0"><span id="slip-work-days">0</span> วัน</p>
           </div>
           <div>
             <p class="text-xs text-brand-muted m-0">วันลาที่อนุมัติ</p>
-            <p class="text-sm font-bold text-amber-700 mt-0.5 m-0 tabular-nums"><span id="slip-leave-days">0</span> วัน</p>
+            <p class="ms-display-num text-sm font-bold text-amber-700 mt-0.5 m-0"><span id="slip-leave-days">0</span> วัน</p>
           </div>
           <div>
             <p class="text-xs text-brand-muted m-0">สถานะการจ่าย</p>
@@ -219,38 +241,38 @@
         <div class="bg-white p-5 sm:p-6 space-y-5 text-sm">
           <!-- Earnings -->
           <div>
-            <h3 class="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-2.5 m-0">รายการได้ (Earnings)</h3>
+            <h3 class="ms-eyebrow mb-2.5 m-0">รายการได้ (Earnings)</h3>
             <div class="space-y-2.5">
               <div class="flex items-baseline justify-between gap-3">
                 <span class="text-brand-sub">เงินเดือนพื้นฐาน (Base Salary)</span>
-                <span id="slip-base-salary" class="font-semibold text-brand-ink tabular-nums shrink-0">฿0.00</span>
+                <span id="slip-base-salary" class="ms-display-num font-semibold text-brand-ink shrink-0">฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3">
                 <span class="text-brand-sub">เบี้ยขยัน / ค่าล่วงเวลา (OT &amp; Allowance)</span>
-                <span id="slip-allowance" class="font-semibold text-brand-ink tabular-nums shrink-0">฿0.00</span>
+                <span id="slip-allowance" class="ms-display-num font-semibold text-brand-ink shrink-0">฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2.5">
                 <span class="font-semibold text-emerald-800">รวมรายได้ (Total Earnings)</span>
-                <span id="slip-total-earnings" class="font-bold text-emerald-800 tabular-nums shrink-0">฿0.00</span>
+                <span id="slip-total-earnings" class="ms-display-num font-bold text-emerald-800 shrink-0">฿0.00</span>
               </div>
             </div>
           </div>
 
           <!-- Deductions -->
           <div class="border-t border-brand-divider pt-4">
-            <h3 class="text-xs font-bold text-rose-800 uppercase tracking-wider mb-2.5 m-0">รายการหัก (Deductions)</h3>
+            <h3 class="ms-eyebrow mb-2.5 m-0">รายการหัก (Deductions)</h3>
             <div class="space-y-2.5">
               <div class="flex items-baseline justify-between gap-3">
                 <span class="text-brand-sub">ประกันสังคม (Social Security 5%)</span>
-                <span id="slip-sso" class="font-semibold text-rose-700 tabular-nums shrink-0">-฿0.00</span>
+                <span id="slip-sso" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3">
                 <span class="text-brand-sub">ภาษีหัก ณ ที่จ่าย / อื่นๆ</span>
-                <span id="slip-tax" class="font-semibold text-rose-700 tabular-nums shrink-0">-฿0.00</span>
+                <span id="slip-tax" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2.5">
                 <span class="font-semibold text-rose-800">รวมรายการหัก (Total Deductions)</span>
-                <span id="slip-total-deductions" class="font-bold text-rose-800 tabular-nums shrink-0">-฿0.00</span>
+                <span id="slip-total-deductions" class="ms-display-num font-bold text-rose-800 shrink-0">-฿0.00</span>
               </div>
             </div>
           </div>
@@ -258,10 +280,10 @@
           <!-- Net Pay Hero Box -->
           <div class="bg-brand-soft border-2 border-brand-primary rounded-2xl p-4 flex items-center justify-between gap-3">
             <div>
-              <p class="text-sm text-brand-ink font-bold m-0">รายรับสุทธิ (Net Pay)</p>
+              <p class="ms-heading text-sm text-brand-ink font-bold m-0">รายรับสุทธิ (Net Pay)</p>
               <p class="text-xs text-brand-muted mt-0.5 m-0">โอนเข้าบัญชีธนาคารพนักงาน</p>
             </div>
-            <div id="slip-net-pay" class="text-xl font-bold text-brand-ink tabular-nums shrink-0">
+            <div id="slip-net-pay" class="ms-display-num text-xl font-bold text-brand-ink shrink-0">
               ฿0.00
             </div>
           </div>
@@ -397,6 +419,16 @@
         el.pinDots.querySelectorAll('.pin-dot').forEach(function (d) { d.classList.add('is-error'); });
       }
 
+      function triggerPinShake() {
+        if (!el.pinDots) return;
+        el.pinDots.classList.remove('is-shaking');
+        void el.pinDots.offsetWidth;
+        el.pinDots.classList.add('is-shaking');
+        setTimeout(function () {
+          el.pinDots.classList.remove('is-shaking');
+        }, 380);
+      }
+
       function syncPinDots() {
         el.pinInput.value = pinValue;
         const dots = el.pinDots.querySelectorAll('.pin-dot');
@@ -527,6 +559,8 @@
         const pin = pinValue.trim();
         if (!pin) {
           setPinError('กรุณากรอกรหัส PIN 4 หลัก');
+          MesatiUI.haptic('error');
+          triggerPinShake();
           return;
         }
 
@@ -542,6 +576,7 @@
           });
 
           if (data.status === 'success') {
+            MesatiUI.haptic('success');
             const slipsList = Array.isArray(data.slips) && data.slips.length > 0
               ? data.slips
               : (data.slip ? [data.slip] : []);
@@ -555,12 +590,15 @@
             }
             MesatiUI.showToast('ปลดล็อกสลิปเงินเดือนเรียบร้อยแล้ว', 'success', 3000);
           } else {
+            MesatiUI.haptic('error');
             setPinError(data.message || 'รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+            triggerPinShake();
             pinValue = '';
             el.pinInput.value = '';
             el.pinDots.querySelectorAll('.pin-dot').forEach(function (d) { d.classList.remove('is-filled'); });
           }
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเพื่อตรวจสอบ PIN ได้ กรุณาลองใหม่อีกครั้ง', 'error');
         } finally {
           isVerifying = false;
@@ -659,8 +697,10 @@
 
         try {
           await liff.sendMessages([flexMsg]);
+          MesatiUI.haptic('success');
           MesatiUI.showToast('ส่งการ์ดสลิปเงินเดือนเข้าแชท LINE เรียบร้อยแล้ว', 'success');
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถส่งการ์ดเข้าแชทได้ กรุณาตรวจสอบสิทธิ์การส่งข้อความใน LINE', 'error', 5000);
         } finally {
           isSendingLine = false;
@@ -721,6 +761,7 @@
         el.pinKeypad.addEventListener('click', function (e) {
           const btn = e.target.closest('button');
           if (!btn || btn.disabled) return;
+          MesatiUI.haptic('light');
           const digit = btn.getAttribute('data-digit');
           const action = btn.getAttribute('data-pin-action');
           if (digit !== null) appendPin(digit);
@@ -741,6 +782,7 @@
         });
 
         el.btnPrivacy.addEventListener('click', function () {
+          MesatiUI.haptic('light');
           isAmountHidden = !isAmountHidden;
           updatePrivacyToggleUi();
           if (currentSlipData) renderSlipData(currentSlipData);

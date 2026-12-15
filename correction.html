@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
   <title>MESATI — แจ้งแก้ไขข้อมูลเวลาทำงาน</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css">
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/app.min.css?v=20261215">
+  <link rel="stylesheet" href="css/tokens.css?v=20261215">
+  <link rel="stylesheet" href="css/components.css?v=20261215">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/liff-session.js"></script>
+  <script src="js/config.js?v=20261215"></script>
+  <script src="js/ui.js?v=20261215"></script>
+  <script src="js/liff-session.js?v=20261215"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -42,7 +43,7 @@
     <!-- ฟอร์มแจ้งแก้ไขเวลา -->
     <section aria-labelledby="corr-form-heading" class="ms-card ms-card-accent">
       <div class="ms-section-title">
-        <h2 id="corr-form-heading" class="text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
+        <h2 id="corr-form-heading" class="ms-heading text-base font-semibold text-brand-ink flex items-center gap-2 m-0">
           <span id="icon-corr-form" class="text-brand-primary inline-flex"></span>
           <span>สร้างคำร้องขอแก้ไขเวลาทำงาน</span>
         </h2>
@@ -106,7 +107,7 @@
     <!-- ประวัติคำร้องขอแก้ไขเวลา -->
     <section aria-labelledby="corr-history-heading" class="ms-card">
       <div class="ms-section-title">
-        <h2 id="corr-history-heading" class="text-base font-semibold text-brand-ink m-0">สถานะคำร้องของคุณ</h2>
+        <h2 id="corr-history-heading" class="ms-heading text-base font-semibold text-brand-ink m-0">สถานะคำร้องของคุณ</h2>
         <button type="button" id="btn-refresh-corr" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft" disabled>
           <span id="icon-refresh-corr" class="inline-flex text-brand-primary"></span>
           <span>รีเฟรช</span>
@@ -357,6 +358,7 @@
 
         if (firstInvalid) {
           firstInvalid.focus();
+          MesatiUI.haptic('error');
           MesatiUI.showToast('กรุณาตรวจสอบข้อมูลในช่องที่ทำเครื่องหมายให้ครบถ้วน', 'warning');
           return;
         }
@@ -380,6 +382,7 @@
           });
 
           if (data.status === 'success') {
+            MesatiUI.haptic('success');
             if (window.liff && liff.isInClient()) {
               try {
                 if (data.flexMessage) {
@@ -397,9 +400,11 @@
             clearFieldError(el.corrReason, el.corrReasonError);
             await loadCorrections(false);
           } else {
+            MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ส่งคำร้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
           }
         } catch (err) {
+          MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง', 'error');
         } finally {
           isSubmitting = false;
@@ -427,6 +432,7 @@
         el.typeSegmented.addEventListener('click', function (e) {
           const btn = e.target.closest('[data-corr-type]');
           if (!btn) return;
+          MesatiUI.haptic('light');
           setCorrectionType(btn.getAttribute('data-corr-type'));
         });
 
