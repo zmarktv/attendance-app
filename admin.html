@@ -2100,7 +2100,7 @@
                 ` : ''}
                 <div class="min-w-0 space-y-1">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-bold text-brand-ink text-sm">${UI.escapeHtml(item.name)}</span>
+                    <span class="font-bold text-brand-ink text-sm">${UI.escapeHtml((() => { const e = state.allEmployees.find(x => x.empId === item.empId); return (e && e.nickname) ? `${item.name} (${e.nickname})` : item.name; })())}</span>
                     <span class="ms-badge ms-badge-neutral font-mono">${UI.escapeHtml(item.empId)}</span>
                     ${typeBadge}
                     <span class="text-xs text-brand-muted font-mono">#${UI.escapeHtml(item.id)}</span>
@@ -2487,7 +2487,7 @@
 
           return {
             empId: emp.empId,
-            name: emp.name || '-',
+            name: emp.nickname ? `${emp.name || '-'} (${emp.nickname})` : (emp.name || '-'),
             department: emp.department || 'General',
             role: emp.role || 'Staff',
             scheduledDays,
@@ -2878,24 +2878,24 @@
           document.getElementById('emp-original-id').value = emp.empId;
           document.getElementById('emp-id-input').value = emp.empId;
           document.getElementById('emp-name-input').value = emp.name || '';
+          document.getElementById('emp-nickname-input').value = emp.nickname || '';
           document.getElementById('emp-dept-input').value = emp.department || 'General';
           document.getElementById('emp-role-input').value = emp.role || 'Staff';
           document.getElementById('emp-startdate-input').value = emp.startDate || '';
           document.getElementById('emp-pin-input').value = emp.pin || '1234';
           document.getElementById('emp-salary-input').value = emp.baseSalary ?? 18000;
-          document.getElementById('emp-allowance-input').value = emp.allowance ?? 0;
           if (title) title.textContent = `แก้ไขข้อมูลพนักงาน: ${emp.empId}`;
           if (saveBtnText) saveBtnText.textContent = 'อัปเดตข้อมูลพนักงาน';
         } else {
           document.getElementById('emp-original-id').value = '';
           document.getElementById('emp-id-input').value = '';
           document.getElementById('emp-name-input').value = '';
+          document.getElementById('emp-nickname-input').value = '';
           document.getElementById('emp-dept-input').value = 'General';
           document.getElementById('emp-role-input').value = 'Staff';
           document.getElementById('emp-startdate-input').value = '';
           document.getElementById('emp-pin-input').value = '1234';
           document.getElementById('emp-salary-input').value = '18000';
-          document.getElementById('emp-allowance-input').value = '0';
           if (title) title.textContent = 'เพิ่มพนักงานใหม่เข้าระบบ';
           if (saveBtnText) saveBtnText.textContent = 'บันทึกข้อมูลพนักงาน';
         }
@@ -2943,12 +2943,12 @@
         const originalEmpId = document.getElementById('emp-original-id').value.trim();
         const empId = document.getElementById('emp-id-input').value.trim().toUpperCase();
         const name = document.getElementById('emp-name-input').value.trim();
+        const nickname = document.getElementById('emp-nickname-input').value.trim();
         const department = document.getElementById('emp-dept-input').value.trim() || 'General';
         const role = document.getElementById('emp-role-input').value;
         const startDate = document.getElementById('emp-startdate-input').value;
         const pin = document.getElementById('emp-pin-input').value.trim() || '1234';
         const baseSalary = Number(document.getElementById('emp-salary-input').value || 0);
-        const allowance = Number(document.getElementById('emp-allowance-input').value || 0);
 
         if (!empId || !name) {
           if (UI && UI.haptic) UI.haptic('error');
@@ -2964,12 +2964,12 @@
             originalEmpId: originalEmpId || empId,
             empId,
             name,
+            nickname,
             department,
             role,
             startDate,
             pin,
-            baseSalary,
-            allowance
+            baseSalary
           });
           if (data.status === 'success') {
             if (UI && UI.haptic) UI.haptic('success');
@@ -3046,7 +3046,7 @@
         const filtered = state.allEmployees.filter(emp => {
           if (roleFilter !== 'ALL' && (emp.role || 'Staff') !== roleFilter) return false;
           if (kw) {
-            const hay = `${emp.empId} ${emp.name} ${emp.department || ''} ${emp.role || ''}`.toLowerCase();
+            const hay = `${emp.empId} ${emp.name} ${emp.nickname || ''} ${emp.department || ''} ${emp.role || ''}`.toLowerCase();
             if (!hay.includes(kw)) return false;
           }
           return true;
@@ -3070,6 +3070,7 @@
         tbody.innerHTML = employees.map(emp => {
           const salaryText = UI.formatCurrency(emp.baseSalary ?? 18000, { decimals: 0 });
           const isAdmin = String(emp.role || '').toLowerCase().includes('admin');
+          const displayName = emp.nickname ? `${emp.name} (${emp.nickname})` : emp.name;
           const tenureLabel = (emp.tenure && emp.tenure.label)
             ? emp.tenure.label
             : (emp.startDate ? emp.startDate : 'ยังไม่ระบุวันเริ่มงาน');
@@ -3084,7 +3085,7 @@
           return `
             <tr>
               <td class="font-mono font-bold text-brand-ink">${UI.escapeHtml(emp.empId)}</td>
-              <td class="font-medium text-brand-ink">${UI.escapeHtml(emp.name)}</td>
+              <td class="font-medium text-brand-ink">${UI.escapeHtml(displayName)}</td>
               <td class="text-brand-sub">${UI.escapeHtml(emp.department || 'General')}</td>
               <td>
                 <span class="ms-badge ${isAdmin ? 'ms-badge-info' : 'ms-badge-neutral'}">${UI.escapeHtml(emp.role || 'Staff')}</span>
@@ -3953,10 +3954,11 @@
           const sess = await Session.init({ fetchUserInfo: true, loginIfNeeded: false });
           if (sess && sess.emp) {
             const role = sess.emp.role || 'Staff';
-            if (sessionLabel) sessionLabel.textContent = `${sess.emp.name} (${role})`;
+            const sessDisplay = sess.emp.nickname ? `${sess.emp.name} (${sess.emp.nickname})` : sess.emp.name;
+            if (sessionLabel) sessionLabel.textContent = `${sessDisplay} (${role})`;
             const isAdminRole = /admin/i.test(role);
             if (!isAdminRole && roleBanner && roleBannerText) {
-              roleBannerText.textContent = `เข้าสู่ระบบด้วยบัญชี ${sess.emp.name} (สิทธิ์: ${role}): บางฟังก์ชันสำหรับผู้ดูแลระบบเท่านั้น`;
+              roleBannerText.textContent = `เข้าสู่ระบบด้วยบัญชี ${sessDisplay} (สิทธิ์: ${role}): บางฟังก์ชันสำหรับผู้ดูแลระบบเท่านั้น`;
               roleBanner.classList.remove('hidden');
             }
           } else if (sess && sess.profile && sess.profile.displayName) {

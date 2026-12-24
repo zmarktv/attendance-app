@@ -2199,6 +2199,20 @@ function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
 // 1. ข้อมูลพนักงาน การจัดการหลังบ้าน & การผูกบัญชี LINE (Employees)
 // ============================================================================
 
+function formatEmpDisplayName(name, nickname) {
+  const n = String(name || "").trim();
+  const nick = String(nickname || "").trim();
+  return nick ? (n + " (" + nick + ")") : n;
+}
+
+function getFormattedEmployeeName(empId, fallbackName, nicknameOpt) {
+  const nickDirect = String(nicknameOpt || "").trim();
+  if (nickDirect) return formatEmpDisplayName(fallbackName || empId, nickDirect);
+  const emp = empId ? findEmployeeByEmpId(empId) : null;
+  if (emp) return formatEmpDisplayName(emp.name || fallbackName || empId, emp.nickname);
+  return String(fallbackName || empId || "-").trim();
+}
+
 function findEmployeeByUserId(userId) {
   if (!userId) return null;
   const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
@@ -2207,11 +2221,15 @@ function findEmployeeByUserId(userId) {
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === String(userId).trim()) {
       const startDate = formatSheetDateISO(rows[i][8]);
+      const name = String(rows[i][2]).trim();
+      const nickname = String(rows[i][13] || "").trim();
       return {
         rowIndex: i + 1,
         userId: String(rows[i][0]).trim(),
         empId: String(rows[i][1]).trim(),
-        name: String(rows[i][2]).trim(),
+        name: name,
+        nickname: nickname,
+        displayName: formatEmpDisplayName(name, nickname),
         role: String(rows[i][3] || "Employee").trim(),
         pin: String(rows[i][4] || "1234").replace(/^'/, "").trim(),
         baseSalary: Number(rows[i][5] || 18000),
@@ -2235,10 +2253,14 @@ function findEmployeeByEmpId(empId) {
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
+      const name = String(rows[i][2]).trim();
+      const nickname = String(rows[i][13] || "").trim();
       return {
         userId: String(rows[i][0] || "").trim(),
         empId: String(rows[i][1]).trim(),
-        name: String(rows[i][2]).trim(),
+        name: name,
+        nickname: nickname,
+        displayName: formatEmpDisplayName(name, nickname),
         role: String(rows[i][3] || "Employee").trim(),
         department: String(rows[i][7] || "General").trim(),
         startDate: formatSheetDateISO(rows[i][8]),
@@ -2263,6 +2285,8 @@ function handleGetUserInfo(userId, branch) {
     emp: {
       empId: emp.empId,
       name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: emp.displayName || emp.name,
       role: emp.role,
       department: emp.department,
       startDate: emp.startDate,
@@ -2314,11 +2338,13 @@ function handleSaveEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   const originalEmpId = String(body.originalEmpId || empId).trim().toUpperCase();
   const name = String(body.name || "").trim();
+  const nickname = String(body.nickname || "").trim();
   const department = String(body.department || "General").trim();
   const role = String(body.role || "Employee").trim();
   const pin = String(body.pin || "1234").trim();
   const baseSalary = Number(body.baseSalary || 0);
-  const allowance = Number(body.allowance || 0);
+  const hasAllowance = body.allowance !== undefined && body.allowance !== null && body.allowance !== "";
+  const allowance = hasAllowance ? Number(body.allowance) : 0;
   const startDate = String(body.startDate || "").trim();
   const empStatus = String(body.empStatus || body.status || "Active").trim();
 
@@ -2348,34 +2374,36 @@ function handleSaveEmployee(body) {
       const existingStartDate = formatSheetDateISO(existingRow[8]);
       const finalStartDate = startDate || existingStartDate;
       const finalStatus = String(body.empStatus || existingRow[9] || "Active").trim();
+      const finalAllowance = hasAllowance ? allowance : Number(existingRow[6] || 0);
       const balP = existingRow[10] !== "" && existingRow[10] !== undefined ? Number(existingRow[10]) : rules.personalQuota;
       const balS = existingRow[11] !== "" && existingRow[11] !== undefined ? Number(existingRow[11]) : rules.sickQuota;
       const balA = existingRow[12] !== "" && existingRow[12] !== undefined ? Number(existingRow[12]) : rules.annualQuota;
 
-      sheet.getRange(targetRowIndex, 1, 1, 13).setValues([[
+      sheet.getRange(targetRowIndex, 1, 1, 14).setValues([[
         existingUserId,
         empId,
         name,
         role,
         "'" + pin,
         baseSalary,
-        allowance,
+        finalAllowance,
         department,
         finalStartDate ? ("'" + finalStartDate) : "",
         finalStatus,
         balP,
         balS,
-        balA
+        balA,
+        nickname
       ]]);
-      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(name, nickname) + ") เรียบร้อยแล้ว" };
     }
 
     sheet.appendRow([
       "", empId, name, role, "'" + pin, baseSalary, allowance, department,
       startDate ? ("'" + startDate) : "", empStatus,
-      rules.personalQuota, rules.sickQuota, rules.annualQuota
+      rules.personalQuota, rules.sickQuota, rules.annualQuota, nickname
     ]);
-    return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + name + ") เรียบร้อยแล้ว" };
+    return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + formatEmpDisplayName(name, nickname) + ") เรียบร้อยแล้ว" };
   } finally {
     lock.releaseLock();
   }
@@ -3433,9 +3461,10 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
   const titleText = isWfh ? "New WFH Request" : "Attendance Correction";
   const status = reqInfo.status || "Pending";
 
+  const empDisplay = getFormattedEmployeeName(reqInfo.empId, reqInfo.name, reqInfo.nickname);
   const detailRows = [
     { label: "เลขที่คำขอ", value: "#" + reqInfo.reqId },
-    { label: "พนักงาน", value: (reqInfo.name || reqInfo.empId) + " (" + reqInfo.empId + ")" },
+    { label: "พนักงาน", value: empDisplay + " [" + reqInfo.empId + "]" },
     { label: "แผนก", value: reqInfo.department || "Production" },
     { label: "ประเภทคำร้อง", value: reqInfo.reqType || "-" },
     { label: "วันที่", value: formatThaiFullDate(reqInfo.targetDate, reqInfo.targetDate) },
@@ -3730,9 +3759,10 @@ function notifyAdminsCancelLeaveRequest(leaveInfo) {
   const adminIds = getAdminLineUserIds();
   if (adminIds.length === 0 || !getLineAccessToken()) return 0;
 
+  const empDisplay = getFormattedEmployeeName(leaveInfo.empId, leaveInfo.name, leaveInfo.nickname);
   const detailRows = [
     { label: "เลขที่คำขอ", value: "#" + leaveInfo.leaveId },
-    { label: "พนักงาน", value: (leaveInfo.name || leaveInfo.empId) + " (" + leaveInfo.empId + ")" },
+    { label: "พนักงาน", value: empDisplay + " [" + leaveInfo.empId + "]" },
     { label: "แผนก", value: leaveInfo.department || "Production" },
     { label: "ประเภทการลา", value: "ขอยกเลิก " + (leaveInfo.leaveType || "-") },
     { label: "วันที่ลา", value: formatThaiFullDate(leaveInfo.startDate, leaveInfo.endDate) }
@@ -4105,7 +4135,8 @@ function handleGetAdminData() {
       allowance: Number(empRows[i][6] || 0),
       department: String(empRows[i][7] || "General").trim(),
       startDate: startDate,
-      tenure: calculateEmployeeTenure(startDate)
+      tenure: calculateEmployeeTenure(startDate),
+      nickname: String(empRows[i][13] || "").trim()
     });
   }
 
