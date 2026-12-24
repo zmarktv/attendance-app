@@ -2566,7 +2566,7 @@ function countWorkingDaysInYear(startIso, endIso, targetYear) {
 }
 
 function validateAnnualLeaveAdvanceNotice(startDateIso, minAdvanceDays) {
-  const reqDays = Math.max(0, Number(minAdvanceDays !== undefined ? minAdvanceDays : 30));
+  const reqDays = Math.max(0, Number(minAdvanceDays !== undefined ? minAdvanceDays : 21));
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const minAllowedDateIso = addDaysToIso(todayIso, reqDays);
 
@@ -3845,7 +3845,7 @@ function handleSubmitLeave(body) {
 
   let exceptionTag = "";
   if (leaveType === "ลาพักร้อน") {
-    const minAdv = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 30);
+    const minAdv = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 21);
     const advCheck = validateAnnualLeaveAdvanceNotice(startDate, minAdv);
     if (!advCheck.valid) {
       const hasSpecialException = Boolean(body.specialException) || reason.indexOf("[ข้อยกเว้น:") !== -1;

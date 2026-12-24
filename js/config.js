@@ -58,7 +58,7 @@ const CONFIG = {
     "ลาป่วย": 30,
     "ลาพักร้อน": 6
   },
-  ANNUAL_LEAVE_MIN_ADVANCE_DAYS: 30,
+  ANNUAL_LEAVE_MIN_ADVANCE_DAYS: 21,
 
   // 💬 ชุดข้อความตอบกลับอัตโนมัติ (Section 05 & 18: Smart Messaging)
   SMART_MESSAGES: {
