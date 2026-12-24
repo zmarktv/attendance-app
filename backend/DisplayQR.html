@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f4f6f8; }
+    .card { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; }
+    #qrcode { margin: 20px auto; display: flex; justify-content: center; }
+    .timer { color: #e74c3c; font-weight: bold; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>สแกนผ่าน LINE เพื่อลงเวลา</h2>
+    <div id="qrcode"></div>
+    <p class="timer">รีเฟรชอัตโนมัติใน <span id="countdown">30</span> วินาที</p>
+  </div>
+
+  <script>
+    const BRANCH = "Main_Branch"; // เปลี่ยนชื่อสาขาได้ตรงนี้
+    let timeLeft = 30;
+    let qrCodeObj = new QRCode(document.getElementById("qrcode"), { width: 260, height: 260 });
+
+    function refreshQR() {
+      google.script.run.withSuccessHandler(function(res) {
+        qrCodeObj.clear();
+        qrCodeObj.makeCode(res.url);
+        timeLeft = 30;
+      }).generateNewToken(BRANCH);
+    }
+
+    refreshQR();
+    setInterval(() => {
+      timeLeft--;
+      document.getElementById("countdown").innerText = timeLeft;
+      if (timeLeft <= 0) refreshQR();
+    }, 1000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: sans-serif; padding: 20px; text-align: center; background: #f9f9f9; }
+    .btn { width: 100%; padding: 16px; margin: 10px 0; font-size: 18px; border: none; border-radius: 12px; color: white; cursor: pointer; font-weight: bold; }
+    .btn-in { background: #06C755; }
+    .btn-out { background: #e74c3c; }
+    input { width: 90%; padding: 12px; font-size: 16px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 8px; }
+    #bind-box { display: none; margin-top: 20px; background: #fff; padding: 15px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <h2>สวัสดี, <?= displayName ?></h2>
+  
+  <div id="bind-box">
+    <p>⚠️ กรุณากรอกรหัสพนักงานเพื่อผูกกับ LINE นี้ (ทำครั้งแรกครั้งเดียว)</p>
+    <input type="text" id="empIdInput" placeholder="เช่น EMP01">
+  </div>
+
+  <div id="action-buttons">
+    <button class="btn btn-in" onclick="sendData('เข้างาน')">🟢 ลงเวลาเข้างาน</button>
+    <button class="btn btn-out" onclick="sendData('ออกงาน')">🔴 ลงเวลาออกงาน</button>
+  </div>
+
+  <p id="status" style="margin-top:20px; font-size:16px; white-space: pre-line;"></p>
+
+  <script>
+    const userId = "<?= userId ?>";
+    const token = "<?= token ?>";
+
+    function sendData(type) {
+      document.getElementById("status").innerText = "⏳ กำลังบันทึกข้อมูล...";
+      document.getElementById("action-buttons").style.display = "none";
+      const empIdInput = document.getElementById("empIdInput").value.trim();
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res.status === 'need_bind') {
+            document.getElementById("bind-box").style.display = "block";
+            document.getElementById("action-buttons").style.display = "block";
+            document.getElementById("status").innerText = res.message;
+          } else {
+            document.getElementById("status").innerText = res.message;
+          }
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById("status").innerText = "❌ บันทึกไม่สำเร็จ: " + err.message;
+          document.getElementById("action-buttons").style.display = "block";
+        })
+        .submitAttendance({ userId, token, type, empIdInput });
+    }
+  </script>
+</body>
+</html>
