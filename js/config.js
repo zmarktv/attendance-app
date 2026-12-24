@@ -52,12 +52,13 @@ const CONFIG = {
     PUSH_TO_ADMINS: true
   },
 
-  // โควตาวันลาเริ่มต้นต่อปี (วัน) ตามตัวอย่าง Section 7.4
+  // โควตาวันลาเริ่มต้นต่อปี (วัน)
   LEAVE_QUOTA: {
-    "ลากิจ": 5,
+    "ลากิจ": 7,
     "ลาป่วย": 30,
-    "ลาพักร้อน": 10
+    "ลาพักร้อน": 6
   },
+  ANNUAL_LEAVE_MIN_ADVANCE_DAYS: 21,
 
   // 💬 ชุดข้อความตอบกลับอัตโนมัติ (Section 05 & 18: Smart Messaging)
   SMART_MESSAGES: {
