@@ -913,8 +913,8 @@
           currentUserId = session.userId || '';
           if (session.emp) {
             currentEmp = session.emp;
-            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums';
-            el.empBadge.textContent = session.emp.empId || 'พนักงาน';
+            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
+            el.empBadge.textContent = (session.emp.empId || 'พนักงาน') + (session.emp.department ? (' · ' + session.emp.department) : '');
             el.empSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
           }
 

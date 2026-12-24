@@ -173,7 +173,7 @@
             <span class="inline-block w-2 h-2 rounded-full bg-brand-primary shrink-0" aria-hidden="true"></span>
             <span>MESATI Smart HR</span>
           </p>
-          <span id="emp-id-badge" class="hidden inline-block mt-0.5 text-xs font-semibold bg-brand-secondary/35 border border-brand-primary/50 text-brand-ink px-2.5 py-0.5 rounded-full"></span>
+          <span id="emp-id-badge" class="hidden inline-block mt-0.5 max-w-[180px] sm:max-w-[260px] truncate align-middle text-xs font-semibold bg-brand-secondary/35 border border-brand-primary/50 text-brand-ink px-2.5 py-0.5 rounded-full"></span>
         </div>
       </div>
 
@@ -1385,7 +1385,9 @@
         setAvatar(profile.pictureUrl, session.emp.name || profile.displayName);
 
         const badge = document.getElementById('emp-id-badge');
-        badge.textContent = (session.emp.empId || '') + ' • ' + (session.emp.role || 'Employee');
+        const deptLabel = String(session.emp.department || '').trim();
+        badge.textContent = (session.emp.empId || '') + (deptLabel ? (' · ' + deptLabel) : '');
+        badge.title = badge.textContent;
         badge.classList.remove('hidden');
 
         const roleLower = String(session.emp.role || '').toLowerCase();
