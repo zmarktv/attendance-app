@@ -182,13 +182,17 @@
       let currentQuota = null;
       let currentEligibility = {};
       let currentTenure = null;
+      let annualAdvanceRule = {
+        minAdvanceDays: (window.APP_CONFIG && window.APP_CONFIG.ANNUAL_LEAVE_MIN_ADVANCE_DAYS) || 21,
+        minAllowedDateIso: ''
+      };
       let isSessionReady = false;
       let isSubmitting = false;
 
       const DEFAULT_MAX_QUOTA = (window.APP_CONFIG && window.APP_CONFIG.LEAVE_QUOTA) || {
-        'ลากิจ': 5,
+        'ลากิจ': 7,
         'ลาป่วย': 30,
-        'ลาพักร้อน': 10
+        'ลาพักร้อน': 6
       };
 
       const el = {
@@ -221,6 +225,44 @@
         historyList: document.getElementById('leave-history-list')
       };
 
+      function getBangkokIsoDate(offsetDays) {
+        const now = new Date();
+        const bkkStr = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Bangkok',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(now);
+        const parts = bkkStr.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1, parts[2] + Number(offsetDays || 0));
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + d;
+      }
+
+      function checkAnnualAdvanceRule() {
+        const selectedType = el.leaveType.value;
+        if (selectedType !== 'ลาพักร้อน') {
+          el.startDate.min = '';
+          return { valid: true };
+        }
+        const minDays = Number(annualAdvanceRule.minAdvanceDays !== undefined ? annualAdvanceRule.minAdvanceDays : 21);
+        const minAllowed = annualAdvanceRule.minAllowedDateIso || getBangkokIsoDate(minDays);
+        el.startDate.min = minAllowed;
+
+        const chosenStart = el.startDate.value;
+        if (chosenStart && chosenStart < minAllowed) {
+          return {
+            valid: false,
+            minDays: minDays,
+            minAllowed: minAllowed,
+            message: 'ลาพักร้อนต้องยื่นล่วงหน้าอย่างน้อย ' + minDays + ' วัน (3 สัปดาห์) — สามารถเลือกวันลาได้ตั้งแต่วันที่ ' + MesatiUI.formatThaiDate(minAllowed) + ' เป็นต้นไป'
+          };
+        }
+        return { valid: true, minDays: minDays, minAllowed: minAllowed };
+      }
+
       function mountStaticIcons() {
         el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
         document.getElementById('icon-quota-heading').innerHTML = MesatiUI.icon('calendar', 'w-4 h-4');
@@ -234,9 +276,14 @@
       function updateLeaveEligibilityUI() {
         const selectedType = el.leaveType.value;
         const elig = currentEligibility ? currentEligibility[selectedType] : null;
+        const advCheck = checkAnnualAdvanceRule();
 
         if (elig && elig.eligible === false) {
           el.eligibilityWarningText.textContent = 'ไม่สามารถยื่น' + selectedType + 'ได้: ' + (elig.reason || '');
+          el.eligibilityWarningBox.classList.remove('hidden');
+          el.submitBtn.disabled = true;
+        } else if (!advCheck.valid) {
+          el.eligibilityWarningText.textContent = advCheck.message;
           el.eligibilityWarningBox.classList.remove('hidden');
           el.submitBtn.disabled = true;
         } else {
@@ -523,6 +570,9 @@
             el.tenureBanner.classList.add('hidden');
           }
 
+          if (data.annualAdvanceRule) {
+            annualAdvanceRule = data.annualAdvanceRule;
+          }
           currentEligibility = data.eligibility || {};
           renderQuotaCards(data.quota || {}, data.baseQuota || null, currentEligibility);
           updateLeaveEligibilityUI();
@@ -673,6 +723,14 @@
           MesatiUI.showToast('ไม่สามารถยื่น' + leaveType + 'ได้: ' + (elig.reason || ''), 'warning');
           return;
         }
+        const advCheck = checkAnnualAdvanceRule();
+        if (!advCheck.valid) {
+          updateLeaveEligibilityUI();
+          setFieldError(el.startDate, el.startDateError, advCheck.message);
+          el.startDate.focus();
+          MesatiUI.showToast(advCheck.message, 'warning');
+          return;
+        }
         const duration = el.leaveDuration.value;
         const startDate = el.startDate.value;
         const endDate = (duration === 'เต็มวัน') ? el.endDate.value : startDate;
@@ -785,8 +843,14 @@
           calculateDays();
           updateLeaveEligibilityUI();
         });
-        el.startDate.addEventListener('change', calculateDays);
-        el.endDate.addEventListener('change', calculateDays);
+        el.startDate.addEventListener('change', function () {
+          calculateDays();
+          updateLeaveEligibilityUI();
+        });
+        el.endDate.addEventListener('change', function () {
+          calculateDays();
+          updateLeaveEligibilityUI();
+        });
         el.reason.addEventListener('input', function () {
           clearFieldError(el.reason, el.reasonError);
         });

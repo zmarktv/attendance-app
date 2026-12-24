@@ -47,9 +47,9 @@ const MONTHLY_SUMMARY_HEADERS = [
 
 // สิทธิ์วันลาเริ่มต้นตามตัวอย่าง Section 7.4
 const DEFAULT_QUOTA = {
-  "ลากิจ": 5,
+  "ลากิจ": 7,
   "ลาป่วย": 30,
-  "ลาพักร้อน": 10
+  "ลาพักร้อน": 6
 };
 
 const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -1742,12 +1742,14 @@ function handleSendRichMenuCard(body) {
 
 function getSystemSettings() {
   const props = PropertiesService.getScriptProperties();
+  const propAdv = props.getProperty("ANNUAL_LEAVE_MIN_ADVANCE_DAYS");
   const cfg = {
     WORK_START: SCHEDULE_RULES.WORK_START.slice(0, 5),
     GRACE_PERIOD_END: SCHEDULE_RULES.GRACE_UNTIL.slice(0, 5),
     EARLY_BIRD_END: SCHEDULE_RULES.EARLY_BIRD_BEFORE.slice(0, 5),
     WORK_END: (SCHEDULE_RULES.WORK_END || "18:00:00").slice(0, 5),
     EXTRA_EFFORT_START: SCHEDULE_RULES.EXTRA_EFFORT_FROM.slice(0, 5),
+    ANNUAL_LEAVE_MIN_ADVANCE_DAYS: (propAdv !== null && propAdv !== "" && !isNaN(Number(propAdv))) ? Math.max(0, Number(propAdv)) : 21,
     LINE_ACCESS_TOKEN: props.getProperty("LINE_CHANNEL_ACCESS_TOKEN") || "",
     ADMIN_TARGET_ID: props.getProperty("ADMIN_TARGET_ID") || ""
   };
@@ -1764,6 +1766,7 @@ function getSystemSettings() {
       else if (k === "EARLY_BIRD_END" || k === "EARLY_BIRD_BEFORE") cfg.EARLY_BIRD_END = v;
       else if (k === "WORK_END" || k === "EARLY_OUT_BEFORE") cfg.WORK_END = v;
       else if (k === "EXTRA_EFFORT_START" || k === "EXTRA_EFFORT_FROM") cfg.EXTRA_EFFORT_START = v;
+      else if (k === "ANNUAL_LEAVE_MIN_ADVANCE_DAYS" && !isNaN(Number(v))) cfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS = Math.max(0, Number(v));
       else if (k === "LINE_ACCESS_TOKEN" || k === "LINE_CHANNEL_ACCESS_TOKEN") cfg.LINE_ACCESS_TOKEN = v;
       else if (k === "ADMIN_TARGET_ID") cfg.ADMIN_TARGET_ID = v;
     }
@@ -2457,13 +2460,15 @@ function calculateEmployeeTenure(startDateIso) {
 }
 
 function getLeaveRules() {
+  const sysCfg = getSystemSettings();
   const defaults = {
     annualMinMonths: 12,
+    annualMinAdvanceDays: sysCfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS,
     personalMinMonths: 0,
     sickMinMonths: 0,
-    personalQuota: DEFAULT_QUOTA["ลากิจ"] !== undefined ? DEFAULT_QUOTA["ลากิจ"] : 5,
+    personalQuota: DEFAULT_QUOTA["ลากิจ"] !== undefined ? DEFAULT_QUOTA["ลากิจ"] : 7,
     sickQuota: DEFAULT_QUOTA["ลาป่วย"] !== undefined ? DEFAULT_QUOTA["ลาป่วย"] : 30,
-    annualQuota: DEFAULT_QUOTA["ลาพักร้อน"] !== undefined ? DEFAULT_QUOTA["ลาพักร้อน"] : 10
+    annualQuota: DEFAULT_QUOTA["ลาพักร้อน"] !== undefined ? DEFAULT_QUOTA["ลาพักร้อน"] : 6
   };
   try {
     const raw = PropertiesService.getScriptProperties().getProperty("LEAVE_RULES_JSON");
@@ -2471,6 +2476,7 @@ function getLeaveRules() {
     const parsed = JSON.parse(raw);
     return {
       annualMinMonths: parsed.annualMinMonths !== undefined ? Number(parsed.annualMinMonths) : defaults.annualMinMonths,
+      annualMinAdvanceDays: sysCfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS,
       personalMinMonths: parsed.personalMinMonths !== undefined ? Number(parsed.personalMinMonths) : defaults.personalMinMonths,
       sickMinMonths: parsed.sickMinMonths !== undefined ? Number(parsed.sickMinMonths) : defaults.sickMinMonths,
       personalQuota: parsed.personalQuota !== undefined ? Number(parsed.personalQuota) : defaults.personalQuota,
@@ -2483,19 +2489,80 @@ function getLeaveRules() {
 }
 
 function handleSaveLeaveRules(body) {
+  if (body.annualMinAdvanceDays !== undefined) {
+    PropertiesService.getScriptProperties().setProperty(
+      "ANNUAL_LEAVE_MIN_ADVANCE_DAYS",
+      String(Math.max(0, Number(body.annualMinAdvanceDays)))
+    );
+  }
+  const sysCfg = getSystemSettings();
   const rules = {
     annualMinMonths: Math.max(0, Number(body.annualMinMonths !== undefined ? body.annualMinMonths : 12)),
+    annualMinAdvanceDays: sysCfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS,
     personalMinMonths: Math.max(0, Number(body.personalMinMonths !== undefined ? body.personalMinMonths : 0)),
     sickMinMonths: Math.max(0, Number(body.sickMinMonths !== undefined ? body.sickMinMonths : 0)),
-    personalQuota: Math.max(0, Number(body.personalQuota !== undefined ? body.personalQuota : 5)),
+    personalQuota: Math.max(0, Number(body.personalQuota !== undefined ? body.personalQuota : 7)),
     sickQuota: Math.max(0, Number(body.sickQuota !== undefined ? body.sickQuota : 30)),
-    annualQuota: Math.max(0, Number(body.annualQuota !== undefined ? body.annualQuota : 10))
+    annualQuota: Math.max(0, Number(body.annualQuota !== undefined ? body.annualQuota : 6))
   };
   PropertiesService.getScriptProperties().setProperty("LEAVE_RULES_JSON", JSON.stringify(rules));
   return {
     status: "success",
     message: "บันทึกเงื่อนไขสิทธิ์การลาและโควตาเรียบร้อยแล้ว",
     leaveRules: rules
+  };
+}
+
+function addDaysToIso(isoDate, daysToAdd) {
+  const parts = String(isoDate || "").split("-").map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return "";
+  const dt = new Date(parts[0], parts[1] - 1, parts[2] + Number(daysToAdd || 0), 12, 0, 0);
+  return Utilities.formatDate(dt, TIMEZONE, "yyyy-MM-dd");
+}
+
+function getAnnualQuotaByTenure(tenure, fallbackQuota) {
+  const base = Math.max(3, Math.min(12, Number(fallbackQuota || 6)));
+  if (!tenure || !tenure.startDate) return base;
+  const yrs = Number(tenure.years || 0);
+  if (yrs < 1) return Math.max(3, Math.min(12, base));
+  if (yrs === 1) return Math.max(3, Math.min(12, base));
+  if (yrs === 2) return Math.max(3, Math.min(12, Math.max(base, 8)));
+  if (yrs === 3) return Math.max(3, Math.min(12, Math.max(base, 10)));
+  return 12;
+}
+
+function validateAnnualLeaveAdvanceNotice(startDateIso, minAdvanceDays) {
+  const reqDays = Math.max(0, Number(minAdvanceDays !== undefined ? minAdvanceDays : 21));
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  const minAllowedDateIso = addDaysToIso(todayIso, reqDays);
+
+  const sParts = String(startDateIso || "").split("-").map(Number);
+  const tParts = todayIso.split("-").map(Number);
+  if (sParts.length !== 3 || tParts.length !== 3) {
+    return { valid: false, diffDays: 0, minAdvanceDays: reqDays, minAllowedDateIso: minAllowedDateIso, message: "รูปแบบวันที่ไม่ถูกต้อง" };
+  }
+
+  const sDate = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
+  const tDate = new Date(tParts[0], tParts[1] - 1, tParts[2], 12, 0, 0);
+  const diffDays = Math.round((sDate.getTime() - tDate.getTime()) / (24 * 60 * 60 * 1000));
+
+  if (diffDays < reqDays) {
+    return {
+      valid: false,
+      diffDays: diffDays,
+      minAdvanceDays: reqDays,
+      minAllowedDateIso: minAllowedDateIso,
+      todayIso: todayIso,
+      message: "ลาพักร้อนต้องยื่นล่วงหน้าอย่างน้อย " + reqDays + " วัน (3 สัปดาห์) — สามารถเลือกวันลาได้ตั้งแต่วันที่ " + formatThaiShortDate(minAllowedDateIso) + " เป็นต้นไป"
+    };
+  }
+
+  return {
+    valid: true,
+    diffDays: diffDays,
+    minAdvanceDays: reqDays,
+    minAllowedDateIso: minAllowedDateIso,
+    todayIso: todayIso
   };
 }
 
@@ -3658,13 +3725,18 @@ function handleGetLeaves(userId) {
 
   const rules = getLeaveRules();
   const eligInfo = evaluateLeaveEligibility(emp, rules);
+  const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
   const baseQuota = {
     "ลากิจ": Number(rules.personalQuota),
     "ลาป่วย": Number(rules.sickQuota),
-    "ลาพักร้อน": Number(rules.annualQuota)
+    "ลาพักร้อน": annualBase
   };
 
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  const minAdvanceDays = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 21);
+  const minAllowedDateIso = addDaysToIso(todayIso, minAdvanceDays);
+
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
   const rows = leaveSheet.getDataRange().getValues();
 
   const quota = Object.assign({}, baseQuota);
@@ -3702,6 +3774,11 @@ function handleGetLeaves(userId) {
     emp: { empId: emp.empId, name: emp.name, role: emp.role, department: emp.department, startDate: emp.startDate || "" },
     tenure: eligInfo.tenure,
     leaveRules: rules,
+    annualAdvanceRule: {
+      minAdvanceDays: minAdvanceDays,
+      todayIso: todayIso,
+      minAllowedDateIso: minAllowedDateIso
+    },
     eligibility: eligInfo.eligibility,
     baseQuota: baseQuota,
     quota: quota,
@@ -3728,6 +3805,13 @@ function handleSubmitLeave(body) {
   const typeElig = eligInfo.eligibility[leaveType];
   if (typeElig && !typeElig.eligible) {
     return { status: "error", message: "ไม่สามารถยื่น" + leaveType + "ได้: " + typeElig.reason };
+  }
+
+  if (leaveType === "ลาพักร้อน") {
+    const advCheck = validateAnnualLeaveAdvanceNotice(startDate, rules.annualMinAdvanceDays);
+    if (!advCheck.valid) {
+      return { status: "error", message: advCheck.message };
+    }
   }
 
   const lock = LockService.getScriptLock();
