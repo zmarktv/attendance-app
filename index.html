@@ -1381,7 +1381,8 @@
 
         cachedEmp = session.emp;
         cachedUserStats = session.stats || {};
-        document.getElementById('emp-name').textContent = session.emp.name || profile.displayName || 'พนักงาน';
+        const empFullDisplay = session.emp.displayName || (session.emp.nickname ? (session.emp.name + ' (' + session.emp.nickname + ')') : session.emp.name);
+        document.getElementById('emp-name').textContent = empFullDisplay || profile.displayName || 'พนักงาน';
         setAvatar(profile.pictureUrl, session.emp.name || profile.displayName);
 
         const badge = document.getElementById('emp-id-badge');

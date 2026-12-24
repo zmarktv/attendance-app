@@ -31,8 +31,8 @@ const SCHEDULE_RULES = {
 };
 
 const EMPLOYEES_HEADERS = [
-  "UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate",
-  "Status", "Personal_Leave_Bal", "Sick_Leave_Bal", "Annual_Leave_Bal"
+  "Line_User_ID", "EmpID", "Name", "Nickname", "Role", "PIN", "Salary", "Allowance",
+  "Department", "Start_Date", "Status", "Personal_Leave_Bal", "Sick_Leave_Bal", "Annual_Leave_Bal"
 ];
 
 const MONTHLY_LOG_HEADERS = [
@@ -82,9 +82,9 @@ function setupSheets() {
       sheet.appendRow(targetHeaders);
       sheet.setFrozenRows(1);
       if (sheetName === "Employees") {
-        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "Super Admin", "1234", 25000, 1500, "Management", "", "Active", 5, 30, 10]);
-        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "Project Leader", "1234", 20000, 1000, "Production", "", "Active", 5, 30, 10]);
-        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "Employee", "1234", 18000, 500, "Creative", "", "Active", 5, 30, 10]);
+        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "มาร์ค", "Super Admin", "1234", 25000, 0, "Management", "", "Active", 7, 30, 6]);
+        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "กาน", "Project Leader", "1234", 20000, 0, "Production", "", "Active", 7, 30, 6]);
+        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "พล", "Employee", "1234", 18000, 0, "Creative", "", "Active", 7, 30, 6]);
       }
     } else {
       // อัปเกรดหัวคอลัมน์ที่ขาดโดยไม่ลบข้อมูลเดิม
@@ -264,13 +264,13 @@ function getAppBaseUrl() {
 }
 
 function getAdminLineUserIds() {
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
+  const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
   const rows = sheet.getDataRange().getValues();
   const adminIds = [];
 
   for (let i = 1; i < rows.length; i++) {
     const uid = String(rows[i][0] || "").trim();
-    const role = String(rows[i][3] || "").trim().toLowerCase();
+    const role = String(rows[i][4] || "").trim().toLowerCase();
     if (uid && (role === "admin" || role === "super admin" || role === "hr") && adminIds.indexOf(uid) === -1) {
       adminIds.push(uid);
     }
@@ -1572,7 +1572,7 @@ function handleSendMissingCheckinReminders() {
   for (let i = 1; i < empRows.length; i++) {
     const userId = String(empRows[i][0] || "").trim();
     const empId = String(empRows[i][1] || "").trim();
-    const empStatus = String(empRows[i][9] || "Active").trim();
+    const empStatus = String(empRows[i][10] || "Active").trim();
     if (!userId || !empId) continue;
     if (empStatus && empStatus !== "Active") continue;
     if (hasRowToday[empId.toUpperCase()]) continue;
@@ -1749,7 +1749,7 @@ function getSystemSettings() {
     EARLY_BIRD_END: SCHEDULE_RULES.EARLY_BIRD_BEFORE.slice(0, 5),
     WORK_END: (SCHEDULE_RULES.WORK_END || "18:00:00").slice(0, 5),
     EXTRA_EFFORT_START: SCHEDULE_RULES.EXTRA_EFFORT_FROM.slice(0, 5),
-    ANNUAL_LEAVE_MIN_ADVANCE_DAYS: (propAdv !== null && propAdv !== "" && !isNaN(Number(propAdv))) ? Math.max(0, Number(propAdv)) : 30,
+    ANNUAL_LEAVE_MIN_ADVANCE_DAYS: (propAdv !== null && propAdv !== "" && !isNaN(Number(propAdv))) ? Math.max(0, Number(propAdv)) : 21,
     LINE_ACCESS_TOKEN: props.getProperty("LINE_CHANNEL_ACCESS_TOKEN") || "",
     ADMIN_TARGET_ID: props.getProperty("ADMIN_TARGET_ID") || ""
   };
@@ -2127,7 +2127,7 @@ function syncEmployeeLeaveBalances(empId) {
   const empRows = empSheet.getDataRange().getValues();
   for (let i = 1; i < empRows.length; i++) {
     if (String(empRows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
-      empSheet.getRange(i + 1, 11, 1, 3).setValues([[quota["ลากิจ"], quota["ลาป่วย"], quota["ลาพักร้อน"]]]);
+      empSheet.getRange(i + 1, 12, 1, 3).setValues([[quota["ลากิจ"], quota["ลาป่วย"], quota["ลาพักร้อน"]]]);
       break;
     }
   }
@@ -2220,9 +2220,9 @@ function findEmployeeByUserId(userId) {
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === String(userId).trim()) {
-      const startDate = formatSheetDateISO(rows[i][8]);
-      const name = String(rows[i][2]).trim();
-      const nickname = String(rows[i][13] || "").trim();
+      const name = String(rows[i][2] || "").trim();
+      const nickname = String(rows[i][3] || "").trim();
+      const startDate = formatSheetDateISO(rows[i][9]);
       return {
         rowIndex: i + 1,
         userId: String(rows[i][0]).trim(),
@@ -2230,16 +2230,16 @@ function findEmployeeByUserId(userId) {
         name: name,
         nickname: nickname,
         displayName: formatEmpDisplayName(name, nickname),
-        role: String(rows[i][3] || "Employee").trim(),
-        pin: String(rows[i][4] || "1234").replace(/^'/, "").trim(),
-        baseSalary: Number(rows[i][5] || 18000),
-        allowance: Number(rows[i][6] || 0),
-        department: String(rows[i][7] || "General").trim(),
+        role: String(rows[i][4] || "Employee").trim(),
+        pin: String(rows[i][5] || "1234").replace(/^'/, "").trim(),
+        baseSalary: Number(rows[i][6] || 18000),
+        allowance: Number(rows[i][7] || 0),
+        department: String(rows[i][8] || "General").trim(),
         startDate: startDate,
-        status: String(rows[i][9] || "Active").trim() || "Active",
-        personalLeaveBal: rows[i][10] !== "" && rows[i][10] !== undefined ? Number(rows[i][10]) : null,
-        sickLeaveBal: rows[i][11] !== "" && rows[i][11] !== undefined ? Number(rows[i][11]) : null,
-        annualLeaveBal: rows[i][12] !== "" && rows[i][12] !== undefined ? Number(rows[i][12]) : null
+        status: String(rows[i][10] || "Active").trim() || "Active",
+        personalLeaveBal: rows[i][11] !== "" && rows[i][11] !== undefined ? Number(rows[i][11]) : null,
+        sickLeaveBal: rows[i][12] !== "" && rows[i][12] !== undefined ? Number(rows[i][12]) : null,
+        annualLeaveBal: rows[i][13] !== "" && rows[i][13] !== undefined ? Number(rows[i][13]) : null
       };
     }
   }
@@ -2253,18 +2253,21 @@ function findEmployeeByEmpId(empId) {
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
-      const name = String(rows[i][2]).trim();
-      const nickname = String(rows[i][13] || "").trim();
+      const name = String(rows[i][2] || "").trim();
+      const nickname = String(rows[i][3] || "").trim();
       return {
         userId: String(rows[i][0] || "").trim(),
         empId: String(rows[i][1]).trim(),
         name: name,
         nickname: nickname,
         displayName: formatEmpDisplayName(name, nickname),
-        role: String(rows[i][3] || "Employee").trim(),
-        department: String(rows[i][7] || "General").trim(),
-        startDate: formatSheetDateISO(rows[i][8]),
-        status: String(rows[i][9] || "Active").trim() || "Active"
+        role: String(rows[i][4] || "Employee").trim(),
+        pin: String(rows[i][5] || "1234").replace(/^'/, "").trim(),
+        baseSalary: Number(rows[i][6] || 18000),
+        allowance: Number(rows[i][7] || 0),
+        department: String(rows[i][8] || "General").trim(),
+        startDate: formatSheetDateISO(rows[i][9]),
+        status: String(rows[i][10] || "Active").trim() || "Active"
       };
     }
   }
@@ -2321,8 +2324,8 @@ function handleBindAccount(body) {
           return { status: "error", message: "รหัสพนักงานนี้ถูกผูกกับบัญชี LINE อื่นไปแล้ว" };
         }
         sheet.getRange(i + 1, 1).setValue(userId);
-        if (!String(rows[i][9] || "").trim()) {
-          sheet.getRange(i + 1, 10).setValue("Active");
+        if (!String(rows[i][10] || "").trim()) {
+          sheet.getRange(i + 1, 11).setValue("Active");
         }
         return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
       }
@@ -2338,6 +2341,7 @@ function handleSaveEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   const originalEmpId = String(body.originalEmpId || empId).trim().toUpperCase();
   const name = String(body.name || "").trim();
+  const hasNickname = body.nickname !== undefined;
   const nickname = String(body.nickname || "").trim();
   const department = String(body.department || "General").trim();
   const role = String(body.role || "Employee").trim();
@@ -2371,37 +2375,51 @@ function handleSaveEmployee(body) {
     if (targetRowIndex !== -1) {
       const existingRow = rows[targetRowIndex - 1];
       const existingUserId = String(existingRow[0] || "").trim();
-      const existingStartDate = formatSheetDateISO(existingRow[8]);
+      const finalNickname = hasNickname ? nickname : String(existingRow[3] || "").trim();
+      const finalAllowance = hasAllowance ? allowance : Number(existingRow[7] || 0);
+      const existingStartDate = formatSheetDateISO(existingRow[9]);
       const finalStartDate = startDate || existingStartDate;
-      const finalStatus = String(body.empStatus || existingRow[9] || "Active").trim();
-      const finalAllowance = hasAllowance ? allowance : Number(existingRow[6] || 0);
-      const balP = existingRow[10] !== "" && existingRow[10] !== undefined ? Number(existingRow[10]) : rules.personalQuota;
-      const balS = existingRow[11] !== "" && existingRow[11] !== undefined ? Number(existingRow[11]) : rules.sickQuota;
-      const balA = existingRow[12] !== "" && existingRow[12] !== undefined ? Number(existingRow[12]) : rules.annualQuota;
+      const finalStatus = String(body.empStatus || existingRow[10] || "Active").trim();
+      const defaultAnnual = getAnnualQuotaByTenure(calculateEmployeeTenure(finalStartDate), rules.annualQuota);
+      const balP = existingRow[11] !== "" && existingRow[11] !== undefined ? Number(existingRow[11]) : rules.personalQuota;
+      const balS = existingRow[12] !== "" && existingRow[12] !== undefined ? Number(existingRow[12]) : rules.sickQuota;
+      const balA = existingRow[13] !== "" && existingRow[13] !== undefined ? Number(existingRow[13]) : defaultAnnual;
 
       sheet.getRange(targetRowIndex, 1, 1, 14).setValues([[
-        existingUserId,
-        empId,
-        name,
-        role,
-        "'" + pin,
-        baseSalary,
-        finalAllowance,
-        department,
-        finalStartDate ? ("'" + finalStartDate) : "",
-        finalStatus,
-        balP,
-        balS,
-        balA,
-        nickname
+        existingUserId,                      // Col A (0): Line_User_ID
+        empId,                               // Col B (1): EmpID
+        name,                                // Col C (2): Name
+        finalNickname,                       // Col D (3): Nickname
+        role,                                // Col E (4): Role
+        "'" + pin,                           // Col F (5): PIN
+        baseSalary,                          // Col G (6): Salary
+        finalAllowance,                      // Col H (7): Allowance
+        department,                          // Col I (8): Department
+        finalStartDate ? ("'" + finalStartDate) : "", // Col J (9): Start_Date
+        finalStatus,                         // Col K (10): Status
+        balP,                                // Col L (11): Personal_Leave_Bal
+        balS,                                // Col M (12): Sick_Leave_Bal
+        balA                                 // Col N (13): Annual_Leave_Bal
       ]]);
-      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(name, nickname) + ") เรียบร้อยแล้ว" };
+      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(name, finalNickname) + ") เรียบร้อยแล้ว" };
     }
 
+    const newAnnualQuota = getAnnualQuotaByTenure(calculateEmployeeTenure(startDate), rules.annualQuota);
     sheet.appendRow([
-      "", empId, name, role, "'" + pin, baseSalary, allowance, department,
-      startDate ? ("'" + startDate) : "", empStatus,
-      rules.personalQuota, rules.sickQuota, rules.annualQuota, nickname
+      "",                                  // Col A (0): Line_User_ID
+      empId,                               // Col B (1): EmpID
+      name,                                // Col C (2): Name
+      nickname,                            // Col D (3): Nickname
+      role,                                // Col E (4): Role
+      "'" + pin,                           // Col F (5): PIN
+      baseSalary,                          // Col G (6): Salary
+      0,                                   // Col H (7): Allowance (default 0)
+      department,                          // Col I (8): Department
+      startDate ? ("'" + startDate) : "",  // Col J (9): Start_Date
+      empStatus,                           // Col K (10): Status
+      rules.personalQuota,                 // Col L (11): Personal_Leave_Bal
+      rules.sickQuota,                     // Col M (12): Sick_Leave_Bal
+      newAnnualQuota                       // Col N (13): Annual_Leave_Bal
     ]);
     return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + formatEmpDisplayName(name, nickname) + ") เรียบร้อยแล้ว" };
   } finally {
@@ -2679,34 +2697,46 @@ function handleUnbindEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงาน" };
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
-  const rows = sheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][1]).trim().toUpperCase() === empId) {
-      sheet.getRange(i + 1, 1).setValue("");
-      return { status: "success", message: "รีเซ็ตการผูก LINE ของรหัส " + empId + " เรียบร้อยแล้ว" };
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1]).trim().toUpperCase() === empId) {
+        sheet.getRange(i + 1, 1).setValue("");
+        return { status: "success", message: "รีเซ็ตการผูก LINE ของรหัส " + empId + " เรียบร้อยแล้ว" };
+      }
     }
-  }
 
-  return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
+    return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleDeleteEmployee(body) {
   const empId = String(body.empId || "").trim().toUpperCase();
   if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงานที่ต้องการลบ" };
 
-  const sheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department"]);
-  const rows = sheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][1]).trim().toUpperCase() === empId) {
-      sheet.deleteRow(i + 1);
-      return { status: "success", message: "ลบข้อมูลพนักงาน " + empId + " เรียบร้อยแล้ว" };
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1]).trim().toUpperCase() === empId) {
+        sheet.deleteRow(i + 1);
+        return { status: "success", message: "ลบข้อมูลพนักงาน " + empId + " เรียบร้อยแล้ว" };
+      }
     }
-  }
 
-  return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
+    return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ============================================================================
@@ -3138,7 +3168,13 @@ function handleGetCorrections(userId) {
 
   return {
     status: "success",
-    emp: { empId: emp.empId, name: emp.name },
+    emp: {
+      empId: emp.empId,
+      name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: emp.displayName || emp.name,
+      department: emp.department || "General"
+    },
     corrections: list
   };
 }
@@ -3641,10 +3677,17 @@ function handleUpdateCorrectionStatus(body) {
 // ============================================================================
 
 function buildLeaveRequestFlexCard(leaveInfo) {
-  const cleanReason = String(leaveInfo.reason || "-").replace(/^\[.*?\]\s*/, "");
+  const rawReason = String(leaveInfo.reason || "-");
+  const excMatch = rawReason.match(/\[ข้อยกเว้น:[^\]]+\]/);
+  const exceptionTag = leaveInfo.exceptionTag || (excMatch ? excMatch[0] : "");
+  const cleanReason = rawReason
+    .replace(/\[ข้อยกเว้น:[^\]]+\]\s*/g, "")
+    .replace(/^\[.*?\]\s*/, "");
+
+  const empDisplay = getFormattedEmployeeName(leaveInfo.empId, leaveInfo.name, leaveInfo.nickname);
   const detailRows = [
     { label: "เลขที่คำขอ", value: "#" + leaveInfo.leaveId },
-    { label: "พนักงาน", value: (leaveInfo.name || leaveInfo.empId) + " (" + leaveInfo.empId + ")" },
+    { label: "พนักงาน", value: empDisplay + " [" + leaveInfo.empId + "]" },
     { label: "แผนก", value: leaveInfo.department || "Production" },
     { label: "ประเภทการลา", value: leaveInfo.leaveType || "-" },
     { label: "วันที่ลา", value: formatThaiFullDate(leaveInfo.startDate, leaveInfo.endDate) },
@@ -3652,9 +3695,12 @@ function buildLeaveRequestFlexCard(leaveInfo) {
     { label: "เหตุผล", value: cleanReason || "-" },
     { label: "วันลาคงเหลือ", value: (leaveInfo.remainingBalance !== undefined ? leaveInfo.remainingBalance : "-") + " วัน" }
   ];
+  if (exceptionTag) {
+    detailRows.splice(4, 0, { label: "⚠️ คำเตือน", value: exceptionTag });
+  }
 
   return buildStandardApprovalFlexBubble(
-    "New Leave Request",
+    exceptionTag ? ("Leave Request " + exceptionTag) : "New Leave Request",
     leaveInfo.status || "Pending",
     detailRows,
     "action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
@@ -3798,7 +3844,7 @@ function handleGetLeaves(userId) {
 
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const currentYear = todayIso.slice(0, 4);
-  const minAdvanceDays = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 30);
+  const minAdvanceDays = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 21);
   const minAllowedDateIso = addDaysToIso(todayIso, minAdvanceDays);
 
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
@@ -3837,7 +3883,15 @@ function handleGetLeaves(userId) {
 
   return {
     status: "success",
-    emp: { empId: emp.empId, name: emp.name, role: emp.role, department: emp.department, startDate: emp.startDate || "" },
+    emp: {
+      empId: emp.empId,
+      name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: emp.displayName || emp.name,
+      role: emp.role,
+      department: emp.department,
+      startDate: emp.startDate || ""
+    },
     tenure: eligInfo.tenure,
     leaveRules: rules,
     annualAdvanceRule: {
@@ -4114,29 +4168,36 @@ function handleUpdateLeaveStatus(body) {
 // ============================================================================
 
 function handleGetAdminData() {
-  const empSheet = getOrCreateSheet("Employees", ["UserID", "EmpID", "Name", "Role", "PIN", "BaseSalary", "Allowance", "Department", "StartDate"]);
+  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
-  const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+  const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
 
   const empRows = empSheet.getDataRange().getValues();
   const employees = [];
   for (let i = 1; i < empRows.length; i++) {
     if (!empRows[i][1]) continue;
-    const startDate = formatSheetDateISO(empRows[i][8]);
+    const name = String(empRows[i][2] || "").trim();
+    const nickname = String(empRows[i][3] || "").trim();
+    const startDate = formatSheetDateISO(empRows[i][9]);
     employees.push({
       bound: Boolean(String(empRows[i][0]).trim()),
       userId: String(empRows[i][0] || "").trim(),
       empId: String(empRows[i][1]).trim(),
-      name: String(empRows[i][2]).trim(),
-      role: String(empRows[i][3] || "Employee").trim(),
-      pin: String(empRows[i][4] || "1234").replace(/^'/, "").trim(),
-      baseSalary: Number(empRows[i][5] || 18000),
-      allowance: Number(empRows[i][6] || 0),
-      department: String(empRows[i][7] || "General").trim(),
+      name: name,
+      nickname: nickname,
+      displayName: formatEmpDisplayName(name, nickname),
+      role: String(empRows[i][4] || "Employee").trim(),
+      pin: String(empRows[i][5] || "1234").replace(/^'/, "").trim(),
+      baseSalary: Number(empRows[i][6] || 18000),
+      allowance: Number(empRows[i][7] || 0),
+      department: String(empRows[i][8] || "General").trim(),
       startDate: startDate,
-      tenure: calculateEmployeeTenure(startDate),
-      nickname: String(empRows[i][13] || "").trim()
+      empStatus: String(empRows[i][10] || "Active").trim() || "Active",
+      personalLeaveBal: empRows[i][11] !== "" && empRows[i][11] !== undefined ? Number(empRows[i][11]) : null,
+      sickLeaveBal: empRows[i][12] !== "" && empRows[i][12] !== undefined ? Number(empRows[i][12]) : null,
+      annualLeaveBal: empRows[i][13] !== "" && empRows[i][13] !== undefined ? Number(empRows[i][13]) : null,
+      tenure: calculateEmployeeTenure(startDate)
     });
   }
 
@@ -4363,11 +4424,12 @@ function handleVerifyPin(body) {
   const now = new Date();
   const periodStr = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
 
+  const empDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
   const adminIds = getAdminLineUserIds();
   adminIds.forEach(function(uid) {
     sendLinePushMessage(uid, [{
       type: "text",
-      text: "💳 แจ้งเตือนการเปิดดูสลิปเงินเดือน (e-Slip)\nพนักงาน: " + emp.name + " (" + emp.empId + ")\nงวดประจำเดือน: " + periodStr
+      text: "💳 แจ้งเตือนการเปิดดูสลิปเงินเดือน (e-Slip)\nพนักงาน: " + empDisplay + " [" + emp.empId + "]\nงวดประจำเดือน: " + periodStr
     }]);
   });
 
@@ -4376,6 +4438,8 @@ function handleVerifyPin(body) {
     slip: {
       empId: emp.empId,
       name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: empDisplay,
       role: emp.role,
       period: periodStr,
       workDays: stats.totalDays,

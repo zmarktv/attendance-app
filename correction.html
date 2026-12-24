@@ -308,7 +308,8 @@
             currentEmp = data.emp;
             el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
             el.empBadge.textContent = (data.emp.empId || 'พนักงาน') + (data.emp.department ? (' · ' + data.emp.department) : '');
-            el.empSub.textContent = 'พนักงาน: ' + (data.emp.name || '-');
+            const empDisp = data.emp.displayName || (data.emp.nickname ? (data.emp.name + ' (' + data.emp.nickname + ')') : data.emp.name);
+            el.empSub.textContent = 'พนักงาน: ' + (empDisp || '-');
           }
           renderCorrectionHistory(data.corrections || []);
         } catch (err) {
@@ -463,7 +464,8 @@
             currentEmp = session.emp;
             el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
             el.empBadge.textContent = (session.emp.empId || 'พนักงาน') + (session.emp.department ? (' · ' + session.emp.department) : '');
-            el.empSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
+            const empDisp = session.emp.displayName || (session.emp.nickname ? (session.emp.name + ' (' + session.emp.nickname + ')') : session.emp.name);
+            el.empSub.textContent = 'พนักงาน: ' + (empDisp || '-');
           }
 
           isSessionReady = true;

@@ -1406,9 +1406,15 @@
           <input type="text" id="emp-id-input" placeholder="เช่น EMP01" required class="ms-input uppercase font-mono font-semibold">
         </div>
 
-        <div class="ms-field">
-          <label for="emp-name-input" class="ms-label text-xs">ชื่อ - นามสกุล <span class="text-rose-600">*</span></label>
-          <input type="text" id="emp-name-input" placeholder="เช่น ณัฐพนธ์ ใจดี" required class="ms-input">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="ms-field sm:col-span-8">
+            <label for="emp-name-input" class="ms-label text-xs">ชื่อ - นามสกุล <span class="text-rose-600">*</span></label>
+            <input type="text" id="emp-name-input" placeholder="เช่น ณัฐพนธ์ ใจดี" required class="ms-input">
+          </div>
+          <div class="ms-field sm:col-span-4">
+            <label for="emp-nickname-input" class="ms-label text-xs">ชื่อเล่น (Nickname)</label>
+            <input type="text" id="emp-nickname-input" placeholder="เช่น มาร์ค" class="ms-input">
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1433,7 +1439,7 @@
           <input type="date" id="emp-startdate-input" class="ms-input">
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="ms-field">
             <label for="emp-pin-input" class="ms-label text-xs">รหัส PIN ดูสลิป</label>
             <input type="text" id="emp-pin-input" value="1234" maxlength="6" class="ms-input font-mono text-center">
@@ -1442,11 +1448,6 @@
           <div class="ms-field">
             <label for="emp-salary-input" class="ms-label text-xs">เงินเดือน (บาท)</label>
             <input type="number" id="emp-salary-input" value="18000" min="0" step="500" class="ms-input tabular-nums">
-          </div>
-
-          <div class="ms-field">
-            <label for="emp-allowance-input" class="ms-label text-xs">เบี้ยขยัน (บาท)</label>
-            <input type="number" id="emp-allowance-input" value="0" min="0" step="100" class="ms-input tabular-nums">
           </div>
         </div>
       </form>
@@ -2822,6 +2823,12 @@
         }));
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryData), 'Summary');
 
+        const fmtExportName = (empId, fallback) => {
+          const e = state.allEmployees.find(x => x.empId === empId);
+          if (e && e.nickname) return `${e.name || fallback} (${e.nickname})`;
+          return fallback;
+        };
+
         // Scoped strictly to active date range & active employee/dept filter!
         const scopedLogs = filterLogsByRange(state.allLogs, startIso, endIso)
           .filter(l => activeEmpIds.has(l.empId))
@@ -2829,7 +2836,7 @@
             'วันที่': l.date,
             'เวลา': l.time,
             'รหัสพนักงาน': l.empId,
-            'ชื่อ-นามสกุล': l.name,
+            'ชื่อ-นามสกุล': fmtExportName(l.empId, l.name),
             'ประเภท': l.type,
             'รูปแบบงาน': l.workType || 'Office',
             'สถานที่/โปรเจกต์': l.branch || 'Office',
@@ -2843,7 +2850,7 @@
           .map(lv => ({
             'รหัสใบลา': lv.leaveId,
             'รหัสพนักงาน': lv.empId,
-            'ชื่อ-นามสกุล': lv.name,
+            'ชื่อ-นามสกุล': fmtExportName(lv.empId, lv.name),
             'ประเภทการลา': lv.leaveType,
             'ตั้งแต่วันที่': lv.startDate,
             'ถึงวันที่': lv.endDate,
@@ -2872,30 +2879,35 @@
           empDrawerCloseTimer = null;
         }
 
+        const setVal = (id, val) => {
+          const el = document.getElementById(id);
+          if (el) el.value = val;
+        };
+
         if (empId) {
           const emp = state.allEmployees.find(e => e.empId === empId);
           if (!emp) return;
-          document.getElementById('emp-original-id').value = emp.empId;
-          document.getElementById('emp-id-input').value = emp.empId;
-          document.getElementById('emp-name-input').value = emp.name || '';
-          document.getElementById('emp-nickname-input').value = emp.nickname || '';
-          document.getElementById('emp-dept-input').value = emp.department || 'General';
-          document.getElementById('emp-role-input').value = emp.role || 'Staff';
-          document.getElementById('emp-startdate-input').value = emp.startDate || '';
-          document.getElementById('emp-pin-input').value = emp.pin || '1234';
-          document.getElementById('emp-salary-input').value = emp.baseSalary ?? 18000;
+          setVal('emp-original-id', emp.empId);
+          setVal('emp-id-input', emp.empId);
+          setVal('emp-name-input', emp.name || '');
+          setVal('emp-nickname-input', emp.nickname || '');
+          setVal('emp-dept-input', emp.department || 'General');
+          setVal('emp-role-input', emp.role || 'Staff');
+          setVal('emp-startdate-input', emp.startDate || '');
+          setVal('emp-pin-input', emp.pin || '1234');
+          setVal('emp-salary-input', emp.baseSalary ?? 18000);
           if (title) title.textContent = `แก้ไขข้อมูลพนักงาน: ${emp.empId}`;
           if (saveBtnText) saveBtnText.textContent = 'อัปเดตข้อมูลพนักงาน';
         } else {
-          document.getElementById('emp-original-id').value = '';
-          document.getElementById('emp-id-input').value = '';
-          document.getElementById('emp-name-input').value = '';
-          document.getElementById('emp-nickname-input').value = '';
-          document.getElementById('emp-dept-input').value = 'General';
-          document.getElementById('emp-role-input').value = 'Staff';
-          document.getElementById('emp-startdate-input').value = '';
-          document.getElementById('emp-pin-input').value = '1234';
-          document.getElementById('emp-salary-input').value = '18000';
+          setVal('emp-original-id', '');
+          setVal('emp-id-input', '');
+          setVal('emp-name-input', '');
+          setVal('emp-nickname-input', '');
+          setVal('emp-dept-input', 'General');
+          setVal('emp-role-input', 'Staff');
+          setVal('emp-startdate-input', '');
+          setVal('emp-pin-input', '1234');
+          setVal('emp-salary-input', '18000');
           if (title) title.textContent = 'เพิ่มพนักงานใหม่เข้าระบบ';
           if (saveBtnText) saveBtnText.textContent = 'บันทึกข้อมูลพนักงาน';
         }
@@ -2936,19 +2948,22 @@
             return m ? parseInt(m[1], 10) : 0;
           });
         const nextNum = Math.max(state.allEmployees.length, ...existingNums, 0) + 1;
-        document.getElementById('emp-id-input').value = `EMP${String(nextNum).padStart(2, '0')}`;
+        const idEl = document.getElementById('emp-id-input');
+        if (idEl) idEl.value = `EMP${String(nextNum).padStart(2, '0')}`;
       }
 
       async function saveEmployee() {
-        const originalEmpId = document.getElementById('emp-original-id').value.trim();
-        const empId = document.getElementById('emp-id-input').value.trim().toUpperCase();
-        const name = document.getElementById('emp-name-input').value.trim();
-        const nickname = document.getElementById('emp-nickname-input').value.trim();
-        const department = document.getElementById('emp-dept-input').value.trim() || 'General';
-        const role = document.getElementById('emp-role-input').value;
-        const startDate = document.getElementById('emp-startdate-input').value;
-        const pin = document.getElementById('emp-pin-input').value.trim() || '1234';
-        const baseSalary = Number(document.getElementById('emp-salary-input').value || 0);
+        const originalEmpId = (document.getElementById('emp-original-id')?.value || '').trim();
+        const empId = (document.getElementById('emp-id-input')?.value || '').trim().toUpperCase();
+        const name = (document.getElementById('emp-name-input')?.value || '').trim();
+        const nickname = (document.getElementById('emp-nickname-input')?.value || '').trim();
+        const department = (document.getElementById('emp-dept-input')?.value || '').trim() || 'General';
+        const role = document.getElementById('emp-role-input')?.value || 'Staff';
+        const startDate = document.getElementById('emp-startdate-input')?.value || '';
+        const pin = (document.getElementById('emp-pin-input')?.value || '').trim() || '1234';
+        const baseSalary = Number(document.getElementById('emp-salary-input')?.value || 0);
+        const existingEmp = originalEmpId ? state.allEmployees.find(e => e.empId === originalEmpId) : null;
+        const allowance = existingEmp ? Number(existingEmp.allowance || 0) : 0;
 
         if (!empId || !name) {
           if (UI && UI.haptic) UI.haptic('error');
@@ -2969,7 +2984,8 @@
             role,
             startDate,
             pin,
-            baseSalary
+            baseSalary,
+            allowance
           });
           if (data.status === 'success') {
             if (UI && UI.haptic) UI.haptic('success');

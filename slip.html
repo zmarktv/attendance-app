@@ -519,7 +519,7 @@
         const totalDeduct = ssoVal + taxVal;
         const net = slip.netPay !== undefined && slip.netPay !== null ? Number(slip.netPay) : (totalEarn - totalDeduct);
 
-        el.empName.textContent = slip.name || currentEmp.name || '-';
+        el.empName.textContent = slip.displayName || (slip.nickname ? (slip.name + ' (' + slip.nickname + ')') : (slip.name || currentEmp.displayName || currentEmp.name || '-'));
         el.empId.textContent = slip.empId || currentEmp.empId || '-';
         el.empRole.textContent = slip.role || 'Staff';
         el.period.textContent = slip.period || defaultPeriod;
@@ -803,7 +803,8 @@
             currentEmp = session.emp;
             el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
             el.empBadge.textContent = (session.emp.empId || 'พนักงาน') + (session.emp.department ? (' · ' + session.emp.department) : '');
-            el.userSub.textContent = 'พนักงาน: ' + (session.emp.name || '-');
+            const empDisp = session.emp.displayName || (session.emp.nickname ? (session.emp.name + ' (' + session.emp.nickname + ')') : session.emp.name);
+            el.userSub.textContent = 'พนักงาน: ' + (empDisp || '-');
           } else if (session.profile && session.profile.displayName) {
             el.userSub.textContent = 'บัญชี LINE: ' + session.profile.displayName;
           }
