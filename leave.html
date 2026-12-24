@@ -130,12 +130,12 @@
           <div id="leave-warning-text" class="leading-relaxed"></div>
         </div>
 
-        <!-- Special Exception Box for Annual Leave < 30 days -->
+        <!-- Special Exception Box for Annual Leave < 21 days -->
         <div id="special-exception-box" class="hidden rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 space-y-2" role="region" aria-live="polite">
           <p id="special-exception-msg" class="font-medium leading-relaxed m-0"></p>
           <label class="flex items-start gap-2.5 cursor-pointer select-none pt-1">
             <input type="checkbox" id="special-exception-checkbox" class="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
-            <span class="font-semibold text-amber-950">ขออนุมัติเป็นกรณีพิเศษ (แจ้งล่วงหน้า &lt; 30 วัน) — ส่งให้ผู้บริหารพิจารณา</span>
+            <span class="font-semibold text-amber-950">ขออนุมัติเป็นกรณีพิเศษ (แจ้งล่วงหน้า &lt; 21 วัน) — ส่งให้ผู้บริหารพิจารณา</span>
           </label>
         </div>
 
@@ -192,7 +192,7 @@
       let currentEligibility = {};
       let currentTenure = null;
       let annualAdvanceRule = {
-        minAdvanceDays: (window.APP_CONFIG && window.APP_CONFIG.ANNUAL_LEAVE_MIN_ADVANCE_DAYS) || 30,
+        minAdvanceDays: (window.APP_CONFIG && window.APP_CONFIG.ANNUAL_LEAVE_MIN_ADVANCE_DAYS) || 21,
         minAllowedDateIso: ''
       };
       let isSessionReady = false;
@@ -259,7 +259,7 @@
         if (selectedType !== 'ลาพักร้อน') {
           return { valid: true, needsException: false };
         }
-        const minDays = Number(annualAdvanceRule.minAdvanceDays !== undefined ? annualAdvanceRule.minAdvanceDays : 30);
+        const minDays = Number(annualAdvanceRule.minAdvanceDays !== undefined ? annualAdvanceRule.minAdvanceDays : 21);
         const minAllowed = annualAdvanceRule.minAllowedDateIso || getBangkokIsoDate(minDays);
 
         const chosenStart = el.startDate.value;
@@ -784,7 +784,7 @@
         }
 
         const isSpecialException = Boolean(advCheck.needsException && advCheck.valid);
-        const exceptionPrefix = isSpecialException ? ('[ข้อยกเว้น: แจ้งล่วงหน้า < ' + (advCheck.minDays || 30) + ' วัน] ') : '';
+        const exceptionPrefix = isSpecialException ? ('[ข้อยกเว้น: แจ้งล่วงหน้า < ' + (advCheck.minDays || 21) + ' วัน] ') : '';
         const fullReason = exceptionPrefix + '[' + duration + '] ' + reasonInput;
         isSubmitting = true;
         MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งใบลา…');
