@@ -87,6 +87,9 @@ function setupSheets() {
         sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "พล", "Employee", "1234", 18000, 0, "Creative", "", "Active", 7, 30, 6]);
       }
     } else {
+      if (sheetName === "Employees") {
+        ensureEmployeesNicknameColumn_(sheet);
+      }
       // อัปเกรดหัวคอลัมน์ที่ขาดโดยไม่ลบข้อมูลเดิม
       const currentCols = sheet.getLastColumn();
       if (currentCols < targetHeaders.length) {
@@ -4457,6 +4460,36 @@ function handleVerifyPin(body) {
 // Helper Functions
 // ============================================================================
 
+function ensureEmployeesNicknameColumn_(sheet) {
+  if (!sheet || sheet.getLastRow() === 0) return;
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get("employees_nickname_col_ok_v1") === "1") return;
+    const colDHeader = String(sheet.getRange(1, 4).getValue() || "").trim();
+    if (colDHeader === "Nickname") {
+      cache.put("employees_nickname_col_ok_v1", "1", 21600);
+      return;
+    }
+    if (colDHeader === "Role") {
+      const lock = LockService.getScriptLock();
+      if (lock.tryLock(10000)) {
+        try {
+          const recheck = String(sheet.getRange(1, 4).getValue() || "").trim();
+          if (recheck === "Role") {
+            sheet.insertColumnBefore(4);
+            sheet.getRange(1, 4).setValue("Nickname");
+          }
+          cache.put("employees_nickname_col_ok_v1", "1", 21600);
+        } finally {
+          lock.releaseLock();
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log("ensureEmployeesNicknameColumn_ error: " + e);
+  }
+}
+
 function getOrCreateSheet(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(name);
@@ -4465,6 +4498,8 @@ function getOrCreateSheet(name, headers) {
     if (headers && headers.length > 0) {
       sheet.appendRow(headers);
     }
+  } else if (name === "Employees") {
+    ensureEmployeesNicknameColumn_(sheet);
   }
   return sheet;
 }
