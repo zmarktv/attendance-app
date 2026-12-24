@@ -327,6 +327,53 @@
 </head>
 <body class="min-h-screen bg-white text-brand-ink">
 
+  <!-- Executive (Non-LINE) Login Overlay -->
+  <div id="exec-login-overlay" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" style="background: radial-gradient(circle at top right, #FEF3C7 0%, #FFFFFF 45%, #F8FAFC 100%);" role="dialog" aria-modal="true" aria-labelledby="exec-login-title">
+    <div class="w-full max-w-md bg-white rounded-3xl border border-brand-divider shadow-xl p-6 sm:p-8 space-y-6">
+      <div class="flex flex-col items-center text-center space-y-3">
+        <div class="w-14 h-14 rounded-2xl bg-brand-primary text-brand-ink flex items-center justify-center shadow-sm">
+          <span data-icon="shield" data-icon-class="w-7 h-7"></span>
+        </div>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-brand-muted">MESATI HR · Executive Console</p>
+          <h2 id="exec-login-title" class="ms-heading text-xl font-bold text-brand-ink mt-1">เข้าสู่ระบบผู้บริหาร</h2>
+          <p class="text-sm text-brand-muted mt-1">กรอกชื่อผู้ใช้และรหัสผ่านเพื่อเข้าถึงแดชบอร์ดผู้ดูแลระบบ</p>
+        </div>
+      </div>
+
+      <form id="exec-login-form" class="space-y-4" novalidate>
+        <div>
+          <label for="exec-username" class="block text-sm font-medium text-brand-ink mb-1.5">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="exec-username" name="username" autocomplete="username" required
+                 placeholder="เช่น executive" class="ms-input w-full">
+        </div>
+        <div>
+          <label for="exec-password" class="block text-sm font-medium text-brand-ink mb-1.5">รหัสผ่าน (Password)</label>
+          <input type="password" id="exec-password" name="password" autocomplete="current-password" required
+                 placeholder="กรอกรหัสผ่าน" class="ms-input w-full">
+        </div>
+
+        <div id="exec-login-error" class="hidden rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700" role="alert"></div>
+
+        <button type="submit" id="btn-exec-login" class="ms-btn ms-btn-primary w-full justify-center py-2.5 text-sm font-semibold">
+          <span data-icon="lock" data-icon-class="w-4 h-4"></span>
+          <span>เข้าสู่ระบบ</span>
+        </button>
+      </form>
+
+      <div class="pt-4 border-t border-brand-divider text-center space-y-2">
+        <p class="text-xs text-brand-muted">สำหรับพนักงาน HR / Admin สามารถเปิดหน้านี้ผ่าน LINE OA ได้ตามปกติ</p>
+        <div class="flex items-center justify-center gap-3 text-xs">
+          <button type="button" id="btn-exec-try-line" class="text-brand-ink font-medium underline underline-offset-2 hover:opacity-80">
+            ลองเข้าสู่ระบบด้วย LINE
+          </button>
+          <span class="text-brand-divider">·</span>
+          <a href="index.html" class="text-brand-muted hover:text-brand-ink">กลับหน้าพนักงาน</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile Sidebar Drawer Backdrop -->
   <div id="mobile-drawer-backdrop" class="fixed inset-0 z-50 bg-brand-ink/50 hidden lg:hidden" aria-hidden="true">
     <div id="mobile-drawer-panel" class="w-72 max-w-[85vw] h-full bg-white shadow-xl flex flex-col justify-between p-4 overflow-y-auto">
@@ -447,10 +494,11 @@
             </button>
             <div class="min-w-0">
               <h1 id="topbar-section-title" class="ms-heading text-base sm:text-lg font-bold text-brand-ink truncate">ภาพรวมรายวัน (Daily Overview)</h1>
-              <div class="flex items-center gap-2 text-xs text-brand-muted">
+              <div class="flex items-center gap-2 text-xs text-brand-muted min-w-0">
                 <span id="admin-session-label" class="truncate">กำลังตรวจสอบสิทธิ์ผู้ดูแลระบบ…</span>
+                <span id="admin-role-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-200 whitespace-nowrap flex-shrink-0"></span>
                 <span aria-hidden="true" class="hidden sm:inline text-brand-divider">|</span>
-                <span id="last-synced-label" class="hidden sm:inline tabular-nums">อัปเดตล่าสุด: -</span>
+                <span id="last-synced-label" class="hidden sm:inline tabular-nums whitespace-nowrap">อัปเดตล่าสุด: -</span>
               </div>
             </div>
           </div>
@@ -459,6 +507,14 @@
             <button type="button" id="btn-refresh-dashboard" class="ms-btn ms-btn-secondary ms-btn-sm" aria-label="รีเฟรชข้อมูล">
               <span data-icon="refresh" data-icon-class="w-4 h-4"></span>
               <span class="hidden sm:inline">รีเฟรช</span>
+            </button>
+            <button type="button" id="btn-exec-login-open" class="hidden ms-btn ms-btn-primary ms-btn-sm" aria-label="เข้าสู่ระบบผู้บริหาร">
+              <span data-icon="lock" data-icon-class="w-4 h-4"></span>
+              <span class="hidden sm:inline">เข้าสู่ระบบผู้บริหาร</span>
+            </button>
+            <button type="button" id="btn-exec-logout" class="hidden ms-btn ms-btn-secondary ms-btn-sm text-red-700 border-red-200 hover:bg-red-50" aria-label="ออกจากระบบ">
+              <span data-icon="log-out" data-icon-class="w-4 h-4"></span>
+              <span class="hidden sm:inline">ออกจากระบบ</span>
             </button>
           </div>
         </div>
@@ -1492,10 +1548,16 @@
       const VALID_SECTIONS = ['overview', 'approvals', 'logs', 'reports', 'employees', 'settings'];
 
       // --- Application State ---
+      const EXEC_TOKEN_KEY = 'adminToken';
+      const EXEC_USER_KEY = 'execUser';
+
       const state = {
         activeSection: 'overview',
         activeSettingsTab: 'geo',
         isDemoMode: false,
+        adminToken: null,
+        execUser: null,
+        lineUserId: null,
         allEmployees: [],
         allLogs: [],
         allLeaves: [],
@@ -1514,6 +1576,207 @@
       };
 
       let allLeaveRulesCache = { annualMinMonths: 12, personalMinMonths: 0, sickMinMonths: 0, personalQuota: 5, sickQuota: 30, annualQuota: 10 };
+
+      // --- Executive Session & Authenticated API Helpers ---
+      function getStoredExecSession() {
+        try {
+          const token = sessionStorage.getItem(EXEC_TOKEN_KEY) || '';
+          const userRaw = sessionStorage.getItem(EXEC_USER_KEY) || '';
+          const user = userRaw ? JSON.parse(userRaw) : null;
+          return { token, user };
+        } catch (_) {
+          return { token: '', user: null };
+        }
+      }
+
+      function saveExecSession(token, user) {
+        state.adminToken = token || null;
+        state.execUser = user || null;
+        try {
+          if (token) sessionStorage.setItem(EXEC_TOKEN_KEY, token);
+          else sessionStorage.removeItem(EXEC_TOKEN_KEY);
+          if (user) sessionStorage.setItem(EXEC_USER_KEY, JSON.stringify(user));
+          else sessionStorage.removeItem(EXEC_USER_KEY);
+        } catch (_) {}
+      }
+
+      function clearExecSession() {
+        saveExecSession(null, null);
+      }
+
+      function showExecLoginOverlay(errorMsg) {
+        const overlay = document.getElementById('exec-login-overlay');
+        const errBox = document.getElementById('exec-login-error');
+        if (overlay) overlay.classList.remove('hidden');
+        if (errBox) {
+          if (errorMsg) {
+            errBox.textContent = errorMsg;
+            errBox.classList.remove('hidden');
+          } else {
+            errBox.textContent = '';
+            errBox.classList.add('hidden');
+          }
+        }
+        const userInput = document.getElementById('exec-username');
+        if (userInput) setTimeout(() => userInput.focus(), 50);
+      }
+
+      function hideExecLoginOverlay() {
+        const overlay = document.getElementById('exec-login-overlay');
+        const errBox = document.getElementById('exec-login-error');
+        if (overlay) overlay.classList.add('hidden');
+        if (errBox) {
+          errBox.textContent = '';
+          errBox.classList.add('hidden');
+        }
+      }
+
+      function applyExecHeader(user) {
+        const sessionLabel = document.getElementById('admin-session-label');
+        const roleBadge = document.getElementById('admin-role-badge');
+        const logoutBtn = document.getElementById('btn-exec-logout');
+        const loginOpenBtn = document.getElementById('btn-exec-login-open');
+        const roleBanner = document.getElementById('admin-role-banner');
+
+        const displayName = (user && (user.displayName || user.username)) || 'Executive';
+        const role = (user && user.role) || 'Super Admin';
+
+        if (sessionLabel) sessionLabel.textContent = displayName;
+        if (roleBadge) {
+          roleBadge.textContent = `Executive · ${role}`;
+          roleBadge.classList.remove('hidden');
+        }
+        if (logoutBtn) logoutBtn.classList.remove('hidden');
+        if (loginOpenBtn) loginOpenBtn.classList.add('hidden');
+        if (roleBanner) roleBanner.classList.add('hidden');
+      }
+
+      function applyLineHeader(displayText, showExecLoginBtn) {
+        const sessionLabel = document.getElementById('admin-session-label');
+        const roleBadge = document.getElementById('admin-role-badge');
+        const logoutBtn = document.getElementById('btn-exec-logout');
+        const loginOpenBtn = document.getElementById('btn-exec-login-open');
+
+        if (sessionLabel) sessionLabel.textContent = displayText;
+        if (roleBadge) roleBadge.classList.add('hidden');
+        if (logoutBtn) logoutBtn.classList.add('hidden');
+        if (loginOpenBtn) loginOpenBtn.classList.toggle('hidden', !showExecLoginBtn);
+      }
+
+      function attachAuthFields(obj) {
+        const out = Object.assign({}, obj || {});
+        if (state.adminToken && !out.adminToken) {
+          out.adminToken = state.adminToken;
+        }
+        if (state.lineUserId && !out.userId && !out.lineUserId) {
+          out.userId = state.lineUserId;
+        }
+        return out;
+      }
+
+      async function adminApiGet(params, options) {
+        const data = await Session.apiGet(attachAuthFields(params), options);
+        if (data && (data.authError || data.code === 'UNAUTHORIZED')) {
+          if (state.adminToken) {
+            clearExecSession();
+            applyLineHeader('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่', true);
+          }
+          showExecLoginOverlay(data.message || 'เซสชันหมดอายุหรือไม่มีสิทธิ์เข้าถึง กรุณาเข้าสู่ระบบผู้บริหาร');
+        }
+        return data;
+      }
+
+      async function adminApiPost(payload, options) {
+        const data = await Session.apiPost(attachAuthFields(payload), options);
+        if (data && (data.authError || data.code === 'UNAUTHORIZED')) {
+          if (state.adminToken) {
+            clearExecSession();
+            applyLineHeader('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่', true);
+          }
+          showExecLoginOverlay(data.message || 'เซสชันหมดอายุหรือไม่มีสิทธิ์เข้าถึง กรุณาเข้าสู่ระบบผู้บริหาร');
+        }
+        return data;
+      }
+
+      async function handleExecLoginSubmit(e) {
+        e.preventDefault();
+        const usernameEl = document.getElementById('exec-username');
+        const passwordEl = document.getElementById('exec-password');
+        const errBox = document.getElementById('exec-login-error');
+        const submitBtn = document.getElementById('btn-exec-login');
+
+        const username = usernameEl ? usernameEl.value.trim() : '';
+        const password = passwordEl ? passwordEl.value : '';
+
+        if (!username || !password) {
+          if (errBox) {
+            errBox.textContent = 'กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน';
+            errBox.classList.remove('hidden');
+          }
+          return;
+        }
+
+        if (errBox) {
+          errBox.textContent = '';
+          errBox.classList.add('hidden');
+        }
+        if (submitBtn) UI.setButtonLoading(submitBtn, true, 'กำลังตรวจสอบ...');
+
+        try {
+          const res = await Session.apiPost({
+            action: 'adminLogin',
+            username: username,
+            password: password
+          });
+          if (res && (res.success || res.status === 'success') && res.token) {
+            saveExecSession(res.token, res.user || { username: username, displayName: username, role: 'Super Admin', isExecutive: true });
+            if (passwordEl) passwordEl.value = '';
+            hideExecLoginOverlay();
+            applyExecHeader(state.execUser);
+            if (UI && UI.haptic) UI.haptic('success');
+            UI.showToast(`ยินดีต้อนรับ ${state.execUser.displayName}`, 'success');
+            await checkUrlQuickApproval();
+            await loadDashboardData({ silentToast: false });
+          } else {
+            const msg = (res && res.message) || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+            if (errBox) {
+              errBox.textContent = msg;
+              errBox.classList.remove('hidden');
+            }
+          }
+        } catch (err) {
+          if (errBox) {
+            errBox.textContent = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้: ' + (err && err.message ? err.message : 'Unknown error');
+            errBox.classList.remove('hidden');
+          }
+        } finally {
+          if (submitBtn) UI.setButtonLoading(submitBtn, false);
+        }
+      }
+
+      async function handleExecLogout() {
+        const token = state.adminToken;
+        const logoutBtn = document.getElementById('btn-exec-logout');
+        if (logoutBtn) UI.setButtonLoading(logoutBtn, true, 'กำลังออก...');
+        try {
+          if (token) {
+            await Session.apiPost({ action: 'adminLogout', adminToken: token });
+          }
+        } catch (_) {
+          // Ignore network errors during logout; always clear client session
+        } finally {
+          if (logoutBtn) UI.setButtonLoading(logoutBtn, false);
+          clearExecSession();
+          state.allEmployees = [];
+          state.allLogs = [];
+          state.allLeaves = [];
+          state.allCorrections = [];
+          state.allHolidays = [];
+          applyLineHeader('ออกจากระบบแล้ว', true);
+          showExecLoginOverlay('');
+          UI.showToast('ออกจากระบบเรียบร้อยแล้ว', 'success');
+        }
+      }
 
       // --- Hydrate Static SVG Icons ---
       function hydrateIcons(root) {
@@ -2122,7 +2385,7 @@
         if (triggerBtn) UI.setButtonLoading(triggerBtn, true, 'กำลังบันทึก...');
         const loadingToast = triggerBtn ? null : UI.showToast('กำลังอัปเดตสถานะใบลา...', 'loading', 0);
         try {
-          const data = await Session.apiPost({
+          const data = await adminApiPost({
             action: 'updateLeaveStatus',
             leaveId: leaveId,
             status: newStatus,
@@ -2152,7 +2415,7 @@
         if (triggerBtn) UI.setButtonLoading(triggerBtn, true, 'กำลังบันทึก...');
         const loadingToast = triggerBtn ? null : UI.showToast('กำลังอัปเดตคำร้องแก้ไขเวลา...', 'loading', 0);
         try {
-          const data = await Session.apiPost({
+          const data = await adminApiPost({
             action: 'updateCorrectionStatus',
             reqId: reqId,
             status: newStatus,
@@ -2204,7 +2467,7 @@
               const payload = kind === 'LEAVE'
                 ? { action: 'updateLeaveStatus', leaveId: id, status: item && item.isCancelReq ? 'Cancelled' : 'Approved', rejectReason: '' }
                 : { action: 'updateCorrectionStatus', reqId: id, status: 'Approved', rejectReason: '' };
-              const res = await Session.apiPost(payload);
+              const res = await adminApiPost(payload);
               if (res && res.status === 'success') successCount++;
               else failCount++;
             } catch (_) {
@@ -2974,7 +3237,7 @@
         const btn = document.getElementById('btn-save-emp');
         UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
         try {
-          const data = await Session.apiPost({
+          const data = await adminApiPost({
             action: 'saveEmployee',
             originalEmpId: originalEmpId || empId,
             empId,
@@ -3016,7 +3279,7 @@
 
         UI.setButtonLoading(btn, true, 'กำลังรีเซ็ต...');
         try {
-          const data = await Session.apiPost({ action: 'unbindEmployee', empId });
+          const data = await adminApiPost({ action: 'unbindEmployee', empId });
           if (data.status === 'success') {
             UI.showToast(data.message || 'รีเซ็ตบัญชี LINE เรียบร้อยแล้ว', 'success');
             await loadDashboardData({ silentToast: true });
@@ -3042,7 +3305,7 @@
 
         UI.setButtonLoading(btn, true, 'กำลังลบ...');
         try {
-          const data = await Session.apiPost({ action: 'deleteEmployee', empId });
+          const data = await adminApiPost({ action: 'deleteEmployee', empId });
           if (data.status === 'success') {
             UI.showToast(data.message || 'ลบพนักงานเรียบร้อยแล้ว', 'success');
             await loadDashboardData({ silentToast: true });
@@ -3158,7 +3421,7 @@
         const btn = document.getElementById('btn-remind-1301');
         UI.setButtonLoading(btn, true, 'กำลังส่งแจ้งเตือน...');
         try {
-          const data = await Session.apiPost({ action: 'sendMissingCheckinReminders' });
+          const data = await adminApiPost({ action: 'sendMissingCheckinReminders' });
           if (data.status === 'error') {
             UI.showToast(data.message || 'ไม่สามารถส่งแจ้งเตือนได้', 'error');
           } else {
@@ -3190,7 +3453,7 @@
         const btn = document.getElementById('btn-remind-21');
         UI.setButtonLoading(btn, true, 'กำลังส่งแจ้งเตือน...');
         try {
-          const data = await Session.apiPost({ action: 'sendMissingCheckoutReminders' });
+          const data = await adminApiPost({ action: 'sendMissingCheckoutReminders' });
           if (data.status === 'error') {
             UI.showToast(data.message || 'ไม่สามารถส่งแจ้งเตือนได้', 'error');
           } else {
@@ -3215,7 +3478,7 @@
         const btn = document.getElementById('btn-save-token');
         UI.setButtonLoading(btn, true, 'กำลังบันทึกและทดสอบ...');
         try {
-          const data = await Session.apiPost({
+          const data = await adminApiPost({
             action: 'saveLineToken',
             lineToken: token,
             appBaseUrl: APP_CFG.APP_BASE_URL || 'https://zmarktv.github.io/attendance-app'
@@ -3285,7 +3548,7 @@
         const btn = document.getElementById('btn-save-geo');
         UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
         try {
-          const data = await Session.apiPost({
+          const data = await adminApiPost({
             action: 'saveGeofence',
             branch: 'Office',
             enabled,
@@ -3350,7 +3613,7 @@
         const btn = document.getElementById('btn-save-holiday');
         UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
         try {
-          const data = await Session.apiPost({ action: 'saveHoliday', date, name, type });
+          const data = await adminApiPost({ action: 'saveHoliday', date, name, type });
           if (data.status === 'success') {
             document.getElementById('holiday-date-input').value = '';
             document.getElementById('holiday-name-input').value = '';
@@ -3381,7 +3644,7 @@
 
         UI.setButtonLoading(btn, true, 'กำลังลบ...');
         try {
-          const data = await Session.apiPost({ action: 'deleteHoliday', holidayId });
+          const data = await adminApiPost({ action: 'deleteHoliday', holidayId });
           if (data.status === 'success') {
             if (UI && UI.haptic) UI.haptic('success');
             UI.showToast(data.message || 'ลบวันหยุดเรียบร้อยแล้ว', 'success');
@@ -3411,7 +3674,7 @@
         const btn = document.getElementById('btn-seed-holidays');
         UI.setButtonLoading(btn, true, 'กำลังเพิ่มวันหยุด...');
         try {
-          const data = await Session.apiPost({ action: 'seedThaiHolidays', year });
+          const data = await adminApiPost({ action: 'seedThaiHolidays', year });
           if (data.status === 'success') {
             if (UI && UI.haptic) UI.haptic('success');
             UI.showToast(data.message || 'เพิ่มวันหยุดนักขัตฤกษ์เรียบร้อยแล้ว', 'success');
@@ -3441,7 +3704,7 @@
             personalQuota: Number(document.getElementById('rule-personal-quota').value || 0),
             sickQuota: Number(document.getElementById('rule-sick-quota').value || 0)
           };
-          const data = await Session.apiPost(payload);
+          const data = await adminApiPost(payload);
           if (data.status === 'success') {
             allLeaveRulesCache = data.leaveRules || payload;
             if (UI && UI.haptic) UI.haptic('success');
@@ -3471,7 +3734,7 @@
         if (refreshBtn) UI.setButtonLoading(refreshBtn, true, 'กำลังโหลด...');
 
         try {
-          const data = await Session.apiGet({ action: 'getAdminData' });
+          const data = await adminApiGet({ action: 'getAdminData' });
           if (!data || data.status !== 'success') {
             throw new Error((data && data.message) || 'เซิร์ฟเวอร์ส่งสถานะผิดพลาด');
           }
@@ -3918,6 +4181,32 @@
         window.addEventListener('hashchange', () => {
           switchSection(normalizeSectionFromHash(), false);
         });
+
+        // Executive (Non-LINE) Login / Logout controls
+        const execLoginForm = document.getElementById('exec-login-form');
+        if (execLoginForm) {
+          execLoginForm.addEventListener('submit', handleExecLoginSubmit);
+        }
+        const execLogoutBtn = document.getElementById('btn-exec-logout');
+        if (execLogoutBtn) {
+          execLogoutBtn.addEventListener('click', handleExecLogout);
+        }
+        const execLoginOpenBtn = document.getElementById('btn-exec-login-open');
+        if (execLoginOpenBtn) {
+          execLoginOpenBtn.addEventListener('click', () => showExecLoginOverlay(''));
+        }
+        const execTryLineBtn = document.getElementById('btn-exec-try-line');
+        if (execTryLineBtn) {
+          execTryLineBtn.addEventListener('click', () => {
+            if (window.liff && typeof window.liff.login === 'function') {
+              try {
+                window.liff.login({ redirectUri: window.location.href });
+                return;
+              } catch (_) {}
+            }
+            window.location.reload();
+          });
+        }
       }
 
       // ======================================================================
@@ -3961,33 +4250,65 @@
         if (params.get('demo') === '1') state.isDemoMode = true;
         switchSection(normalizeSectionFromHash(), false);
 
-        // Graceful admin session check
-        const sessionLabel = document.getElementById('admin-session-label');
         const roleBanner = document.getElementById('admin-role-banner');
         const roleBannerText = document.getElementById('admin-role-banner-text');
 
-        try {
-          const sess = await Session.init({ fetchUserInfo: true, loginIfNeeded: false });
-          if (sess && sess.emp) {
-            const role = sess.emp.role || 'Staff';
-            const sessDisplay = sess.emp.nickname ? `${sess.emp.name} (${sess.emp.nickname})` : sess.emp.name;
-            if (sessionLabel) sessionLabel.textContent = `${sessDisplay} (${role})`;
-            const isAdminRole = /admin/i.test(role);
-            if (!isAdminRole && roleBanner && roleBannerText) {
-              roleBannerText.textContent = `เข้าสู่ระบบด้วยบัญชี ${sessDisplay} (สิทธิ์: ${role}): บางฟังก์ชันสำหรับผู้ดูแลระบบเท่านั้น`;
-              roleBanner.classList.remove('hidden');
+        // 1. Check existing Executive sessionStorage token first
+        const storedExec = getStoredExecSession();
+        if (storedExec.token) {
+          try {
+            const verifyRes = await Session.apiPost({
+              action: 'verifyAdminToken',
+              adminToken: storedExec.token
+            });
+            if (verifyRes && verifyRes.valid && verifyRes.user) {
+              saveExecSession(storedExec.token, verifyRes.user);
+              hideExecLoginOverlay();
+              applyExecHeader(verifyRes.user);
+              await checkUrlQuickApproval();
+              await loadDashboardData({ silentToast: false });
+              return;
             }
-          } else if (sess && sess.profile && sess.profile.displayName) {
-            if (sessionLabel) sessionLabel.textContent = `ผู้ดูแลระบบ: ${sess.profile.displayName}`;
-          } else {
-            if (sessionLabel) sessionLabel.textContent = 'ผู้ดูแลระบบ (โหมดเว็บเบราว์เซอร์)';
+          } catch (_) {
+            // Fall through to clear invalid token
           }
-        } catch (_) {
-          if (sessionLabel) sessionLabel.textContent = 'ผู้ดูแลระบบ (โหมดเว็บเบราว์เซอร์)';
+          clearExecSession();
         }
 
-        await checkUrlQuickApproval();
-        await loadDashboardData({ silentToast: false });
+        // 2. Otherwise try LINE LIFF session (seamless for HR/Admin employees inside LINE)
+        try {
+          const sess = await Session.init({ fetchUserInfo: true, loginIfNeeded: false });
+          if (sess && sess.userId) {
+            state.lineUserId = sess.userId;
+          }
+          if (sess && sess.emp) {
+            const role = sess.emp.role || 'Employee';
+            const sessDisplay = sess.emp.nickname ? `${sess.emp.name} (${sess.emp.nickname})` : sess.emp.name;
+            const isAdminRole = (role === 'Admin' || role === 'Super Admin') && (sess.emp.status || 'Active') === 'Active';
+            if (isAdminRole) {
+              hideExecLoginOverlay();
+              applyLineHeader(`${sessDisplay} (${role})`, false);
+              if (roleBanner) roleBanner.classList.add('hidden');
+              await checkUrlQuickApproval();
+              await loadDashboardData({ silentToast: false });
+              return;
+            }
+            // Logged into LINE as non-admin staff: warn and allow Executive Login
+            applyLineHeader(`${sessDisplay} (${role})`, true);
+            if (roleBanner && roleBannerText) {
+              roleBannerText.textContent = `เข้าสู่ระบบด้วยบัญชี ${sessDisplay} (สิทธิ์: ${role}): เฉพาะผู้ดูแลระบบหรือผู้บริหารเท่านั้น`;
+              roleBanner.classList.remove('hidden');
+            }
+            showExecLoginOverlay('');
+            return;
+          }
+        } catch (_) {
+          // Opened outside LINE or LIFF unavailable: show Executive Login cleanly
+        }
+
+        // 3. Not logged in via LINE or outside LINE -> show Executive Login card
+        applyLineHeader('ยังไม่ได้เข้าสู่ระบบ', true);
+        showExecLoginOverlay('');
       }
 
       initAdmin();

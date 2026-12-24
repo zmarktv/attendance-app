@@ -35,6 +35,13 @@ const EMPLOYEES_HEADERS = [
   "Department", "Start_Date", "Status", "Personal_Leave_Bal", "Sick_Leave_Bal", "Annual_Leave_Bal"
 ];
 
+const ADMIN_USERS_HEADERS = [
+  "Username", "Password", "Display_Name", "Role", "Status"
+];
+
+const EXEC_TOKEN_PREFIX = "EXEC_TOKEN_";
+const EXEC_TOKEN_TTL = 21600; // 6 hours
+
 const MONTHLY_LOG_HEADERS = [
   "Business_Date", "EmpID", "Name", "Work_Type", "Project_Name",
   "Check_In", "Check_Out", "Status", "Late_Minutes", "Is_Early_Bird", "Is_Extra_Effort", "Location_Note"
@@ -62,6 +69,7 @@ function setupSheets() {
 
   const schema = {
     "Employees": EMPLOYEES_HEADERS,
+    "Admin_Users": ADMIN_USERS_HEADERS,
     "QR_Tokens": ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"],
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"],
     "Monthly_Summary": MONTHLY_SUMMARY_HEADERS,
@@ -197,7 +205,12 @@ function doGet(e) {
     if (action === "getCorrections") {
       return jsonResponse(handleGetCorrections(e.parameter.userId));
     }
+    if (action === "verifyAdminToken") {
+      return jsonResponse(handleVerifyAdminToken(e.parameter));
+    }
     if (action === "getAdminData") {
+      const auth = verifyAdminAuth(e.parameter);
+      if (!auth.authorized) return jsonResponse(auth);
       return jsonResponse(handleGetAdminData());
     }
     if (action === "getHolidays") {
@@ -224,29 +237,61 @@ function doPost(e) {
 
     const action = body.action || "";
 
+    // Executive (Non-LINE) Authentication endpoints
+    if (action === "adminLogin") return jsonResponse(handleAdminLogin(body));
+    if (action === "verifyAdminToken") return jsonResponse(handleVerifyAdminToken(body));
+    if (action === "adminLogout") return jsonResponse(handleAdminLogout(body));
+
+    // Employee-facing endpoints
     if (action === "bind") return jsonResponse(handleBindAccount(body));
     if (action === "checkin") return jsonResponse(handleCheckin(body));
-    if (action === "saveGeofence") return jsonResponse(handleSaveGeofence(body));
-    if (action === "saveLineToken") return jsonResponse(handleSaveLineToken(body));
-    if (action === "createRichMenu") return jsonResponse(handleCreateLineRichMenu());
-    if (action === "saveEmployee") return jsonResponse(handleSaveEmployee(body));
-    if (action === "deleteEmployee") return jsonResponse(handleDeleteEmployee(body));
-    if (action === "unbindEmployee") return jsonResponse(handleUnbindEmployee(body));
-    if (action === "saveHoliday") return jsonResponse(handleSaveHoliday(body));
-    if (action === "deleteHoliday") return jsonResponse(handleDeleteHoliday(body));
-    if (action === "seedThaiHolidays") return jsonResponse(handleSeedThaiHolidays(body));
-    if (action === "saveLeaveRules") return jsonResponse(handleSaveLeaveRules(body));
     if (action === "submitLeave") return jsonResponse(handleSubmitLeave(body));
-    if (action === "updateLeaveStatus") return jsonResponse(handleUpdateLeaveStatus(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
-    if (action === "updateCorrectionStatus") return jsonResponse(handleUpdateCorrectionStatus(body));
     if (action === "submitRequest") return jsonResponse(handleSubmitUnifiedRequest(body));
-    if (action === "sendMissingCheckinReminders") return jsonResponse(handleSendMissingCheckinReminders());
-    if (action === "sendMissingCheckoutReminders") return jsonResponse(handleSendMissingCheckoutReminders());
     if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
     if (action === "sendMyAttendanceMessage") return jsonResponse(handleSendMyAttendanceMessage(body));
     if (action === "sendRichMenuCard") return jsonResponse(handleSendRichMenuCard(body));
     if (action === "verifyPin") return jsonResponse(handleVerifyPin(body));
+
+    // Employee cancel-request vs Admin approve/reject
+    if (action === "updateLeaveStatus") {
+      if (String(body.status || "").trim() === "CancelRequested") {
+        return jsonResponse(handleUpdateLeaveStatus(body));
+      }
+      const auth = verifyAdminAuth(body);
+      if (!auth.authorized) return jsonResponse(auth);
+      body.approvedBy = auth.displayName || body.approvedBy || "Admin";
+      return jsonResponse(handleUpdateLeaveStatus(body));
+    }
+
+    // Protected Admin & Executive endpoints
+    if (action === "updateCorrectionStatus") {
+      const auth = verifyAdminAuth(body);
+      if (!auth.authorized) return jsonResponse(auth);
+      body.approvedBy = auth.displayName || body.approvedBy || "Admin";
+      return jsonResponse(handleUpdateCorrectionStatus(body));
+    }
+
+    const adminActions = {
+      saveGeofence: function () { return handleSaveGeofence(body); },
+      saveLineToken: function () { return handleSaveLineToken(body); },
+      createRichMenu: function () { return handleCreateLineRichMenu(); },
+      saveEmployee: function () { return handleSaveEmployee(body); },
+      deleteEmployee: function () { return handleDeleteEmployee(body); },
+      unbindEmployee: function () { return handleUnbindEmployee(body); },
+      saveHoliday: function () { return handleSaveHoliday(body); },
+      deleteHoliday: function () { return handleDeleteHoliday(body); },
+      seedThaiHolidays: function () { return handleSeedThaiHolidays(body); },
+      saveLeaveRules: function () { return handleSaveLeaveRules(body); },
+      sendMissingCheckinReminders: function () { return handleSendMissingCheckinReminders(); },
+      sendMissingCheckoutReminders: function () { return handleSendMissingCheckoutReminders(); }
+    };
+
+    if (adminActions[action]) {
+      const auth = verifyAdminAuth(body);
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(adminActions[action]());
+    }
 
     return jsonResponse({ status: "error", message: "Unknown action: " + action });
   } catch (err) {
@@ -4453,6 +4498,191 @@ function handleVerifyPin(body) {
       tax: tax,
       netPay: netPay
     }
+  };
+}
+
+// ============================================================================
+// Executive Login (Non-LINE) & Centralized Admin Authorization
+// ============================================================================
+
+function handleAdminLogin(body) {
+  const inputUser = String((body && body.username) || "").trim().toLowerCase();
+  const inputPass = String((body && body.password) !== undefined ? body.password : "");
+
+  if (!inputUser || !inputPass) {
+    return {
+      success: false,
+      status: "error",
+      message: "กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน"
+    };
+  }
+
+  const sheet = getOrCreateSheet("Admin_Users", ADMIN_USERS_HEADERS);
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length <= 1) {
+    return {
+      success: false,
+      status: "error",
+      message: "ยังไม่มีบัญชีผู้บริหารในแท็บ Admin_Users ของ Google Sheets"
+    };
+  }
+
+  for (let i = 1; i < rows.length; i++) {
+    const rowUser = String(rows[i][0] || "").trim().toLowerCase();
+    const rowPass = String(rows[i][1] !== undefined ? rows[i][1] : "");
+    const rowDisplayName = String(rows[i][2] || rows[i][0] || "Executive").trim();
+    const rowRole = String(rows[i][3] || "Admin").trim();
+    const rowStatus = String(rows[i][4] || "").trim();
+
+    if (rowUser && rowUser === inputUser) {
+      if (rowStatus !== "Active") {
+        return {
+          success: false,
+          status: "error",
+          message: "บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ"
+        };
+      }
+      if (rowPass !== inputPass) {
+        return {
+          success: false,
+          status: "error",
+          message: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"
+        };
+      }
+
+      const token = Utilities.getUuid();
+      const userObj = {
+        username: String(rows[i][0] || "").trim(),
+        displayName: rowDisplayName,
+        role: rowRole,
+        isExecutive: true
+      };
+      CacheService.getScriptCache().put(
+        EXEC_TOKEN_PREFIX + token,
+        JSON.stringify(userObj),
+        EXEC_TOKEN_TTL
+      );
+
+      return {
+        success: true,
+        status: "success",
+        token: token,
+        user: userObj
+      };
+    }
+  }
+
+  return {
+    success: false,
+    status: "error",
+    message: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"
+  };
+}
+
+function handleVerifyAdminToken(params) {
+  const token = String((params && params.adminToken) || "").trim();
+  if (!token) {
+    return {
+      success: false,
+      status: "error",
+      valid: false,
+      authError: true,
+      message: "ไม่พบโทเค็นผู้บริหาร"
+    };
+  }
+
+  const cached = CacheService.getScriptCache().get(EXEC_TOKEN_PREFIX + token);
+  if (!cached) {
+    return {
+      success: false,
+      status: "error",
+      valid: false,
+      authError: true,
+      message: "เซสชันหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่"
+    };
+  }
+
+  try {
+    const userObj = JSON.parse(cached);
+    return {
+      success: true,
+      status: "success",
+      valid: true,
+      user: userObj
+    };
+  } catch (e) {
+    return {
+      success: false,
+      status: "error",
+      valid: false,
+      authError: true,
+      message: "ข้อมูลเซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่"
+    };
+  }
+}
+
+function handleAdminLogout(params) {
+  const token = String((params && params.adminToken) || "").trim();
+  if (token) {
+    try {
+      CacheService.getScriptCache().remove(EXEC_TOKEN_PREFIX + token);
+    } catch (e) {}
+  }
+  return {
+    success: true,
+    status: "success",
+    message: "ออกจากระบบเรียบร้อยแล้ว"
+  };
+}
+
+function verifyAdminAuth(params) {
+  const p = params || {};
+
+  // (a) Executive token in CacheService
+  const adminToken = String(p.adminToken || "").trim();
+  if (adminToken) {
+    const cached = CacheService.getScriptCache().get(EXEC_TOKEN_PREFIX + adminToken);
+    if (cached) {
+      try {
+        const execUser = JSON.parse(cached);
+        return {
+          authorized: true,
+          isExecutive: true,
+          user: execUser,
+          displayName: String(execUser.displayName || execUser.username || "Executive").trim(),
+          role: String(execUser.role || "Super Admin").trim()
+        };
+      } catch (e) {}
+    }
+  }
+
+  // (b) Active Admin / Super Admin LINE user in Employees sheet (Col E = Role, Col K = Status)
+  const lineUserId = String(p.userId || p.lineUserId || "").trim();
+  if (lineUserId) {
+    const emp = findEmployeeByUserId(lineUserId);
+    if (emp) {
+      const empStatus = String(emp.status || "Active").trim();
+      const empRole = String(emp.role || "").trim();
+      const isAdminRole = empRole === "Admin" || empRole === "Super Admin";
+      if (empStatus === "Active" && isAdminRole) {
+        return {
+          authorized: true,
+          isExecutive: false,
+          user: emp,
+          displayName: emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
+          role: empRole
+        };
+      }
+    }
+  }
+
+  return {
+    authorized: false,
+    success: false,
+    status: "error",
+    code: "UNAUTHORIZED",
+    authError: true,
+    message: "ไม่มีสิทธิ์เข้าถึง กรุณาเข้าสู่ระบบผู้บริหารหรือบัญชีผู้ดูแลระบบ"
   };
 }
 
