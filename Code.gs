@@ -1749,7 +1749,7 @@ function getSystemSettings() {
     EARLY_BIRD_END: SCHEDULE_RULES.EARLY_BIRD_BEFORE.slice(0, 5),
     WORK_END: (SCHEDULE_RULES.WORK_END || "18:00:00").slice(0, 5),
     EXTRA_EFFORT_START: SCHEDULE_RULES.EXTRA_EFFORT_FROM.slice(0, 5),
-    ANNUAL_LEAVE_MIN_ADVANCE_DAYS: (propAdv !== null && propAdv !== "" && !isNaN(Number(propAdv))) ? Math.max(0, Number(propAdv)) : 21,
+    ANNUAL_LEAVE_MIN_ADVANCE_DAYS: (propAdv !== null && propAdv !== "" && !isNaN(Number(propAdv))) ? Math.max(0, Number(propAdv)) : 30,
     LINE_ACCESS_TOKEN: props.getProperty("LINE_CHANNEL_ACCESS_TOKEN") || "",
     ADMIN_TARGET_ID: props.getProperty("ADMIN_TARGET_ID") || ""
   };
@@ -2096,10 +2096,13 @@ function syncEmployeeLeaveBalances(empId) {
   if (!emp) return;
 
   const rules = getLeaveRules();
+  const tenure = calculateEmployeeTenure(emp.startDate);
+  const annualBase = getAnnualQuotaByTenure(tenure, rules.annualQuota);
+  const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
   const baseQuota = {
     "ลากิจ": Number(rules.personalQuota),
     "ลาป่วย": Number(rules.sickQuota),
-    "ลาพักร้อน": Number(rules.annualQuota)
+    "ลาพักร้อน": annualBase
   };
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
   const rows = leaveSheet.getDataRange().getValues();
@@ -2114,7 +2117,8 @@ function syncEmployeeLeaveBalances(empId) {
       const endDate = formatSheetDateISO(rows[i][5]);
       const reason = String(rows[i][7] || "").trim();
       const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
-      const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
+      const workDaysInYr = countWorkingDaysInYear(startDate, endDate, currentYear);
+      const days = isHalfDay ? (workDaysInYr > 0 ? 0.5 : 0) : workDaysInYr;
       quota[leaveType] = Math.max(0, quota[leaveType] - days);
     }
   }
@@ -2462,7 +2466,7 @@ function calculateEmployeeTenure(startDateIso) {
 function getLeaveRules() {
   const sysCfg = getSystemSettings();
   const defaults = {
-    annualMinMonths: 12,
+    annualMinMonths: 0,
     annualMinAdvanceDays: sysCfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS,
     personalMinMonths: 0,
     sickMinMonths: 0,
@@ -2497,7 +2501,7 @@ function handleSaveLeaveRules(body) {
   }
   const sysCfg = getSystemSettings();
   const rules = {
-    annualMinMonths: Math.max(0, Number(body.annualMinMonths !== undefined ? body.annualMinMonths : 12)),
+    annualMinMonths: Math.max(0, Number(body.annualMinMonths !== undefined ? body.annualMinMonths : 0)),
     annualMinAdvanceDays: sysCfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS,
     personalMinMonths: Math.max(0, Number(body.personalMinMonths !== undefined ? body.personalMinMonths : 0)),
     sickMinMonths: Math.max(0, Number(body.sickMinMonths !== undefined ? body.sickMinMonths : 0)),
@@ -2521,18 +2525,48 @@ function addDaysToIso(isoDate, daysToAdd) {
 }
 
 function getAnnualQuotaByTenure(tenure, fallbackQuota) {
-  const base = Math.max(3, Math.min(12, Number(fallbackQuota || 6)));
-  if (!tenure || !tenure.startDate) return base;
-  const yrs = Number(tenure.years || 0);
-  if (yrs < 1) return Math.max(3, Math.min(12, base));
-  if (yrs === 1) return Math.max(3, Math.min(12, base));
-  if (yrs === 2) return Math.max(3, Math.min(12, Math.max(base, 8)));
-  if (yrs === 3) return Math.max(3, Math.min(12, Math.max(base, 10)));
+  const startIso = tenure && tenure.startDate ? String(tenure.startDate).trim() : "";
+  if (!startIso) return Number(fallbackQuota || 1);
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  if (todayIso < addMonthsToIso(startIso, 6)) return 1;
+  if (todayIso < addMonthsToIso(startIso, 12)) return 4;
+  if (todayIso < addMonthsToIso(startIso, 24)) return 6;
+  if (todayIso < addMonthsToIso(startIso, 36)) return 7;
+  if (todayIso < addMonthsToIso(startIso, 60)) return 9;
   return 12;
 }
 
+function countWorkingDaysInYear(startIso, endIso, targetYear) {
+  const yr = String(targetYear || Utilities.formatDate(new Date(), TIMEZONE, "yyyy"));
+  const yearStart = yr + "-01-01";
+  const yearEnd = yr + "-12-31";
+  const sIso = String(startIso || "").trim();
+  const eIso = String(endIso || "").trim();
+  if (!sIso || !eIso || eIso < yearStart || sIso > yearEnd) return 0;
+
+  const effStart = sIso < yearStart ? yearStart : sIso;
+  const effEnd = eIso > yearEnd ? yearEnd : eIso;
+  const sParts = effStart.split("-").map(Number);
+  const eParts = effEnd.split("-").map(Number);
+  if (sParts.length !== 3 || eParts.length !== 3) return 0;
+
+  const cur = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
+  const endDt = new Date(eParts[0], eParts[1] - 1, eParts[2], 12, 0, 0);
+  if (isNaN(cur.getTime()) || isNaN(endDt.getTime()) || endDt < cur) return 0;
+
+  const holidayMap = getHolidayDateMap();
+  let workDays = 0;
+  while (cur.getTime() <= endDt.getTime()) {
+    const d = cur.getDay();
+    const iso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
+    if (d !== 0 && d !== 6 && !holidayMap[iso]) workDays++;
+    cur.setDate(cur.getDate() + 1);
+  }
+  return workDays;
+}
+
 function validateAnnualLeaveAdvanceNotice(startDateIso, minAdvanceDays) {
-  const reqDays = Math.max(0, Number(minAdvanceDays !== undefined ? minAdvanceDays : 21));
+  const reqDays = Math.max(0, Number(minAdvanceDays !== undefined ? minAdvanceDays : 30));
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const minAllowedDateIso = addDaysToIso(todayIso, reqDays);
 
@@ -2553,7 +2587,7 @@ function validateAnnualLeaveAdvanceNotice(startDateIso, minAdvanceDays) {
       minAdvanceDays: reqDays,
       minAllowedDateIso: minAllowedDateIso,
       todayIso: todayIso,
-      message: "ลาพักร้อนต้องยื่นล่วงหน้าอย่างน้อย " + reqDays + " วัน (3 สัปดาห์) — สามารถเลือกวันลาได้ตั้งแต่วันที่ " + formatThaiShortDate(minAllowedDateIso) + " เป็นต้นไป"
+      message: "ลาพักร้อนต้องยื่นล่วงหน้าอย่างน้อย " + reqDays + " วัน (สามารถเลือกวันปกติได้ตั้งแต่วันที่ " + formatThaiShortDate(minAllowedDateIso) + " เป็นต้นไป) — หากจำเป็นเร่งด่วน กรุณาติ๊กเลือก 'ขออนุมัติเป็นกรณีพิเศษ' พร้อมระบุเหตุผล"
     };
   }
 
@@ -3733,7 +3767,8 @@ function handleGetLeaves(userId) {
   };
 
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
-  const minAdvanceDays = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 21);
+  const currentYear = todayIso.slice(0, 4);
+  const minAdvanceDays = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 30);
   const minAllowedDateIso = addDaysToIso(todayIso, minAdvanceDays);
 
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
@@ -3755,7 +3790,8 @@ function handleGetLeaves(userId) {
 
     if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
       const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
-      const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
+      const workDaysInYr = countWorkingDaysInYear(startDate, endDate, currentYear);
+      const days = isHalfDay ? (workDaysInYr > 0 ? 0.5 : 0) : workDaysInYr;
       quota[leaveType] = Math.max(0, quota[leaveType] - days);
     }
 
@@ -3793,7 +3829,7 @@ function handleSubmitLeave(body) {
   const leaveType = String(body.leaveType || "ลาป่วย").trim();
   const startDate = String(body.startDate || "").trim();
   const endDate = String(body.endDate || "").trim();
-  const reason = String(body.reason || "").trim();
+  let reason = String(body.reason || "").trim();
   const days = Number(body.days) || countWorkingDays(startDate, endDate);
 
   if (!startDate || !endDate) {
@@ -3807,10 +3843,22 @@ function handleSubmitLeave(body) {
     return { status: "error", message: "ไม่สามารถยื่น" + leaveType + "ได้: " + typeElig.reason };
   }
 
+  let exceptionTag = "";
   if (leaveType === "ลาพักร้อน") {
-    const advCheck = validateAnnualLeaveAdvanceNotice(startDate, rules.annualMinAdvanceDays);
+    const minAdv = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 30);
+    const advCheck = validateAnnualLeaveAdvanceNotice(startDate, minAdv);
     if (!advCheck.valid) {
-      return { status: "error", message: advCheck.message };
+      const hasSpecialException = Boolean(body.specialException) || reason.indexOf("[ข้อยกเว้น:") !== -1;
+      if (!hasSpecialException) {
+        return { status: "error", requiresException: true, message: advCheck.message };
+      }
+      if (!reason || reason.replace(/^\[.*?\]\s*/, "").trim().length < 2) {
+        return { status: "error", requiresException: true, message: "กรุณาระบุเหตุผลประกอบการขอยกเว้นกรณีพิเศษ" };
+      }
+      exceptionTag = "[ข้อยกเว้น: แจ้งล่วงหน้า < " + minAdv + " วัน]";
+      if (reason.indexOf("[ข้อยกเว้น:") === -1) {
+        reason = exceptionTag + " " + reason;
+      }
     }
   }
 
@@ -3859,6 +3907,7 @@ function handleSubmitLeave(body) {
     days: days,
     remainingBalance: remainingBalance,
     reason: reason,
+    exceptionTag: exceptionTag,
     status: "Pending"
   };
 

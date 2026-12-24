@@ -130,6 +130,15 @@
           <div id="leave-warning-text" class="leading-relaxed"></div>
         </div>
 
+        <!-- Special Exception Box for Annual Leave < 30 days -->
+        <div id="special-exception-box" class="hidden rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 space-y-2" role="region" aria-live="polite">
+          <p id="special-exception-msg" class="font-medium leading-relaxed m-0"></p>
+          <label class="flex items-start gap-2.5 cursor-pointer select-none pt-1">
+            <input type="checkbox" id="special-exception-checkbox" class="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+            <span class="font-semibold text-amber-950">ขออนุมัติเป็นกรณีพิเศษ (แจ้งล่วงหน้า &lt; 30 วัน) — ส่งให้ผู้บริหารพิจารณา</span>
+          </label>
+        </div>
+
         <div class="ms-field">
           <label for="leave-reason" class="ms-label">เหตุผลการลา <span class="text-rose-600" aria-hidden="true">*</span></label>
           <textarea id="leave-reason" name="reason" rows="3" placeholder="ระบุเหตุผลการลา เช่น มีไข้ไปพบแพทย์, ธุระส่วนตัว…" class="ms-textarea" required></textarea>
@@ -183,7 +192,7 @@
       let currentEligibility = {};
       let currentTenure = null;
       let annualAdvanceRule = {
-        minAdvanceDays: (window.APP_CONFIG && window.APP_CONFIG.ANNUAL_LEAVE_MIN_ADVANCE_DAYS) || 21,
+        minAdvanceDays: (window.APP_CONFIG && window.APP_CONFIG.ANNUAL_LEAVE_MIN_ADVANCE_DAYS) || 30,
         minAllowedDateIso: ''
       };
       let isSessionReady = false;
@@ -218,6 +227,9 @@
         daysBadge: document.getElementById('days-count-badge'),
         warningBox: document.getElementById('leave-warning-box'),
         warningText: document.getElementById('leave-warning-text'),
+        specialExceptionBox: document.getElementById('special-exception-box'),
+        specialExceptionMsg: document.getElementById('special-exception-msg'),
+        specialExceptionCheckbox: document.getElementById('special-exception-checkbox'),
         reason: document.getElementById('leave-reason'),
         reasonError: document.getElementById('leave-reason-error'),
         submitBtn: document.getElementById('btn-submit-leave'),
@@ -243,24 +255,25 @@
 
       function checkAnnualAdvanceRule() {
         const selectedType = el.leaveType.value;
+        el.startDate.min = '';
         if (selectedType !== 'ลาพักร้อน') {
-          el.startDate.min = '';
-          return { valid: true };
+          return { valid: true, needsException: false };
         }
-        const minDays = Number(annualAdvanceRule.minAdvanceDays !== undefined ? annualAdvanceRule.minAdvanceDays : 21);
+        const minDays = Number(annualAdvanceRule.minAdvanceDays !== undefined ? annualAdvanceRule.minAdvanceDays : 30);
         const minAllowed = annualAdvanceRule.minAllowedDateIso || getBangkokIsoDate(minDays);
-        el.startDate.min = minAllowed;
 
         const chosenStart = el.startDate.value;
         if (chosenStart && chosenStart < minAllowed) {
+          const isChecked = Boolean(el.specialExceptionCheckbox && el.specialExceptionCheckbox.checked);
           return {
-            valid: false,
+            valid: isChecked,
+            needsException: true,
             minDays: minDays,
             minAllowed: minAllowed,
-            message: 'ลาพักร้อนต้องยื่นล่วงหน้าอย่างน้อย ' + minDays + ' วัน (3 สัปดาห์) — สามารถเลือกวันลาได้ตั้งแต่วันที่ ' + MesatiUI.formatThaiDate(minAllowed) + ' เป็นต้นไป'
+            message: '⚠️ ลาพักร้อนปกติต้องยื่นล่วงหน้าอย่างน้อย ' + minDays + ' วัน (วันปกติเริ่มได้ ' + MesatiUI.formatThaiDate(minAllowed) + ') — หากจำเป็นเร่งด่วน กรุณาติ๊กข้อยกเว้นกรณีพิเศษและระบุเหตุผลด้านล่าง'
           };
         }
-        return { valid: true, minDays: minDays, minAllowed: minAllowed };
+        return { valid: true, needsException: false, minDays: minDays, minAllowed: minAllowed };
       }
 
       function mountStaticIcons() {
@@ -278,13 +291,21 @@
         const elig = currentEligibility ? currentEligibility[selectedType] : null;
         const advCheck = checkAnnualAdvanceRule();
 
+        if (advCheck.needsException) {
+          el.specialExceptionMsg.textContent = advCheck.message;
+          el.specialExceptionBox.classList.remove('hidden');
+        } else {
+          el.specialExceptionBox.classList.add('hidden');
+          if (el.specialExceptionCheckbox) el.specialExceptionCheckbox.checked = false;
+        }
+
         if (elig && elig.eligible === false) {
           el.eligibilityWarningText.textContent = 'ไม่สามารถยื่น' + selectedType + 'ได้: ' + (elig.reason || '');
           el.eligibilityWarningBox.classList.remove('hidden');
           el.submitBtn.disabled = true;
-        } else if (!advCheck.valid) {
-          el.eligibilityWarningText.textContent = advCheck.message;
-          el.eligibilityWarningBox.classList.remove('hidden');
+        } else if (advCheck.needsException && !advCheck.valid) {
+          el.eligibilityWarningBox.classList.add('hidden');
+          el.eligibilityWarningText.textContent = '';
           el.submitBtn.disabled = true;
         } else {
           el.eligibilityWarningBox.classList.add('hidden');
@@ -762,7 +783,9 @@
           return;
         }
 
-        const fullReason = '[' + duration + '] ' + reasonInput;
+        const isSpecialException = Boolean(advCheck.needsException && advCheck.valid);
+        const exceptionPrefix = isSpecialException ? ('[ข้อยกเว้น: แจ้งล่วงหน้า < ' + (advCheck.minDays || 30) + ' วัน] ') : '';
+        const fullReason = exceptionPrefix + '[' + duration + '] ' + reasonInput;
         isSubmitting = true;
         MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งใบลา…');
 
@@ -777,7 +800,8 @@
             startDate: startDate,
             endDate: endDate,
             days: days,
-            reason: fullReason
+            reason: fullReason,
+            specialException: isSpecialException
           });
 
           if (data.status === 'success') {
@@ -802,6 +826,7 @@
 
             MesatiUI.showToast(data.message || 'ส่งใบลาเรียบร้อยแล้ว รอหัวหน้างาน / HR อนุมัติ', 'success');
             el.reason.value = '';
+            if (el.specialExceptionCheckbox) el.specialExceptionCheckbox.checked = false;
             clearFieldError(el.reason, el.reasonError);
             await loadLeaveData(false);
           } else {
@@ -851,6 +876,11 @@
           calculateDays();
           updateLeaveEligibilityUI();
         });
+        if (el.specialExceptionCheckbox) {
+          el.specialExceptionCheckbox.addEventListener('change', function () {
+            updateLeaveEligibilityUI();
+          });
+        }
         el.reason.addEventListener('input', function () {
           clearFieldError(el.reason, el.reasonError);
         });
