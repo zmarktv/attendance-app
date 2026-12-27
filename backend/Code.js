@@ -227,6 +227,11 @@ function doGet(e) {
       if (!auth.authorized) return jsonResponse(auth);
       return jsonResponse(handleGetProjects(e.parameter));
     }
+    if (action === "auditSheets") {
+      const auth = verifyAdminAuth(e.parameter);
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleAuditSheets());
+    }
     if (action === "getMyActiveProjects") {
       return jsonResponse(handleGetMyActiveProjects(e.parameter.userId));
     }
@@ -306,6 +311,8 @@ function doPost(e) {
       getProjects: function () { return handleGetProjects(body); },
       saveProject: function () { return handleSaveProject(body); },
       cancelProject: function () { return handleCancelProject(body); },
+      auditSheets: function () { return handleAuditSheets(); },
+      cleanupSheets: function () { return handleCleanupSheets(body); },
       saveHoliday: function () { return handleSaveHoliday(body); },
       deleteHoliday: function () { return handleDeleteHoliday(body); },
       seedThaiHolidays: function () { return handleSeedThaiHolidays(body); },
@@ -5475,6 +5482,196 @@ function autoBackupSpreadsheet() {
     url: copiedFile.getUrl(),
     id: copiedFile.getId()
   };
+}
+
+// ============================================================================
+// Sheet Tabs Audit & Cleanup Management
+// ============================================================================
+
+const CORE_SHEET_DESCRIPTIONS_ = {
+  "Employees": "ทะเบียนพนักงานทั้งหมด (ห้ามลบ — แกนหลักของระบบ)",
+  "Admin_Users": "บัญชีผู้บริหารสำหรับ Executive Login (ห้ามลบ)",
+  "Projects": "ตารางออกกองถ่าย On Location (ห้ามลบ)",
+  "Logs": "ประวัติลงเวลาดิบทุกเหตุการณ์ สำหรับ Dashboard & รายงาน (ห้ามลบ)",
+  "Monthly_Summary": "สรุปสถิติรายเดือนต่อพนักงาน (ห้ามลบ)",
+  "Leaves": "คำร้องขอลาหยุดทั้งหมด (ห้ามลบ)",
+  "Corrections": "คำร้องแจ้งลืมลงเวลา / แก้ไขเวลา / ขออนุญาต WFH (ห้ามลบ)",
+  "Requests": "ตารางรวมสถานะคำร้องสำหรับ LINE OA Postback (ห้ามลบ)",
+  "Holidays": "วันหยุดนักขัตฤกษ์และวันหยุดบริษัท (ห้ามลบ)",
+  "Settings": "ตั้งค่า Geofence, เงื่อนไขวันลา และค่าคอนฟิกระบบ (ห้ามลบ)",
+  "QR_Tokens": "รหัส Dynamic QR ชั่วคราว (ห้ามลบ — ระบบเขียน/ลบอัตโนมัติ)"
+};
+
+function isProtectedSheetName_(name) {
+  if (CORE_SHEET_DESCRIPTIONS_[name]) return true;
+  if (/^Logs_\d{4}_\d{2}$/.test(name)) return true;
+  return false;
+}
+
+function handleAuditSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = ss.getSheets();
+  const result = [];
+
+  for (let i = 0; i < sheets.length; i++) {
+    const sh = sheets[i];
+    const name = sh.getName();
+    const lastRow = sh.getLastRow();
+    const lastCol = sh.getLastColumn();
+    let headers = [];
+    if (lastRow >= 1 && lastCol >= 1) {
+      headers = sh.getRange(1, 1, 1, Math.min(lastCol, 20)).getValues()[0].map(function (v) {
+        return String(v || "").trim();
+      });
+    }
+
+    let category = "UNUSED";
+    let canDelete = true;
+    let description = "แท็บที่ระบบไม่ได้ใช้งานแล้ว (สามารถลบได้หากไม่ได้เก็บข้อมูลสำคัญไว้)";
+
+    if (CORE_SHEET_DESCRIPTIONS_[name]) {
+      category = "CORE_REQUIRED";
+      canDelete = false;
+      description = CORE_SHEET_DESCRIPTIONS_[name];
+    } else if (/^Logs_\d{4}_\d{2}$/.test(name)) {
+      category = "MONTHLY_LOG";
+      canDelete = false;
+      description = "ตารางลงเวลารายเดือน (1 แถว/คน/วัน) สำหรับสรุปสถิติและข้ามคืน (ห้ามลบ)";
+    }
+
+    result.push({
+      index: i + 1,
+      name: name,
+      rows: lastRow,
+      dataRows: Math.max(0, lastRow - 1),
+      cols: lastCol,
+      headers: headers,
+      isHidden: sh.isSheetHidden(),
+      category: category,
+      canDelete: canDelete,
+      description: description
+    });
+  }
+
+  return {
+    status: "success",
+    spreadsheetName: ss.getName(),
+    totalTabs: result.length,
+    tabs: result
+  };
+}
+
+function handleCleanupSheets(body) {
+  const b = body || {};
+  const deleteTabs = Array.isArray(b.deleteTabs) ? b.deleteTabs : [];
+  const organize = b.organize !== false;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const deleted = [];
+    const skipped = [];
+
+    deleteTabs.forEach(function (tabName) {
+      const name = String(tabName || "").trim();
+      if (!name) return;
+      if (isProtectedSheetName_(name)) {
+        skipped.push({ name: name, reason: "Protected core/monthly sheet" });
+        return;
+      }
+      const sh = ss.getSheetByName(name);
+      if (sh && ss.getSheets().length > 1) {
+        ss.deleteSheet(sh);
+        deleted.push(name);
+      }
+    });
+
+    const reordered = [];
+    if (organize) {
+      const preferredOrder = [
+        "Employees",
+        "Admin_Users",
+        "Projects",
+        "Leaves",
+        "Corrections",
+        "Requests",
+        "Monthly_Summary",
+        "Logs",
+        "Holidays",
+        "Settings",
+        "QR_Tokens"
+      ];
+      // Add monthly Logs_YYYY_MM tabs right after Projects (newest first)
+      const allSheets = ss.getSheets();
+      const monthlyTabs = allSheets
+        .map(function (s) { return s.getName(); })
+        .filter(function (n) { return /^Logs_\d{4}_\d{2}$/.test(n); })
+        .sort(function (a, b2) { return b2.localeCompare(a); });
+
+      const finalOrder = [
+        "Employees",
+        "Admin_Users",
+        "Projects"
+      ].concat(monthlyTabs).concat([
+        "Monthly_Summary",
+        "Logs",
+        "Leaves",
+        "Corrections",
+        "Requests",
+        "Holidays",
+        "Settings",
+        "QR_Tokens"
+      ]);
+
+      const tabColors = {
+        "Employees": "#F4B400",
+        "Admin_Users": "#EA4335",
+        "Projects": "#4285F4",
+        "Monthly_Summary": "#34A853",
+        "Logs": "#0F9D58",
+        "Leaves": "#AB47BC",
+        "Corrections": "#FB8C00",
+        "Requests": "#8E24AA",
+        "Holidays": "#00ACC1",
+        "Settings": "#607D8B",
+        "QR_Tokens": "#9E9E9E"
+      };
+
+      let pos = 1;
+      finalOrder.forEach(function (name) {
+        const sh = ss.getSheetByName(name);
+        if (!sh) return;
+        if (name === "QR_Tokens" && sh.getLastRow() >= 1 && sh.getLastColumn() < QR_TOKENS_HEADERS.length) {
+          for (let c = sh.getLastColumn() + 1; c <= QR_TOKENS_HEADERS.length; c++) {
+            sh.getRange(1, c).setValue(QR_TOKENS_HEADERS[c - 1]);
+          }
+        }
+        ss.setActiveSheet(sh);
+        ss.moveActiveSheet(pos);
+        if (sh.getLastRow() >= 1) {
+          sh.setFrozenRows(1);
+        }
+        if (tabColors[name]) {
+          sh.setTabColor(tabColors[name]);
+        } else if (/^Logs_\d{4}_\d{2}$/.test(name)) {
+          sh.setTabColor("#34A853");
+        }
+        reordered.push(name);
+        pos++;
+      });
+    }
+
+    return {
+      status: "success",
+      deleted: deleted,
+      skipped: skipped,
+      reordered: reordered,
+      audit: handleAuditSheets()
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function jsonResponse(obj) {
