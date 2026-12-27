@@ -3817,6 +3817,194 @@
       }
 
       // ======================================================================
+      // ON LOCATION PROJECTS SCHEDULE MANAGEMENT
+      // ======================================================================
+      function populateProjectLeaderDropdown(selectedEmpId) {
+        const sel = document.getElementById('proj-leader-select');
+        if (!sel) return;
+        const currentVal = selectedEmpId !== undefined ? selectedEmpId : sel.value;
+        const activeEmps = (state.allEmployees || []).filter(e => (e.empStatus || 'Active') === 'Active');
+        let html = '<option value="">-- เลือกหัวหน้ากอง (Project Leader) --</option>';
+        activeEmps.forEach(emp => {
+          const label = `${emp.empId} - ${emp.displayName || (emp.nickname ? `${emp.name} (${emp.nickname})` : emp.name)}`;
+          html += `<option value="${UI.escapeHtml(emp.empId)}">${UI.escapeHtml(label)}</option>`;
+        });
+        sel.innerHTML = html;
+        if (currentVal) sel.value = currentVal;
+      }
+
+      function renderProjectsTable() {
+        const tbody = document.getElementById('admin-projects-tbody');
+        const badge = document.getElementById('proj-total-badge');
+        const monthVal = (document.getElementById('proj-month-filter') || {}).value || '';
+        const statusVal = (document.getElementById('proj-status-filter') || {}).value || 'ALL';
+
+        let list = (state.allProjects || []).slice();
+        if (monthVal) {
+          list = list.filter(p => String(p.projectDate || '').startsWith(monthVal));
+        }
+        if (statusVal !== 'ALL') {
+          list = list.filter(p => (p.status || 'Active') === statusVal);
+        }
+
+        if (badge) badge.textContent = String(list.length);
+        if (!tbody) return;
+
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-brand-muted">ยังไม่มีตารางออกกองในช่วงเวลาที่เลือก</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = list.map(p => {
+          const isCancelled = p.status === 'Cancelled';
+          const statusBadge = isCancelled
+            ? '<span class="ms-badge ms-badge-danger">Cancelled</span>'
+            : '<span class="ms-badge ms-badge-success">Active</span>';
+          const actionBtns = isCancelled
+            ? `<button type="button" data-proj-action="edit" data-proj-id="${UI.escapeHtml(p.projectId)}" class="ms-btn ms-btn-secondary ms-btn-sm">แก้ไข / เปิดใหม่</button>`
+            : `<div class="inline-flex items-center gap-1.5">
+                 <button type="button" data-proj-action="edit" data-proj-id="${UI.escapeHtml(p.projectId)}" class="ms-btn ms-btn-secondary ms-btn-sm">แก้ไข</button>
+                 <button type="button" data-proj-action="cancel" data-proj-id="${UI.escapeHtml(p.projectId)}" class="ms-btn ms-btn-secondary ms-btn-sm text-red-700 border-red-200 hover:bg-red-50">ยกเลิก</button>
+               </div>`;
+          return `
+            <tr class="${isCancelled ? 'opacity-60' : ''}">
+              <td class="font-mono text-xs font-semibold text-brand-ink whitespace-nowrap">${UI.escapeHtml(p.projectId)}</td>
+              <td class="tabular-nums whitespace-nowrap">${UI.escapeHtml(p.projectDate)}</td>
+              <td class="font-medium text-brand-ink">${UI.escapeHtml(p.projectName)}</td>
+              <td class="tabular-nums whitespace-nowrap">${UI.escapeHtml(p.callTime)} น.</td>
+              <td class="whitespace-nowrap">${UI.escapeHtml(p.leaderEmpId)} - ${UI.escapeHtml(p.leaderName || '')}</td>
+              <td>${statusBadge}</td>
+              <td class="text-right whitespace-nowrap">${actionBtns}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function resetProjectForm() {
+        const editIdEl = document.getElementById('proj-edit-id');
+        const dateEl = document.getElementById('proj-date-input');
+        const nameEl = document.getElementById('proj-name-input');
+        const callEl = document.getElementById('proj-calltime-input');
+        const leaderEl = document.getElementById('proj-leader-select');
+        const titleEl = document.getElementById('project-form-title');
+        const resetBtn = document.getElementById('btn-reset-project-form');
+        const saveLabel = document.getElementById('btn-save-project-label');
+
+        if (editIdEl) editIdEl.value = '';
+        if (dateEl) dateEl.value = getTodayIso();
+        if (nameEl) nameEl.value = '';
+        if (callEl) callEl.value = '08:00';
+        if (leaderEl) leaderEl.value = '';
+        if (titleEl) titleEl.textContent = 'สร้างตารางออกกองถ่ายใหม่ (On Location)';
+        if (resetBtn) resetBtn.classList.add('hidden');
+        if (saveLabel) saveLabel.textContent = 'บันทึก';
+      }
+
+      function editProject(projectId) {
+        const proj = (state.allProjects || []).find(p => p.projectId === projectId);
+        if (!proj) return;
+        const editIdEl = document.getElementById('proj-edit-id');
+        const dateEl = document.getElementById('proj-date-input');
+        const nameEl = document.getElementById('proj-name-input');
+        const callEl = document.getElementById('proj-calltime-input');
+        const titleEl = document.getElementById('project-form-title');
+        const resetBtn = document.getElementById('btn-reset-project-form');
+        const saveLabel = document.getElementById('btn-save-project-label');
+
+        if (editIdEl) editIdEl.value = proj.projectId;
+        if (dateEl) dateEl.value = proj.projectDate;
+        if (nameEl) nameEl.value = proj.projectName;
+        if (callEl) callEl.value = proj.callTime || '08:00';
+        populateProjectLeaderDropdown(proj.leaderEmpId);
+        if (titleEl) titleEl.textContent = `แก้ไขตารางออกกอง ${proj.projectId}`;
+        if (resetBtn) resetBtn.classList.remove('hidden');
+        if (saveLabel) saveLabel.textContent = 'อัปเดต';
+        if (nameEl) nameEl.focus();
+      }
+
+      async function saveProjectSchedule(e) {
+        if (e) e.preventDefault();
+        const projectId = (document.getElementById('proj-edit-id') || {}).value || '';
+        const projectDate = (document.getElementById('proj-date-input') || {}).value || '';
+        const projectName = ((document.getElementById('proj-name-input') || {}).value || '').trim();
+        const callTime = (document.getElementById('proj-calltime-input') || {}).value || '';
+        const leaderEmpId = (document.getElementById('proj-leader-select') || {}).value || '';
+
+        if (!projectDate || !projectName || !callTime || !leaderEmpId) {
+          UI.showToast('กรุณากรอกข้อมูลวันที่ ชื่อโปรเจกต์ Call Time และหัวหน้ากองให้ครบถ้วน', 'warning');
+          return;
+        }
+
+        const btn = document.getElementById('btn-save-project');
+        if (btn) UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const data = await adminApiPost({
+            action: 'saveProject',
+            projectId: projectId,
+            projectDate: projectDate,
+            projectName: projectName,
+            callTime: callTime,
+            leaderEmpId: leaderEmpId,
+            status: 'Active'
+          });
+          if (data.status === 'success') {
+            if (UI && UI.haptic) UI.haptic('success');
+            UI.showToast(data.message || 'บันทึกตารางออกกองเรียบร้อยแล้ว', 'success');
+            resetProjectForm();
+            const listRes = await adminApiGet({ action: 'getProjects' });
+            if (listRes && listRes.status === 'success') {
+              state.allProjects = listRes.projects || [];
+              renderProjectsTable();
+            } else {
+              await loadDashboardData({ silentToast: true });
+            }
+          } else {
+            if (UI && UI.haptic) UI.haptic('error');
+            UI.showToast(data.message || 'ไม่สามารถบันทึกตารางออกกองได้', 'error');
+          }
+        } catch (err) {
+          if (UI && UI.haptic) UI.haptic('error');
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          if (btn) UI.setButtonLoading(btn, false);
+        }
+      }
+
+      async function cancelProjectSchedule(projectId) {
+        const ok = await UI.openConfirmModal({
+          title: 'ยกเลิกตารางออกกอง',
+          message: `ต้องการยกเลิกตารางออกกอง ${projectId} ใช่หรือไม่? (หัวหน้ากองจะไม่สามารถเปิด QR ของงานนี้ได้)`,
+          confirmText: 'ยืนยันยกเลิก',
+          cancelText: 'ปิด'
+        });
+        if (!ok) return;
+
+        const loadingToast = UI.showToast('กำลังยกเลิกตารางออกกอง...', 'loading', 0);
+        try {
+          const data = await adminApiPost({ action: 'cancelProject', projectId: projectId });
+          if (loadingToast) loadingToast.close();
+          if (data.status === 'success') {
+            if (UI && UI.haptic) UI.haptic('success');
+            UI.showToast(data.message || 'ยกเลิกตารางออกกองเรียบร้อยแล้ว', 'success');
+            const listRes = await adminApiGet({ action: 'getProjects' });
+            if (listRes && listRes.status === 'success') {
+              state.allProjects = listRes.projects || [];
+              renderProjectsTable();
+            } else {
+              await loadDashboardData({ silentToast: true });
+            }
+          } else {
+            if (UI && UI.haptic) UI.haptic('error');
+            UI.showToast(data.message || 'ไม่สามารถยกเลิกตารางออกกองได้', 'error');
+          }
+        } catch (err) {
+          if (loadingToast) loadingToast.close();
+          if (UI && UI.haptic) UI.haptic('error');
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        }
+      }
+
+      // ======================================================================
       // CORE DATA LOADER & LINE QUICK APPROVAL
       // ======================================================================
       async function loadDashboardData(options) {
@@ -3858,6 +4046,7 @@
           state.allLeaves = data.leaves || [];
           state.allCorrections = data.corrections || [];
           state.allHolidays = data.holidays || [];
+          state.allProjects = data.projects || [];
           if (data.leaveRules) {
             allLeaveRulesCache = data.leaveRules;
             const annualM = document.getElementById('rule-annual-months');
@@ -3881,8 +4070,10 @@
           }
 
           populateReportFilters();
+          populateProjectLeaderDropdown();
           updateApprovalBadges();
           renderHolidaysTable(state.allHolidays);
+          renderProjectsTable();
 
           // Render active & dependent views
           renderDailyOverviewDashboard();
