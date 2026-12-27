@@ -459,6 +459,12 @@
               <span>พนักงาน</span>
             </span>
           </button>
+          <button type="button" role="tab" id="nav-tab-projects" aria-controls="panel-projects" aria-selected="false" data-section="projects" class="admin-sidebar-link">
+            <span class="flex items-center gap-2.5">
+              <span data-icon="camera" data-icon-class="w-4 h-4"></span>
+              <span>ตารางออกกอง</span>
+            </span>
+          </button>
           <button type="button" role="tab" id="nav-tab-settings" aria-controls="panel-settings" aria-selected="false" data-section="settings" class="admin-sidebar-link">
             <span class="flex items-center gap-2.5">
               <span data-icon="settings" data-icon-class="w-4 h-4"></span>
@@ -1257,12 +1263,7 @@
         <!-- ================================================================== -->
         <section id="panel-settings" role="tabpanel" aria-labelledby="nav-tab-settings" class="space-y-5 hidden">
           <!-- Settings Sub-tabs -->
-          <div class="ms-segmented" role="tablist" aria-label="หมวดการตั้งค่าระบบ" id="settings-subtabs">
-            <button type="button" role="tab" id="set-tab-geo" aria-controls="set-panel-geo" aria-selected="true" data-set-tab="geo" class="ms-segmented-btn is-active">
-              <span data-icon="map-pin" data-icon-class="w-4 h-4"></span>
-              <span>GPS Geofence</span>
-            </button>
-            <button type="button" role="tab" id="set-tab-holidays" aria-controls="set-panel-holidays" aria-selected="false" data-set-tab="holidays" class="ms-segmented-btn">
+          <div class="ms-segmented" role="tablist" aria-label="หมวดการตั้งคet-tab-holidays" aria-controls="set-panel-holidays" aria-selected="false" data-set-tab="holidays" class="ms-segmented-btn">
               <span data-icon="calendar" data-icon-class="w-4 h-4"></span>
               <span>วันหยุดประจำปี</span>
             </button>
@@ -2151,7 +2152,7 @@
 
           return {
             empId: emp.empId,
-            name: emp.name || '-',
+            name: emp.displayName || (emp.nickname ? `${emp.name} (${emp.nickname})` : (emp.name || '-')),
             department: emp.department || 'General',
             workType,
             branch,
@@ -2275,6 +2276,12 @@
 
         const tbody = document.getElementById('daily-records-tbody');
         if (!tbody) return;
+        if (filtered.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-brand-muted">ไม่พบข้อมูลพนักงานตามตัวกรองที่เลือก</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered.map(r => n;
         if (filtered.length === 0) {
           tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-brand-muted">ไม่พบข้อมูลพนักงานตามตัวกรองที่เลือก</td></tr>`;
           return;
@@ -2488,12 +2495,7 @@
           if (loadingToast) loadingToast.close();
           if (data.status === 'success') {
             if (UI && UI.haptic) UI.haptic('success');
-            UI.showToast(data.message || 'อัปเดตสถานะใบลาเรียบร้อยแล้ว', 'success');
-            await loadDashboardData({ silentToast: true });
-            return true;
-          }
-          if (UI && UI.haptic) UI.haptic('error');
-          UI.showToast(data.message || 'ไม่สามารถอัปเดตสถานะได้', 'error');
+            UI.showToaารถอัปเดตสถานะได้', 'error');
           return false;
         } catch (err) {
           if (loadingToast) loadingToast.close();
@@ -4618,6 +4620,19 @@
           }
         } catch (_) {
           // Opened outside LINE or LIFF unavailable: show Executive Login cleanly
+        }
+
+        // 3. Not logged in via LINE or outside LINE -> show Executive Login card
+        applyLineHeader('ยังไม่ได้เข้าสู่ระบบ', true);
+        showExecLoginOverlay('');
+      }
+
+      initAdmin();
+    })();
+  </script>
+</body>
+</html>
+ilable: show Executive Login cleanly
         }
 
         // 3. Not logged in via LINE or outside LINE -> show Executive Login card
