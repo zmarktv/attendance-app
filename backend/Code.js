@@ -271,6 +271,7 @@ function doPost(e) {
     if (action === "submitLeave") return jsonResponse(handleSubmitLeave(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
     if (action === "submitRequest") return jsonResponse(handleSubmitUnifiedRequest(body));
+    if (action === "cancelRequest") return jsonResponse(handleCancelRequest(body));
     if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
     if (action === "sendMyAttendanceMessage") return jsonResponse(handleSendMyAttendanceMessage(body));
     if (action === "sendRichMenuCard") return jsonResponse(handleSendRichMenuCard(body));
@@ -1825,7 +1826,8 @@ function getSystemSettings() {
     EXTRA_EFFORT_START: SCHEDULE_RULES.EXTRA_EFFORT_FROM.slice(0, 5),
     ANNUAL_LEAVE_MIN_ADVANCE_DAYS: (propAdv !== null && propAdv !== "" && !isNaN(Number(propAdv))) ? Math.max(0, Number(propAdv)) : 21,
     LINE_ACCESS_TOKEN: props.getProperty("LINE_CHANNEL_ACCESS_TOKEN") || "",
-    ADMIN_TARGET_ID: props.getProperty("ADMIN_TARGET_ID") || ""
+    ADMIN_TARGET_ID: props.getProperty("ADMIN_TARGET_ID") || "",
+    BACKUP_FOLDER_ID: props.getProperty("BACKUP_FOLDER_ID") || ""
   };
 
   try {
@@ -1843,6 +1845,7 @@ function getSystemSettings() {
       else if (k === "ANNUAL_LEAVE_MIN_ADVANCE_DAYS" && !isNaN(Number(v))) cfg.ANNUAL_LEAVE_MIN_ADVANCE_DAYS = Math.max(0, Number(v));
       else if (k === "LINE_ACCESS_TOKEN" || k === "LINE_CHANNEL_ACCESS_TOKEN") cfg.LINE_ACCESS_TOKEN = v;
       else if (k === "ADMIN_TARGET_ID") cfg.ADMIN_TARGET_ID = v;
+      else if (k === "BACKUP_FOLDER_ID") cfg.BACKUP_FOLDER_ID = v;
     }
   } catch (e) {}
 
@@ -5292,6 +5295,186 @@ function countWorkingDays(startStr, endStr) {
     cur.setDate(cur.getDate() + 1);
   }
   return workDays > 0 ? workDays : 1;
+}
+
+// ============================================================================
+// Employee Cancel Pending Request (Leaves / Corrections / Requests)
+// ============================================================================
+
+function handleCancelRequest(body) {
+  const b = body || {};
+  const userId = String(b.userId || "").trim();
+  const reqId = String(b.reqId || b.leaveId || "").trim();
+
+  if (!userId || !reqId) {
+    return { status: "error", message: "ข้อมูลไม่ครบถ้วน (ต้องระบุ userId และ reqId)" };
+  }
+
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงานในระบบ" };
+  }
+
+  const upperId = reqId.toUpperCase();
+  const targets = [];
+  if (upperId.indexOf("LEV-") === 0 || upperId.indexOf("LV-") === 0) {
+    targets.push("Leaves");
+  } else if (upperId.indexOf("COR-") === 0 || upperId.indexOf("CR-") === 0) {
+    targets.push("Corrections");
+  } else if (upperId.indexOf("REQ-") === 0) {
+    targets.push("Requests");
+  } else {
+    targets.push("Leaves", "Corrections", "Requests");
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const cancelNote = "Cancelled by Employee";
+    const empIdUpper = String(emp.empId || "").trim().toUpperCase();
+
+    for (let t = 0; t < targets.length; t++) {
+      const tabName = targets[t];
+
+      if (tabName === "Leaves") {
+        const sheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+        const rows = sheet.getDataRange().getValues();
+        for (let i = 1; i < rows.length; i++) {
+          if (String(rows[i][0] || "").trim().toUpperCase() === upperId) {
+            const rowEmpId = String(rows[i][1] || "").trim().toUpperCase();
+            if (rowEmpId !== empIdUpper) {
+              return { status: "error", message: "คุณไม่มีสิทธิ์ยกเลิกคำร้องของพนักงานท่านอื่น" };
+            }
+            const curStatus = String(rows[i][6] || "").trim();
+            if (curStatus !== "Pending" && curStatus !== "รออนุมัติ") {
+              return { status: "error", message: "ไม่สามารถยกเลิกได้ เนื่องจากคำร้องถูกดำเนินการแล้ว" };
+            }
+            sheet.getRange(i + 1, 7).setValue("Cancelled");
+            sheet.getRange(i + 1, 9).setValue(cancelNote);
+            updateUnifiedRequestStatus(reqId, "Cancelled", cancelNote);
+            try { syncEmployeeLeaveBalances(emp.empId); } catch (e) {}
+            return {
+              status: "success",
+              reqId: reqId,
+              newStatus: "Cancelled",
+              message: "ยกเลิกคำร้อง #" + reqId + " เรียบร้อยแล้ว"
+            };
+          }
+        }
+      } else if (tabName === "Corrections") {
+        const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
+        const rows = sheet.getDataRange().getValues();
+        for (let i = 1; i < rows.length; i++) {
+          if (String(rows[i][0] || "").trim().toUpperCase() === upperId) {
+            const rowEmpId = String(rows[i][1] || "").trim().toUpperCase();
+            if (rowEmpId !== empIdUpper) {
+              return { status: "error", message: "คุณไม่มีสิทธิ์ยกเลิกคำร้องของพนักงานท่านอื่น" };
+            }
+            const curStatus = String(rows[i][8] || "").trim();
+            if (curStatus !== "Pending" && curStatus !== "รออนุมัติ") {
+              return { status: "error", message: "ไม่สามารถยกเลิกได้ เนื่องจากคำร้องถูกดำเนินการแล้ว" };
+            }
+            sheet.getRange(i + 1, 9).setValue("Cancelled");
+            sheet.getRange(i + 1, 11).setValue(cancelNote);
+            updateUnifiedRequestStatus(reqId, "Cancelled", cancelNote);
+            return {
+              status: "success",
+              reqId: reqId,
+              newStatus: "Cancelled",
+              message: "ยกเลิกคำร้อง #" + reqId + " เรียบร้อยแล้ว"
+            };
+          }
+        }
+      } else if (tabName === "Requests") {
+        const sheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status", "Approved_By"]);
+        const rows = sheet.getDataRange().getValues();
+        for (let i = 1; i < rows.length; i++) {
+          if (String(rows[i][0] || "").trim().toUpperCase() === upperId) {
+            const rowUserId = String(rows[i][1] || "").trim();
+            const rowEmpId = String(rows[i][2] || "").trim().toUpperCase();
+            if (rowUserId !== userId && rowEmpId !== empIdUpper) {
+              return { status: "error", message: "คุณไม่มีสิทธิ์ยกเลิกคำร้องของพนักงานท่านอื่น" };
+            }
+            const curStatus = String(rows[i][6] || "").trim();
+            if (curStatus !== "Pending" && curStatus !== "รออนุมัติ") {
+              return { status: "error", message: "ไม่สามารถยกเลิกได้ เนื่องจากคำร้องถูกดำเนินการแล้ว" };
+            }
+            sheet.getRange(i + 1, 7).setValue("Cancelled");
+            sheet.getRange(i + 1, 8).setValue(cancelNote);
+            return {
+              status: "success",
+              reqId: reqId,
+              newStatus: "Cancelled",
+              message: "ยกเลิกคำร้อง #" + reqId + " เรียบร้อยแล้ว"
+            };
+          }
+        }
+      }
+    }
+
+    return { status: "error", message: "ไม่พบคำร้องหมายเลข " + reqId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ============================================================================
+// Automated Monthly Spreadsheet Backup (Time-Driven Trigger)
+// ============================================================================
+
+function autoBackupSpreadsheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    Logger.log("autoBackupSpreadsheet: Active spreadsheet not found.");
+    return null;
+  }
+
+  const cfg = getSystemSettings();
+  let folder = null;
+
+  if (cfg.BACKUP_FOLDER_ID) {
+    try {
+      folder = DriveApp.getFolderById(cfg.BACKUP_FOLDER_ID);
+    } catch (e) {
+      Logger.log("autoBackupSpreadsheet: Invalid BACKUP_FOLDER_ID (" + cfg.BACKUP_FOLDER_ID + "), falling back to MESATI_HR_Backups.");
+    }
+  }
+
+  if (!folder) {
+    const folders = DriveApp.getFoldersByName("MESATI_HR_Backups");
+    folder = folders.hasNext() ? folders.next() : DriveApp.createFolder("MESATI_HR_Backups");
+  }
+
+  const ym = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM");
+  const backupName = "Backup_MESATI_HR_" + ym;
+  const copiedFile = DriveApp.getFileById(ss.getId()).makeCopy(backupName, folder);
+
+  Logger.log("Backup created: " + copiedFile.getName() + " | URL: " + copiedFile.getUrl());
+
+  // Retention: keep latest 12 monthly backups, move older ones to Trash
+  try {
+    const filesIter = folder.getFiles();
+    const backups = [];
+    while (filesIter.hasNext()) {
+      const f = filesIter.next();
+      if (String(f.getName() || "").indexOf("Backup_MESATI_HR_") === 0) {
+        backups.push({ file: f, created: f.getDateCreated().getTime() });
+      }
+    }
+    backups.sort(function (a, b) { return b.created - a.created; });
+    for (let i = 12; i < backups.length; i++) {
+      backups[i].file.setTrashed(true);
+      Logger.log("Old backup moved to Trash: " + backups[i].file.getName());
+    }
+  } catch (e) {
+    Logger.log("autoBackupSpreadsheet retention warning: " + e);
+  }
+
+  return {
+    name: copiedFile.getName(),
+    url: copiedFile.getUrl(),
+    id: copiedFile.getId()
+  };
 }
 
 function jsonResponse(obj) {

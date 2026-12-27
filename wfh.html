@@ -408,20 +408,74 @@
         el.historyList.innerHTML = items.map(function (item) {
           const dateLabel = MesatiUI.formatThaiDate(item.targetDate);
           const timeLabel = item.targetTime ? ' • ' + item.targetTime : '';
+          const statusRaw = String(item.status || 'Pending').trim();
+          const isPending = statusRaw === 'Pending' || statusRaw === 'รออนุมัติ';
+          const badgeHtml = statusRaw === 'Cancelled'
+            ? '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>'
+            : MesatiUI.renderStatusBadge(statusRaw);
           return (
-            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex items-start justify-between gap-3">' +
-              '<div class="min-w-0">' +
-                '<div class="flex items-center flex-wrap gap-2">' +
-                  '<span class="font-semibold text-brand-ink text-sm">' + MesatiUI.escapeHtml(item.reqType || 'ขออนุญาต WFH') + '</span>' +
-                  (item.reqId ? '<span class="text-xs text-brand-muted tabular-nums">#' + MesatiUI.escapeHtml(item.reqId) + '</span>' : '') +
+            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex flex-col gap-2.5" data-req-card="' + MesatiUI.escapeHtml(item.reqId || '') + '">' +
+              '<div class="flex items-start justify-between gap-3">' +
+                '<div class="min-w-0">' +
+                  '<div class="flex items-center flex-wrap gap-2">' +
+                    '<span class="font-semibold text-brand-ink text-sm">' + MesatiUI.escapeHtml(item.reqType || 'ขออนุญาต WFH') + '</span>' +
+                    (item.reqId ? '<span class="text-xs text-brand-muted tabular-nums">#' + MesatiUI.escapeHtml(item.reqId) + '</span>' : '') +
+                  '</div>' +
+                  '<p class="text-xs text-brand-sub mt-1 m-0 tabular-nums">' + MesatiUI.escapeHtml(dateLabel + timeLabel) + '</p>' +
+                  (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
                 '</div>' +
-                '<p class="text-xs text-brand-sub mt-1 m-0 tabular-nums">' + MesatiUI.escapeHtml(dateLabel + timeLabel) + '</p>' +
-                (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
+                '<div class="shrink-0" data-req-badge>' + badgeHtml + '</div>' +
               '</div>' +
-              '<div class="shrink-0">' + MesatiUI.renderStatusBadge(item.status || 'Pending') + '</div>' +
+              (isPending && item.reqId ? (
+                '<div class="flex justify-end pt-1 border-t border-brand-divider" data-req-actions>' +
+                  '<button type="button" class="ms-btn ms-btn-ghost ms-btn-sm text-rose-700 hover:bg-rose-50" ' +
+                    'data-action="cancel-wfh-request" data-req-id="' + MesatiUI.escapeHtml(item.reqId) + '">' +
+                    MesatiUI.icon('x-circle', 'w-4 h-4') + '<span>ยกเลิกคำขอ</span>' +
+                  '</button>' +
+                '</div>'
+              ) : '') +
             '</article>'
           );
         }).join('');
+      }
+
+      async function cancelWfhRequest(reqId, triggerBtn) {
+        const confirmed = await MesatiUI.openConfirmModal({
+          title: 'ยกเลิกคำขอ',
+          message: 'ยืนยันการยกเลิกคำขอนี้ใช่หรือไม่?',
+          confirmText: 'ยืนยันยกเลิกคำขอ',
+          cancelText: 'เก็บคำขอไว้',
+          danger: true
+        });
+        if (!confirmed) return;
+
+        MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังบันทึกข้อมูล...');
+        try {
+          const data = await MesatiSession.apiPost({
+            action: 'cancelRequest',
+            userId: currentUserId,
+            reqId: reqId
+          });
+          if (data && data.status === 'success') {
+            MesatiUI.haptic('success');
+            const card = triggerBtn ? triggerBtn.closest('[data-req-card]') : null;
+            if (card) {
+              const badgeSlot = card.querySelector('[data-req-badge]');
+              const actionsSlot = card.querySelector('[data-req-actions]');
+              if (badgeSlot) badgeSlot.innerHTML = '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>';
+              if (actionsSlot) actionsSlot.remove();
+            }
+            MesatiUI.showToast(data.message || 'ยกเลิกคำขอเรียบร้อยแล้ว', 'success');
+          } else {
+            MesatiUI.haptic('error');
+            MesatiUI.showToast((data && data.message) || 'ไม่สามารถยกเลิกคำขอได้', 'error');
+            MesatiUI.setButtonLoading(triggerBtn, false);
+          }
+        } catch (err) {
+          MesatiUI.haptic('error');
+          MesatiUI.showToast((err && err.message) || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่', 'error');
+          MesatiUI.setButtonLoading(triggerBtn, false);
+        }
       }
 
       async function loadWfhHistory(showSkeleton) {
@@ -473,7 +527,7 @@
         }
 
         isSubmittingReq = true;
-        MesatiUI.setButtonLoading(el.btnReqWfh, true, 'กำลังส่งคำร้อง…');
+        MesatiUI.setButtonLoading(el.btnReqWfh, true, 'กำลังบันทึกข้อมูล...');
 
         try {
           const data = await MesatiSession.apiPost({
@@ -530,7 +584,15 @@
 
         el.historyList.addEventListener('click', function (e) {
           const retryBtn = e.target.closest('[data-action="retry-wfh-history"]');
-          if (retryBtn) loadWfhHistory(true);
+          if (retryBtn) {
+            loadWfhHistory(true);
+            return;
+          }
+          const cancelBtn = e.target.closest('[data-action="cancel-wfh-request"]');
+          if (cancelBtn) {
+            const reqId = cancelBtn.getAttribute('data-req-id');
+            if (reqId) cancelWfhRequest(reqId, cancelBtn);
+          }
         });
 
         try {

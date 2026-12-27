@@ -28,36 +28,113 @@
     return '';
   }
 
-  async function fetchWithTimeout(url, fetchOptions, timeoutMs) {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    let timer = null;
-    if (controller && timeoutMs > 0) {
-      timer = setTimeout(function () {
-        controller.abort();
-      }, timeoutMs);
+  function isRetryableGasJsonError_(parsed) {
+    if (!parsed || typeof parsed !== 'object') return false;
+    if (parsed.status !== 'error' && parsed.success !== false) return false;
+    const msg = String(parsed.message || parsed.error || '').toLowerCase();
+    return (
+      msg.indexOf('lock') !== -1 ||
+      msg.indexOf('simultaneous') !== -1 ||
+      msg.indexOf('concurrent') !== -1 ||
+      msg.indexOf('too many times') !== -1 ||
+      msg.indexOf('service invoked too many') !== -1 ||
+      msg.indexOf('exceeded maximum execution time') !== -1
+    );
+  }
+
+  async function fetchWithRetry(url, options, maxRetries, delayMs) {
+    const opts = Object.assign({}, options || {});
+    const retries = typeof maxRetries === 'number' ? maxRetries : 2;
+    const retryDelay = typeof delayMs === 'number' ? delayMs : 1500;
+    const timeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : 25000;
+    const onRetry = typeof opts.onRetry === 'function' ? opts.onRetry : null;
+    const silentRetry = Boolean(opts.silentRetry);
+
+    const fetchOpts = Object.assign({}, opts);
+    delete fetchOpts.timeoutMs;
+    delete fetchOpts.onRetry;
+    delete fetchOpts.silentRetry;
+    delete fetchOpts.retries;
+
+    let lastError = null;
+    let retryToast = null;
+
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (attempt > 0) {
+        const retryMsg = 'ระบบกำลังประมวลผล ลองใหม่อัตโนมัติ (ครั้งที่ ' + attempt + '/' + retries + ')...';
+        if (onRetry) {
+          try { onRetry(attempt, retries, retryMsg); } catch (_) {}
+        }
+        if (!silentRetry && global.MesatiUI && typeof global.MesatiUI.showToast === 'function') {
+          if (retryToast && typeof retryToast.close === 'function') retryToast.close();
+          retryToast = global.MesatiUI.showToast(retryMsg, 'loading', retryDelay + 2000);
+        }
+        await new Promise(function (resolve) { setTimeout(resolve, retryDelay); });
+      }
+
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      let timer = null;
+      if (controller && timeoutMs > 0) {
+        timer = setTimeout(function () {
+          controller.abort();
+        }, timeoutMs);
+      }
+
+      try {
+        const callOpts = Object.assign({}, fetchOpts);
+        if (controller) callOpts.signal = controller.signal;
+        const res = await fetch(url, callOpts);
+
+        if (res.status >= 500 || res.status === 429) {
+          const serverErr = new Error('เซิร์ฟเวอร์กำลังยุ่ง (HTTP ' + res.status + ')');
+          serverErr.retryable = true;
+          throw serverErr;
+        }
+        if (!res.ok) {
+          const httpErr = new Error('เซิร์ฟเวอร์ตอบกลับผิดพลาด (HTTP ' + res.status + ')');
+          httpErr.retryable = false;
+          throw httpErr;
+        }
+
+        const text = await res.text();
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (_) {
+          // GAS concurrent / rate-limit errors often return an HTML page instead of JSON
+          const parseErr = new Error('เซิร์ฟเวอร์กำลังประมวลผลคำขอจำนวนมาก กรุณารอสักครู่');
+          parseErr.retryable = true;
+          throw parseErr;
+        }
+
+        if (attempt < retries && isRetryableGasJsonError_(parsed)) {
+          const gasErr = new Error(parsed.message || 'เซิร์ฟเวอร์กำลังประมวลผล');
+          gasErr.retryable = true;
+          throw gasErr;
+        }
+
+        if (retryToast && typeof retryToast.close === 'function') retryToast.close();
+        return parsed;
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          lastError = new Error('การเชื่อมต่อใช้เวลานานเกินไป กรุณาลองใหม่อีกครั้ง');
+          lastError.retryable = true;
+        } else {
+          lastError = err;
+        }
+
+        const shouldRetry = attempt < retries && (lastError.retryable !== false);
+        if (!shouldRetry) {
+          if (retryToast && typeof retryToast.close === 'function') retryToast.close();
+          throw lastError;
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
-    try {
-      const opts = Object.assign({}, fetchOptions || {});
-      if (controller) opts.signal = controller.signal;
-      const res = await fetch(url, opts);
-      if (!res.ok) {
-        throw new Error('เซิร์ฟเวอร์ตอบกลับผิดพลาด (HTTP ' + res.status + ')');
-      }
-      const text = await res.text();
-      try {
-        return JSON.parse(text);
-      } catch (_) {
-        throw new Error('ไม่สามารถอ่านข้อมูล JSON จากเซิร์ฟเวอร์ได้');
-      }
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('การเชื่อมต่อใช้เวลานานเกินไป กรุณาลองใหม่อีกครั้ง');
-      }
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    if (retryToast && typeof retryToast.close === 'function') retryToast.close();
+    throw lastError;
   }
 
   async function apiGet(params, options) {
@@ -68,7 +145,8 @@
 
     const opts = options || {};
     const timeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : 20000;
-    const retries = typeof opts.retries === 'number' ? opts.retries : 1;
+    const retries = typeof opts.retries === 'number' ? opts.retries : 2;
+    const delayMs = typeof opts.delayMs === 'number' ? opts.delayMs : 1500;
 
     const search = new URLSearchParams();
     if (params && typeof params === 'object') {
@@ -83,18 +161,17 @@
     const qs = search.toString();
     const url = qs ? (apiUrl + (apiUrl.indexOf('?') === -1 ? '?' : '&') + qs) : apiUrl;
 
-    let lastError = null;
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      try {
-        return await fetchWithTimeout(url, { method: 'GET' }, timeoutMs);
-      } catch (err) {
-        lastError = err;
-        if (attempt < retries) {
-          await new Promise(function (r) { setTimeout(r, 600); });
-        }
-      }
-    }
-    throw lastError;
+    return fetchWithRetry(
+      url,
+      {
+        method: 'GET',
+        timeoutMs: timeoutMs,
+        onRetry: opts.onRetry,
+        silentRetry: opts.silentRetry
+      },
+      retries,
+      delayMs
+    );
   }
 
   async function apiPost(payload, options) {
@@ -105,15 +182,21 @@
 
     const opts = options || {};
     const timeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : 25000;
+    const retries = typeof opts.retries === 'number' ? opts.retries : 2;
+    const delayMs = typeof opts.delayMs === 'number' ? opts.delayMs : 1500;
 
     // Deliberately omit Content-Type: application/json so GAS Web App avoids CORS preflight
-    return fetchWithTimeout(
+    return fetchWithRetry(
       apiUrl,
       {
         method: 'POST',
-        body: JSON.stringify(payload || {})
+        body: JSON.stringify(payload || {}),
+        timeoutMs: timeoutMs,
+        onRetry: opts.onRetry,
+        silentRetry: opts.silentRetry
       },
-      timeoutMs
+      retries,
+      delayMs
     );
   }
 
@@ -248,8 +331,10 @@
     };
   }
 
+  global.fetchWithRetry = fetchWithRetry;
   global.MesatiSession = {
     init: init,
+    fetchWithRetry: fetchWithRetry,
     apiGet: apiGet,
     apiPost: apiPost,
     getApiUrl: getApiUrl,

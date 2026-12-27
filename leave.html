@@ -528,13 +528,15 @@
             ? '<span class="ms-badge ms-badge-warning">รอยืนยันยกเลิก</span>'
             : MesatiUI.renderStatusBadge(statusRaw);
 
-          const canCancel = statusRaw === 'Pending' || statusRaw === 'รออนุมัติ' || statusRaw === 'Approved' || statusRaw === 'อนุมัติ';
+          const isPending = statusRaw === 'Pending' || statusRaw === 'รออนุมัติ';
+          const isApproved = statusRaw === 'Approved' || statusRaw === 'อนุมัติ';
+          const canCancel = isPending || isApproved;
           const startDisplay = MesatiUI.formatThaiDate(item.startDate);
           const endDisplay = MesatiUI.formatThaiDate(item.endDate);
           const dateRange = item.startDate === item.endDate ? startDisplay : (startDisplay + ' – ' + endDisplay);
 
           return (
-            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex flex-col gap-2.5">' +
+            '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex flex-col gap-2.5" data-req-card="' + MesatiUI.escapeHtml(item.leaveId || '') + '">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
                   '<div class="flex items-center flex-wrap gap-2">' +
@@ -544,15 +546,15 @@
                   '<p class="text-xs text-brand-sub mt-1 m-0">' + MesatiUI.escapeHtml(dateRange) + '</p>' +
                   (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
                 '</div>' +
-                '<div class="shrink-0">' + badgeHtml + '</div>' +
+                '<div class="shrink-0" data-req-badge>' + badgeHtml + '</div>' +
               '</div>' +
               (canCancel ? (
-                '<div class="flex justify-end pt-1 border-t border-brand-divider">' +
+                '<div class="flex justify-end pt-1 border-t border-brand-divider" data-req-actions>' +
                   '<button type="button" class="ms-btn ms-btn-ghost ms-btn-sm text-rose-700 hover:bg-rose-50" ' +
                     'data-action="cancel-leave" ' +
                     'data-leave-id="' + MesatiUI.escapeHtml(item.leaveId || '') + '" ' +
                     'data-leave-status="' + MesatiUI.escapeHtml(statusRaw) + '">' +
-                    MesatiUI.icon('x-circle', 'w-4 h-4') + '<span>ขอยกเลิกวันลา</span>' +
+                    MesatiUI.icon('x-circle', 'w-4 h-4') + '<span>' + (isPending ? 'ยกเลิกคำขอ' : 'ขอยกเลิกวันลา') + '</span>' +
                   '</button>' +
                 '</div>'
               ) : '') +
@@ -566,9 +568,9 @@
         if (showLoadingState) {
           renderHistorySkeleton();
         }
+
         try {
           const data = await MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId });
-
           if (data.status === 'unregistered') {
             MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
             setTimeout(function () { window.location.replace('index.html'); }, 1500);
@@ -607,28 +609,35 @@
       async function cancelLeaveRequest(leaveId, currentStatus, triggerBtn) {
         const isApproved = currentStatus === 'Approved' || currentStatus === 'อนุมัติ';
         const confirmed = await MesatiUI.openConfirmModal({
-          title: isApproved ? 'ส่งคำขอยกเลิกวันลาที่อนุมัติแล้ว?' : 'ยืนยันการยกเลิกใบลา?',
+          title: isApproved ? 'ส่งคำขอยกเลิกวันลาที่อนุมัติแล้ว?' : 'ยกเลิกคำขอ',
           message: isApproved
             ? 'ใบลา #' + leaveId + ' ได้รับอนุมัติไปแล้ว ต้องการส่งคำร้องให้หัวหน้างาน / HR ยืนยันการยกเลิกและคืนสิทธิ์วันลาใช่หรือไม่?'
-            : 'ต้องการยกเลิกใบลา #' + leaveId + ' ใช่หรือไม่?',
-          confirmText: isApproved ? 'ส่งคำขอยกเลิก' : 'ยืนยันยกเลิกใบลา',
-          cancelText: 'เก็บใบลาไว้',
+            : 'ยืนยันการยกเลิกคำขอนี้ใช่หรือไม่?',
+          confirmText: isApproved ? 'ส่งคำขอยกเลิก' : 'ยืนยันยกเลิกคำขอ',
+          cancelText: 'เก็บคำขอไว้',
           danger: true
         });
 
         if (!confirmed) return;
 
-        MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังยกเลิก…');
+        MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังบันทึกข้อมูล...');
         try {
-          const targetStatus = isApproved ? 'CancelRequested' : 'Cancelled';
-          const data = await MesatiSession.apiPost({
-            action: 'updateLeaveStatus',
-            leaveId: leaveId,
-            status: targetStatus
-          });
+          const payload = isApproved
+            ? { action: 'updateLeaveStatus', leaveId: leaveId, status: 'CancelRequested' }
+            : { action: 'cancelRequest', userId: currentUserId, reqId: leaveId };
+          const data = await MesatiSession.apiPost(payload);
 
           if (data.status === 'success') {
             MesatiUI.haptic('success');
+            if (!isApproved) {
+              const card = triggerBtn ? triggerBtn.closest('[data-req-card]') : null;
+              if (card) {
+                const badgeSlot = card.querySelector('[data-req-badge]');
+                const actionsSlot = card.querySelector('[data-req-actions]');
+                if (badgeSlot) badgeSlot.innerHTML = '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>';
+                if (actionsSlot) actionsSlot.remove();
+              }
+            }
             MesatiUI.showToast(
               isApproved
                 ? 'ส่งคำขอยกเลิกใบลา #' + leaveId + ' ให้หัวหน้างาน / HR เรียบร้อยแล้ว'
@@ -788,7 +797,7 @@
         const exceptionPrefix = isSpecialException ? ('[ข้อยกเว้น: แจ้งล่วงหน้า < ' + (advCheck.minDays || 21) + ' วัน] ') : '';
         const fullReason = exceptionPrefix + '[' + duration + '] ' + reasonInput;
         isSubmitting = true;
-        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังส่งใบลา…');
+        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังบันทึกข้อมูล...');
 
         try {
           const data = await MesatiSession.apiPost({
