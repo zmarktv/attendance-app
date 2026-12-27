@@ -39,6 +39,14 @@ const ADMIN_USERS_HEADERS = [
   "Username", "Password", "Display_Name", "Role", "Status"
 ];
 
+const PROJECTS_HEADERS = [
+  "Project_ID", "Project_Date", "Project_Name", "Call_Time", "Leader_EmpID", "Status"
+];
+
+const QR_TOKENS_HEADERS = [
+  "Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time", "Created_By", "GPS"
+];
+
 const EXEC_TOKEN_PREFIX = "EXEC_TOKEN_";
 const EXEC_TOKEN_TTL = 21600; // 6 hours
 
@@ -70,7 +78,8 @@ function setupSheets() {
   const schema = {
     "Employees": EMPLOYEES_HEADERS,
     "Admin_Users": ADMIN_USERS_HEADERS,
-    "QR_Tokens": ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"],
+    "Projects": PROJECTS_HEADERS,
+    "QR_Tokens": QR_TOKENS_HEADERS,
     "Logs": ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"],
     "Monthly_Summary": MONTHLY_SUMMARY_HEADERS,
     "Leaves": ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"],
@@ -213,6 +222,17 @@ function doGet(e) {
       if (!auth.authorized) return jsonResponse(auth);
       return jsonResponse(handleGetAdminData());
     }
+    if (action === "getProjects") {
+      const auth = verifyAdminAuth(e.parameter);
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetProjects(e.parameter));
+    }
+    if (action === "getMyActiveProjects") {
+      return jsonResponse(handleGetMyActiveProjects(e.parameter.userId));
+    }
+    if (action === "generateLocationQR") {
+      return jsonResponse(handleGenerateLocationQR(e.parameter));
+    }
     if (action === "getHolidays") {
       return jsonResponse(handleGetHolidays());
     }
@@ -242,9 +262,12 @@ function doPost(e) {
     if (action === "verifyAdminToken") return jsonResponse(handleVerifyAdminToken(body));
     if (action === "adminLogout") return jsonResponse(handleAdminLogout(body));
 
-    // Employee-facing endpoints
+    // Employee-facing & Project Leader endpoints
     if (action === "bind") return jsonResponse(handleBindAccount(body));
     if (action === "checkin") return jsonResponse(handleCheckin(body));
+    if (action === "getMyActiveProjects") return jsonResponse(handleGetMyActiveProjects(body.userId));
+    if (action === "generateLocationQR") return jsonResponse(handleGenerateLocationQR(body));
+    if (action === "leaderSelfCheckin") return jsonResponse(handleLeaderSelfCheckin(body));
     if (action === "submitLeave") return jsonResponse(handleSubmitLeave(body));
     if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
     if (action === "submitRequest") return jsonResponse(handleSubmitUnifiedRequest(body));
@@ -279,6 +302,9 @@ function doPost(e) {
       saveEmployee: function () { return handleSaveEmployee(body); },
       deleteEmployee: function () { return handleDeleteEmployee(body); },
       unbindEmployee: function () { return handleUnbindEmployee(body); },
+      getProjects: function () { return handleGetProjects(body); },
+      saveProject: function () { return handleSaveProject(body); },
+      cancelProject: function () { return handleCancelProject(body); },
       saveHoliday: function () { return handleSaveHoliday(body); },
       deleteHoliday: function () { return handleDeleteHoliday(body); },
       seedThaiHolidays: function () { return handleSeedThaiHolidays(body); },
@@ -2791,13 +2817,21 @@ function handleDeleteEmployee(body) {
 // 2. ระบบลงเวลา 3 รูปแบบ (Office / On Location / WFH) & Smart Messaging (Section 04 & 05)
 // ============================================================================
 
+function normalizeWorkType_(wt) {
+  const s = String(wt || "Office").trim();
+  if (s === "OnLocation" || s.toLowerCase() === "on location" || s.toLowerCase() === "onlocation") {
+    return "On Location";
+  }
+  return s || "Office";
+}
+
 function handleGenerateQR(branch, clientToken, workType, projectName, projStart) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"]);
+    const sheet = getOrCreateSheet("QR_Tokens", QR_TOKENS_HEADERS);
     const branchName = String(branch || "Office").trim();
-    const wType = String(workType || "Office").trim();
+    const wType = normalizeWorkType_(workType);
     const pName = String(projectName || branchName).trim();
     const pStart = String(projStart || "").trim();
     const token = clientToken || ("QR-" + Utilities.getUuid().slice(0, 8).toUpperCase());
@@ -2812,7 +2846,7 @@ function handleGenerateQR(branch, clientToken, workType, projectName, projStart)
       }
     }
 
-    sheet.appendRow([token, expireTime.toISOString(), branchName, wType, pName, pStart]);
+    sheet.appendRow([token, expireTime.toISOString(), branchName, wType, pName, pStart, "", ""]);
     return {
       status: "success",
       token: token,
@@ -2827,9 +2861,9 @@ function handleGenerateQR(branch, clientToken, workType, projectName, projStart)
   }
 }
 
-function validateDynamicToken(token) {
-  if (!token) return true;
-  const sheet = getOrCreateSheet("QR_Tokens", ["Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time"]);
+function getDynamicTokenInfo(token) {
+  if (!token) return { valid: true };
+  const sheet = getOrCreateSheet("QR_Tokens", QR_TOKENS_HEADERS);
   const rows = sheet.getDataRange().getValues();
   const now = new Date();
 
@@ -2837,12 +2871,25 @@ function validateDynamicToken(token) {
     if (String(rows[i][0]).trim() === String(token).trim()) {
       const exp = new Date(rows[i][1]);
       if (!isNaN(exp.getTime()) && exp.getTime() >= now.getTime()) {
-        return true;
+        return {
+          valid: true,
+          token: String(rows[i][0]).trim(),
+          branch: String(rows[i][2] || "").trim(),
+          workType: normalizeWorkType_(rows[i][3] || "Office"),
+          projectName: String(rows[i][4] || rows[i][2] || "").trim(),
+          projStart: formatSheetTime(rows[i][5] || "").slice(0, 5) || String(rows[i][5] || "").trim(),
+          createdBy: String(rows[i][6] || "").trim(),
+          gps: String(rows[i][7] || "").trim()
+        };
       }
-      return false;
+      return { valid: false };
     }
   }
-  return false;
+  return { valid: false };
+}
+
+function validateDynamicToken(token) {
+  return getDynamicTokenInfo(token).valid;
 }
 
 /**
@@ -3047,10 +3094,10 @@ function handleCheckin(body) {
   }
 
   const type = String(body.type || "เข้างาน").trim();
-  const workType = String(body.workType || "Office").trim();
-  const branch = String(body.branch || "Office").trim();
+  let workType = normalizeWorkType_(body.workType || "Office");
+  let branch = String(body.branch || "Office").trim();
   const token = body.token ? String(body.token).trim() : "";
-  const projStart = body.projStart ? String(body.projStart).trim() : "";
+  let projStart = body.projStart ? String(body.projStart).trim() : "";
 
   const userLat = parseFloat(body.lat);
   const userLng = parseFloat(body.lng);
@@ -3059,6 +3106,18 @@ function handleCheckin(body) {
       status: "error",
       message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่ง (Location) ก่อนกด" + type
     };
+  }
+
+  if (token) {
+    const tokenInfo = getDynamicTokenInfo(token);
+    if (!tokenInfo.valid) {
+      return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
+    }
+    if (tokenInfo.workType === "On Location") {
+      workType = "On Location";
+      if (tokenInfo.projectName) branch = tokenInfo.projectName;
+      if (tokenInfo.projStart) projStart = tokenInfo.projStart;
+    }
   }
 
   let distanceMeters = null;
@@ -3073,10 +3132,6 @@ function handleCheckin(body) {
         };
       }
     }
-  }
-
-  if (token && !validateDynamicToken(token)) {
-    return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
   }
 
   const now = new Date();
@@ -4308,7 +4363,8 @@ function handleGetAdminData() {
     leaves: leaves,
     corrections: corrections,
     holidays: getHolidaysList(),
-    leaveRules: getLeaveRules()
+    leaveRules: getLeaveRules(),
+    projects: getProjectsList_({})
   };
 }
 

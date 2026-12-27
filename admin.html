@@ -536,6 +536,9 @@
           <button type="button" role="tab" aria-controls="panel-employees" aria-selected="false" data-section="employees" class="admin-mobile-tab">
             <span data-icon="users" data-icon-class="w-4 h-4"></span> พนักงาน
           </button>
+          <button type="button" role="tab" aria-controls="panel-projects" aria-selected="false" data-section="projects" class="admin-mobile-tab">
+            <span data-icon="camera" data-icon-class="w-4 h-4"></span> ตารางออกกอง
+          </button>
           <button type="button" role="tab" aria-controls="panel-settings" aria-selected="false" data-section="settings" class="admin-mobile-tab">
             <span data-icon="settings" data-icon-class="w-4 h-4"></span> ตั้งค่า
           </button>
@@ -1165,6 +1168,91 @@
         </section>
 
         <!-- ================================================================== -->
+        <!-- SECTION 5.5: ON LOCATION PROJECTS SCHEDULE                         -->
+        <!-- ================================================================== -->
+        <section id="panel-projects" role="tabpanel" aria-labelledby="nav-tab-projects" class="space-y-5 hidden">
+          <!-- Create / Edit Project Card -->
+          <div class="ms-card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="project-form-title" class="ms-heading text-base font-bold text-brand-ink">สร้างตารางออกกองถ่ายใหม่ (On Location)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">กำหนดวันที่ เวลานัดเข้ากอง (Call Time) และหัวหน้ากองถ่ายที่ได้รับสิทธิ์เปิด QR Code</p>
+              </div>
+              <button type="button" id="btn-reset-project-form" class="ms-btn ms-btn-secondary ms-btn-sm hidden">
+                <span data-icon="x" data-icon-class="w-4 h-4"></span>
+                <span>ยกเลิกการแก้ไข</span>
+              </button>
+            </div>
+
+            <form id="project-schedule-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end" novalidate>
+              <input type="hidden" id="proj-edit-id" value="">
+              <div class="lg:col-span-2 ms-field">
+                <label for="proj-date-input" class="ms-label">วันที่ออกกอง</label>
+                <input type="date" id="proj-date-input" required class="ms-input !min-h-[42px] tabular-nums">
+              </div>
+              <div class="lg:col-span-4 ms-field">
+                <label for="proj-name-input" class="ms-label">ชื่อโปรเจกต์ / สถานที่ออกกอง</label>
+                <input type="text" id="proj-name-input" required placeholder="เช่น กองถ่ายโฆษณา MESATI - Studio A" class="ms-input !min-h-[42px]">
+              </div>
+              <div class="lg:col-span-2 ms-field">
+                <label for="proj-calltime-input" class="ms-label">เวลานัด (Call Time)</label>
+                <input type="time" id="proj-calltime-input" value="08:00" required class="ms-input !min-h-[42px] tabular-nums">
+              </div>
+              <div class="lg:col-span-3 ms-field">
+                <label for="proj-leader-select" class="ms-label">หัวหน้ากอง (Leader)</label>
+                <select id="proj-leader-select" required class="ms-select !min-h-[42px]">
+                  <option value="">-- เลือกหัวหน้ากอง --</option>
+                </select>
+              </div>
+              <div class="lg:col-span-1">
+                <button type="submit" id="btn-save-project" class="ms-btn ms-btn-primary w-full justify-center !min-h-[42px]">
+                  <span data-icon="plus" data-icon-class="w-4 h-4"></span>
+                  <span id="btn-save-project-label">บันทึก</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Projects List Card -->
+          <div class="ms-card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="ms-heading text-base font-bold text-brand-ink">รายการตารางออกกอง (<span id="proj-total-badge" class="tabular-nums">0</span> รายการ)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">รองรับการเช็กเอาต์ข้ามคืน (00:00–02:59 น.) และคำนวณสายจาก Call Time + 15 นาที</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="proj-month-filter" class="sr-only">กรองตามเดือน</label>
+                <input type="month" id="proj-month-filter" class="ms-input !min-h-[38px] !py-1 text-xs tabular-nums">
+                <select id="proj-status-filter" class="ms-select !min-h-[38px] !py-1 text-xs">
+                  <option value="ALL">ทุกสถานะ</option>
+                  <option value="Active">Active</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="admin-table-wrap admin-table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>รหัส</th>
+                    <th>วันที่ออกกอง</th>
+                    <th>ชื่อโปรเจกต์ / สถานที่</th>
+                    <th>Call Time</th>
+                    <th>หัวหน้ากอง (Leader)</th>
+                    <th>สถานะ</th>
+                    <th class="text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-projects-tbody">
+                  <tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังโหลดตารางออกกอง…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================== -->
         <!-- SECTION 6: SETTINGS (4 CLEAN SUB-TABS)                             -->
         <!-- ================================================================== -->
         <section id="panel-settings" role="tabpanel" aria-labelledby="nav-tab-settings" class="space-y-5 hidden">
@@ -1542,10 +1630,11 @@
         logs: 'ประวัติการลงเวลา (Attendance Logs)',
         reports: 'รายงานสรุป & ส่งออก Excel',
         employees: 'จัดการข้อมูลพนักงาน (Employees)',
+        projects: 'ตารางออกกองถ่าย (Projects)',
         settings: 'ตั้งค่าระบบ (Settings)'
       };
 
-      const VALID_SECTIONS = ['overview', 'approvals', 'logs', 'reports', 'employees', 'settings'];
+      const VALID_SECTIONS = ['overview', 'approvals', 'logs', 'reports', 'employees', 'projects', 'settings'];
 
       // --- Application State ---
       const EXEC_TOKEN_KEY = 'adminToken';
@@ -1563,6 +1652,7 @@
         allLeaves: [],
         allCorrections: [],
         allHolidays: [],
+        allProjects: [],
         currentReportRows: [],
         currentMonthlyReportData: null,
         filteredLogs: [],
@@ -1916,6 +2006,10 @@
           renderEmployeeMonthlyReportCard();
         }
         if (target === 'employees') filterEmployeeTable();
+        if (target === 'projects') {
+          populateProjectLeaderDropdown();
+          renderProjectsTable();
+        }
       }
 
       function switchSettingsSubtab(tabKey) {
@@ -2015,7 +2109,7 @@
             checkedInCount++;
             if (inLog.time < EARLY_BIRD_UNTIL) earlyBirdCount++;
             if (inLog.time > GRACE_UNTIL) lateCount++;
-            if (workType === 'OnLocation') onLocCount++;
+            if ((workType === 'OnLocation' || workType === 'On Location')) onLocCount++;
             else if (workType === 'WFH') wfhCount++;
             else officeCount++;
           }
@@ -2735,7 +2829,7 @@
           });
 
           const officeCount = checkins.filter(l => (l.workType || 'Office') === 'Office').length;
-          const onLocCount = checkins.filter(l => l.workType === 'OnLocation').length;
+          const onLocCount = checkins.filter(l => (l.workType === 'OnLocation' || l.workType === 'On Location')).length;
           const wfhCount = checkins.filter(l => l.workType === 'WFH').length;
 
           const earlyBirdCount = checkins.filter(l => l.time < EARLY_BIRD_UNTIL).length;
@@ -2889,7 +2983,7 @@
                 lateMinutes += calcLateMinutesFrom10AM(l.time);
               }
               const wt = l.workType || 'Office';
-              if (wt === 'OnLocation') onLocDays++;
+              if ((wt === 'OnLocation' || wt === 'On Location')) onLocDays++;
               else if (wt === 'WFH') wfhDays++;
               else officeDays++;
             } else if (l.type === 'ออกงาน') {
@@ -4207,6 +4301,27 @@
             window.location.reload();
           });
         }
+
+        // Projects schedule controls
+        const projForm = document.getElementById('project-schedule-form');
+        if (projForm) projForm.addEventListener('submit', saveProjectSchedule);
+        const projResetBtn = document.getElementById('btn-reset-project-form');
+        if (projResetBtn) projResetBtn.addEventListener('click', resetProjectForm);
+        const projMonthFilter = document.getElementById('proj-month-filter');
+        if (projMonthFilter) projMonthFilter.addEventListener('change', renderProjectsTable);
+        const projStatusFilter = document.getElementById('proj-status-filter');
+        if (projStatusFilter) projStatusFilter.addEventListener('change', renderProjectsTable);
+        const projTbody = document.getElementById('admin-projects-tbody');
+        if (projTbody) {
+          projTbody.addEventListener('click', e => {
+            const btn = e.target.closest('[data-proj-action]');
+            if (!btn) return;
+            const action = btn.getAttribute('data-proj-action');
+            const pid = btn.getAttribute('data-proj-id');
+            if (action === 'edit') editProject(pid);
+            if (action === 'cancel') cancelProjectSchedule(pid);
+          });
+        }
       }
 
       // ======================================================================
@@ -4223,6 +4338,8 @@
         const todayIso = getTodayIso();
         const dailyPicker = document.getElementById('daily-date-picker');
         if (dailyPicker) dailyPicker.value = todayIso;
+        const projDateInput = document.getElementById('proj-date-input');
+        if (projDateInput) projDateInput.value = todayIso;
 
         const monthPicker = document.getElementById('monthly-month-picker');
         if (monthPicker) {

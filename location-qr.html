@@ -4,19 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F4B400">
-  <title>MESATI | On Location QR (สำหรับออกกองถ่าย / นอกสถานที่)</title>
-  <meta name="description" content="สร้าง QR Code สำหรับลงเวลาออกกองถ่ายและงานนอกสถานที่ MESATI On Location">
+  <title>MESATI | Project Leader QR (ออกกองถ่าย / On Location)</title>
+  <meta name="description" content="QR Code ประจำกองถ่ายสำหรับหัวหน้ากอง (Project Leader) MESATI On Location">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css?v=20261215b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261215b">
-  <link rel="stylesheet" href="css/components.css?v=20261215b">
-  <script src="js/config.js?v=20261215b"></script>
-  <script src="js/ui.js?v=20261215b"></script>
-  <script src="js/liff-session.js?v=20261215b"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261227a">
+  <link rel="stylesheet" href="css/tokens.css?v=20261227a">
+  <link rel="stylesheet" href="css/components.css?v=20261227a">
+  <script src="js/config.js?v=20261227a"></script>
+  <script src="js/ui.js?v=20261227a"></script>
+  <script src="js/liff-session.js?v=20261227a"></script>
   <style>
     .loc-shell {
       min-height: 100dvh;
@@ -55,10 +56,6 @@
     }
     [data-theme="dark"] .loc-brand-kicker {
       color: var(--brand-400);
-    }
-    .loc-setup-icon {
-      background-color: var(--brand-primary);
-      color: var(--brand-ink);
     }
     .loc-countdown-num {
       color: var(--brand-ink);
@@ -124,7 +121,7 @@
           <h1 class="ms-header-title ms-heading">Project Leader QR</h1>
           <p class="ms-eyebrow loc-brand-kicker leading-tight whitespace-nowrap truncate flex items-center gap-1.5">
             <span class="inline-block w-2 h-2 rounded-full bg-brand-primary shrink-0" aria-hidden="true"></span>
-            <span>On Location ออกกองถ่าย</span>
+            <span>On Location • ระบบตารางออกกอง</span>
           </p>
         </div>
       </div>
@@ -159,169 +156,150 @@
   <!-- Main Workspace -->
   <main class="ms-container ms-container-md flex-1 py-4 space-y-4">
 
-    <!-- Collapsible Setup Card ("ตั้งค่ากองถ่าย") -->
-    <section class="loc-card overflow-hidden" aria-labelledby="setup-heading">
-      <button
-        type="button"
-        id="btn-toggle-setup"
-        onclick="toggleSetupPanel()"
-        class="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer bg-transparent border-0"
-        aria-expanded="true"
-        aria-controls="setup-panel"
-      >
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="icon-setup" class="w-9 h-9 rounded-xl loc-setup-icon inline-flex items-center justify-center shrink-0"></span>
-          <div class="min-w-0">
-            <h2 id="setup-heading" class="text-base font-semibold ms-heading" style="color:var(--text-primary);">ตั้งค่ากองถ่าย</h2>
-            <p id="setup-summary" class="text-xs loc-subtext truncate">ระบุชื่อโปรเจกต์ โหมดสแกน และเวลานัดหมาย</p>
-          </div>
-        </div>
-        <span id="setup-toggle-pill" class="ms-badge ms-badge-brand shrink-0">ซ่อนตั้งค่า</span>
-      </button>
-
-      <div id="setup-panel" class="px-5 pb-5 pt-2 border-t space-y-4" style="border-color:var(--border-default);">
-        <form id="location-setup-form" class="space-y-4" novalidate>
-          <!-- Project Name -->
-          <div class="ms-field">
-            <label for="project-name" class="ms-label">ชื่อโปรเจกต์ / สถานที่ออกกอง</label>
-            <input
-              type="text"
-              id="project-name"
-              name="projectName"
-              placeholder="เช่น กองถ่ายโฆษณา MESATI หรือ Studio A"
-              class="ms-input font-medium"
-            >
-            <p class="ms-field-hint">ระบบจะจำชื่อโปรเจกต์และเวลาล่าสุดไว้ในเครื่องให้อัตโนมัติ</p>
-          </div>
-
-          <!-- 1-Tap Segmented Mode Toggle -->
-          <div class="ms-field">
-            <span id="mode-group-label" class="ms-label">โหมดการสแกน</span>
-            <div class="ms-segmented" role="group" aria-labelledby="mode-group-label">
-              <button
-                type="button"
-                id="seg-mode-in"
-                class="ms-segmented-btn is-active"
-                aria-pressed="true"
-                onclick="setScanMode('เข้างาน', true)"
-              >
-                <span id="icon-mode-in" class="inline-flex"></span>
-                <span>เข้ากอง</span>
-              </button>
-              <button
-                type="button"
-                id="seg-mode-out"
-                class="ms-segmented-btn"
-                aria-pressed="false"
-                onclick="setScanMode('ออกงาน', true)"
-              >
-                <span id="icon-mode-out" class="inline-flex"></span>
-                <span>เลิกกอง</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Stacked Full-Width Time Inputs -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="ms-field">
-              <label for="proj-start" class="ms-label">เวลานัดเข้ากอง</label>
-              <input type="time" id="proj-start" name="projStart" value="10:00" class="ms-input tabular-nums">
-            </div>
-            <div class="ms-field">
-              <label for="proj-end" class="ms-label">เวลาเลิกกอง</label>
-              <input type="time" id="proj-end" name="projEnd" value="18:00" class="ms-input tabular-nums">
-            </div>
-          </div>
-
-          <!-- Explicit Update QR Button -->
-          <button type="submit" id="btn-update-qr" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
-            <span id="icon-update-qr" class="inline-flex"></span>
-            <span>อัปเดต QR และแสดงโหมดสแกน</span>
-          </button>
-        </form>
+    <!-- Loading State -->
+    <section id="state-loading" class="loc-card p-8 text-center space-y-3">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-brand-50 flex items-center justify-center text-brand-ink">
+        <span id="icon-loading" class="inline-flex animate-spin"></span>
       </div>
+      <h2 class="text-base font-bold ms-heading">กำลังตรวจสอบตารางออกกองของคุณ...</h2>
+      <p class="text-xs loc-subtext">กรุณารอสักครู่ ระบบกำลังยืนยันตัวตนและดึงข้อมูลโปรเจกต์</p>
     </section>
 
-    <!-- High-Contrast Present QR Card -->
-    <section class="loc-card loc-card-accent p-6 sm:p-8 text-center space-y-5" aria-labelledby="active-project-title">
-      <!-- Mode & Offline Status Badges -->
-      <div class="flex flex-wrap items-center justify-center gap-2">
-        <span id="active-mode-badge" class="ms-badge ms-badge-success text-sm px-3.5 py-1.5">
-          On Location • สแกนเข้ากองถ่าย
-        </span>
-        <span id="wakelock-pill" class="ms-badge ms-badge-neutral">โหมดจอปกติ</span>
+    <!-- No Active Project State -->
+    <section id="state-empty" class="hidden loc-card p-8 text-center space-y-4">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
+        <span id="icon-empty" class="inline-flex"></span>
       </div>
-
-      <!-- Offline Fallback Warning Banner -->
-      <div id="offline-badge" class="hidden rounded-2xl bg-brand-50 border border-brand-primary px-4 py-3 text-left flex items-center justify-between gap-3" role="status">
-        <div class="flex items-start gap-2.5 min-w-0">
-          <span id="icon-offline" class="text-brand-ink shrink-0 mt-0.5"></span>
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-brand-ink">โหมดออฟไลน์ | ใช้รหัสสำรองชั่วคราว</p>
-            <p class="text-xs text-brand-sub">เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ทีมงานยังสแกนลงเวลาได้ตามปกติ</p>
-          </div>
-        </div>
-        <button type="button" id="btn-retry-online" onclick="refreshLocationQR(true)" class="ms-btn ms-btn-secondary shrink-0 px-3 text-xs" style="min-height:44px;">
-          ลองเชื่อมต่อ
+      <div class="space-y-1.5">
+        <h2 id="empty-title" class="text-lg font-bold ms-heading">คุณไม่มีตารางคุมกองถ่ายในวันนี้</h2>
+        <p id="empty-subtitle" class="text-sm loc-subtext">
+          กรุณาติดต่อ HR หรือ Admin เพื่อมอบหมายตารางออกกองถ่ายในหน้า Admin Dashboard ก่อนเปิดใช้งาน QR
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+        <button type="button" onclick="bootLocationPage()" class="ms-btn ms-btn-secondary">
+          <span id="icon-empty-retry" class="inline-flex"></span>
+          <span>ตรวจสอบอีกครั้ง</span>
         </button>
-      </div>
-
-      <!-- Active Project Heading -->
-      <div class="space-y-1">
-        <h2 id="active-project-title" class="text-lg sm:text-xl font-bold ms-heading" style="color:var(--text-primary);">
-          On Location Project
-        </h2>
-        <p id="active-time-range" class="text-sm loc-subtext tabular-nums">เวลานัดหมาย 10.00 - 18.00 น.</p>
-      </div>
-
-      <!-- Quick 1-Tap Mode Switcher inside Present Mode (visible when setup is collapsed) -->
-      <div id="present-quick-switch" class="hidden max-w-xs mx-auto">
-        <div class="ms-segmented" role="group" aria-label="สลับโหมดเข้ากองหรือเลิกกองด่วน">
-          <button type="button" id="quick-mode-in" class="ms-segmented-btn is-active" aria-pressed="true" onclick="setScanMode('เข้างาน', true)">
-            <span>เข้ากอง</span>
-          </button>
-          <button type="button" id="quick-mode-out" class="ms-segmented-btn" aria-pressed="false" onclick="setScanMode('ออกงาน', true)">
-            <span>เลิกกอง</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- High-Contrast White QR Stage (always white background for camera readability) -->
-      <div class="flex justify-center">
-        <div class="loc-qr-stage">
-          <div id="qr-skeleton" class="ms-skeleton rounded-xl" style="width:260px; height:260px;"></div>
-          <div id="qrcode" class="hidden"></div>
-        </div>
-      </div>
-
-      <!-- Countdown Progress Bar & Live Clock -->
-      <div class="space-y-3 max-w-sm mx-auto">
-        <div class="flex items-center justify-between text-sm">
-          <span id="countdown-label" class="loc-subtext">รีเฟรชรหัสใน</span>
-          <span class="font-bold tabular-nums" style="color:var(--text-primary);">
-            <span id="countdown" class="text-base loc-countdown-num ms-display-num">30</span> วินาที
-          </span>
-        </div>
-        <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-wrap">
-          <div id="qr-progress-fill" class="qr-progress-fill is-brand bg-brand-primary" style="transform:scaleX(1);"></div>
-        </div>
-        <div class="pt-3 border-t flex items-center justify-between gap-2" style="border-color:var(--border-default);">
-          <span id="date-display" class="text-xs loc-subtext">-</span>
-          <span id="clock" class="text-xl font-bold ms-display-num" style="color:var(--text-primary);">--:--:--</span>
-        </div>
+        <a href="index.html" class="ms-btn ms-btn-primary no-underline">กลับหน้าหลักพนักงาน</a>
       </div>
     </section>
+
+    <!-- GPS Required State -->
+    <section id="state-gps-required" class="hidden loc-card p-8 text-center space-y-4">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
+        <span id="icon-gps" class="inline-flex"></span>
+      </div>
+      <div class="space-y-1.5">
+        <h2 class="text-lg font-bold ms-heading">ต้องเปิดใช้งาน GPS ก่อนสร้าง QR กองถ่าย</h2>
+        <p id="gps-error-detail" class="text-sm loc-subtext">
+          ระบบต้องการพิกัด GPS ปัจจุบันของหัวหน้ากองเพื่อยืนยันตำแหน่งสถานที่ออกกอง
+        </p>
+      </div>
+      <button type="button" id="btn-retry-gps" onclick="requestGpsAndStartQR()" class="ms-btn ms-btn-primary ms-btn-lg mx-auto">
+        <span>อนุญาต GPS และเปิดใช้งาน QR</span>
+      </button>
+    </section>
+
+    <!-- Active Project QR Workspace -->
+    <div id="state-active" class="hidden space-y-4">
+
+      <!-- Project Selector (when assigned multiple shoots or Admin viewing all today) -->
+      <section id="project-selector-card" class="hidden loc-card p-4 sm:p-5 space-y-2">
+        <label for="project-select" class="ms-label">เลือกโปรเจกต์ออกกองของวันนี้</label>
+        <select id="project-select" class="ms-select font-medium"></select>
+      </section>
+
+      <!-- High-Contrast Present QR Card -->
+      <section class="loc-card loc-card-accent p-6 sm:p-8 text-center space-y-5" aria-labelledby="active-project-title">
+        <!-- Mode & WakeLock Badges -->
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <span id="active-mode-badge" class="ms-badge ms-badge-success text-sm px-3.5 py-1.5">
+            On Location • สแกนเข้ากองถ่าย
+          </span>
+          <span id="wakelock-pill" class="ms-badge ms-badge-neutral">โหมดจอปกติ</span>
+        </div>
+
+        <!-- Active Project Heading -->
+        <div class="space-y-1">
+          <p id="active-project-id" class="text-xs font-mono font-semibold loc-subtext">PRJ-001</p>
+          <h2 id="active-project-title" class="text-lg sm:text-xl font-bold ms-heading" style="color:var(--text-primary);">
+            -
+          </h2>
+          <p id="active-time-range" class="text-sm loc-subtext tabular-nums">เวลานัดเข้ากอง (Call Time) - น.</p>
+          <p id="active-gps-pill" class="text-xs loc-subtext tabular-nums">GPS: -</p>
+        </div>
+
+        <!-- 1-Tap Segmented Mode Switcher (Morning Check-in <-> Late-Night Check-out) -->
+        <div class="max-w-xs mx-auto">
+          <div class="ms-segmented" role="group" aria-label="สลับโหมดเข้ากองหรือเลิกกอง">
+            <button type="button" id="quick-mode-in" class="ms-segmented-btn is-active" aria-pressed="true" onclick="setScanMode('เข้างาน', true)">
+              <span id="icon-mode-in" class="inline-flex"></span>
+              <span>เข้ากอง</span>
+            </button>
+            <button type="button" id="quick-mode-out" class="ms-segmented-btn" aria-pressed="false" onclick="setScanMode('ออกงาน', true)">
+              <span id="icon-mode-out" class="inline-flex"></span>
+              <span>เลิกกอง</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- High-Contrast White QR Stage -->
+        <div class="flex justify-center">
+          <div class="loc-qr-stage">
+            <div id="qr-skeleton" class="ms-skeleton rounded-xl" style="width:260px; height:260px;"></div>
+            <div id="qrcode" class="hidden"></div>
+          </div>
+        </div>
+
+        <!-- Countdown Progress Bar & Live Clock -->
+        <div class="space-y-3 max-w-sm mx-auto">
+          <div class="flex items-center justify-between text-sm">
+            <span id="countdown-label" class="loc-subtext">รีเฟรชรหัสใน</span>
+            <span class="font-bold tabular-nums" style="color:var(--text-primary);">
+              <span id="countdown" class="text-base loc-countdown-num ms-display-num">30</span> วินาที
+            </span>
+          </div>
+          <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-wrap">
+            <div id="qr-progress-fill" class="qr-progress-fill is-brand bg-brand-primary" style="transform:scaleX(1);"></div>
+          </div>
+          <div class="pt-3 border-t flex items-center justify-between gap-2" style="border-color:var(--border-default);">
+            <span id="date-display" class="text-xs loc-subtext">-</span>
+            <span id="clock" class="text-xl font-bold ms-display-num" style="color:var(--text-primary);">--:--:--</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Leader Self Check-in / Check-out Card -->
+      <section class="loc-card p-5 space-y-3" aria-labelledby="leader-self-title">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 id="leader-self-title" class="text-sm font-bold ms-heading">ลงเวลาสำหรับหัวหน้ากอง (Project Leader)</h3>
+            <p id="leader-self-status-text" class="text-xs loc-subtext mt-0.5">ยังไม่ได้ลงเวลาเข้ากองในวันนี้</p>
+          </div>
+          <span id="leader-emp-badge" class="ms-badge ms-badge-neutral text-xs">-</span>
+        </div>
+
+        <button
+          type="button"
+          id="btn-leader-self-checkin"
+          onclick="handleLeaderSelfCheckinClick()"
+          class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block"
+        >
+          <span id="icon-leader-checkin" class="inline-flex"></span>
+          <span id="leader-self-btn-label">เช็กอินเข้ากองของฉัน</span>
+        </button>
+      </section>
+    </div>
+
   </main>
 
   <footer class="ms-container ms-container-md text-center pt-2">
-    <p class="text-xs loc-subtext">MESATI Smart HR | On Location Mode</p>
+    <p class="text-xs loc-subtext">MESATI Smart HR | Project-Based On Location Mode</p>
   </footer>
 
   <script>
     const STORAGE_KEYS = {
-      project: 'mesati_loc_project',
-      start: 'mesati_loc_start',
-      end: 'mesati_loc_end',
       mode: 'mesati_loc_mode',
       theme: 'mesati_loc_theme'
     };
@@ -330,12 +308,19 @@
       ? Number(window.APP_CONFIG.QR_REFRESH_INTERVAL)
       : 30;
 
+    let currentUserId = null;
+    let currentEmp = null;
+    let currentBusinessDate = '';
+    let activeProjects = [];
+    let selectedProject = null;
+    let todayAttendance = { hasCheckIn: false, hasCheckOut: false, checkInTime: '', checkOutTime: '' };
+    let currentGps = null; // { lat, lng }
     let currentMode = 'เข้างาน';
     let timeLeft = REFRESH_SECONDS;
     let isFetching = false;
-    let isSetupOpen = true;
     let qrObj = null;
     let wakeLockSentinel = null;
+    let countdownTimer = null;
 
     function getQrPixelSize() {
       return window.innerWidth >= 640 ? 300 : 260;
@@ -364,14 +349,22 @@
       };
       setIcon('back-btn', 'arrow-left', 'w-5 h-5');
       setIcon('icon-fullscreen', 'maximize', 'w-4 h-4');
-      setIcon('icon-setup', 'settings', 'w-5 h-5');
+      setIcon('icon-loading', 'refresh', 'w-6 h-6');
+      setIcon('icon-empty', 'calendar', 'w-7 h-7');
+      setIcon('icon-empty-retry', 'refresh', 'w-4 h-4');
+      setIcon('icon-gps', 'map-pin', 'w-7 h-7');
       setIcon('icon-mode-in', 'sun', 'w-4 h-4');
       setIcon('icon-mode-out', 'moon', 'w-4 h-4');
-      setIcon('icon-update-qr', 'refresh', 'w-5 h-5');
-      setIcon('icon-offline', 'alert-triangle', 'w-5 h-5');
+      setIcon('icon-leader-checkin', 'check-circle', 'w-5 h-5');
     }
 
-    // --- Immediate Clock Render ---
+    function showView(viewId) {
+      ['state-loading', 'state-empty', 'state-gps-required', 'state-active'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', id !== viewId);
+      });
+    }
+
     function updateClock() {
       const now = new Date();
       document.getElementById('clock').textContent = now.toLocaleTimeString('th-TH', { hour12: false });
@@ -380,14 +373,10 @@
       });
     }
 
-    // --- Theme Toggle (Light MESATI White/Yellow default <-> Dark Charcoal Mode for Outdoor/Night Shoots) ---
     function applyTheme(theme) {
       const isDark = theme === 'dark';
-      if (isDark) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      } else {
-        document.documentElement.removeAttribute('data-theme');
-      }
+      if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
+      else document.documentElement.removeAttribute('data-theme');
       const iconEl = document.getElementById('icon-theme');
       const labelEl = document.getElementById('theme-label');
       if (iconEl) iconEl.innerHTML = MesatiUI.icon(isDark ? 'sun' : 'moon', 'w-4 h-4');
@@ -401,49 +390,9 @@
       applyTheme(isDark ? 'light' : 'dark');
     }
 
-    // --- Collapsible Setup Panel (Present QR Mode) ---
-    function setSetupPanelOpen(open) {
-      isSetupOpen = Boolean(open);
-      const panel = document.getElementById('setup-panel');
-      const btn = document.getElementById('btn-toggle-setup');
-      const pill = document.getElementById('setup-toggle-pill');
-      const quickSwitch = document.getElementById('present-quick-switch');
-
-      if (isSetupOpen) {
-        panel.classList.remove('hidden');
-        btn.setAttribute('aria-expanded', 'true');
-        pill.textContent = 'ซ่อนตั้งค่า';
-        if (quickSwitch) quickSwitch.classList.add('hidden');
-      } else {
-        panel.classList.add('hidden');
-        btn.setAttribute('aria-expanded', 'false');
-        pill.textContent = 'แก้ไขตั้งค่า';
-        if (quickSwitch) quickSwitch.classList.remove('hidden');
-      }
-    }
-
-    function toggleSetupPanel() {
-      MesatiUI.haptic('light');
-      setSetupPanelOpen(!isSetupOpen);
-    }
-
     function syncModeDisplay() {
-      const rawProject = document.getElementById('project-name').value.trim();
-      const displayProject = rawProject || 'On Location Project (ยังไม่ระบุชื่อ)';
-      const projStart = document.getElementById('proj-start').value || '10:00';
-      const projEnd = document.getElementById('proj-end').value || '18:00';
       const isIn = currentMode === 'เข้างาน';
-
-      const titleEl = document.getElementById('active-project-title');
-      const rangeEl = document.getElementById('active-time-range');
-      const summaryEl = document.getElementById('setup-summary');
       const badge = document.getElementById('active-mode-badge');
-
-      if (titleEl) titleEl.textContent = displayProject;
-      if (rangeEl) rangeEl.textContent = 'เวลานัดหมาย ' + projStart.replace(':', '.') + ' – ' + projEnd.replace(':', '.') + ' น.';
-      if (summaryEl) {
-        summaryEl.textContent = displayProject + ' • ' + (isIn ? 'เข้ากอง' : 'เลิกกอง') + ' (' + projStart + '–' + projEnd + ')';
-      }
       if (badge) {
         if (isIn) {
           badge.className = 'ms-badge ms-badge-success text-sm px-3.5 py-1.5';
@@ -456,78 +405,29 @@
       updateCountdownUI();
     }
 
-    // --- Segmented Mode Toggle ---
     function setScanMode(mode, triggerRefresh) {
-      if (triggerRefresh) {
-        MesatiUI.haptic('light');
-      }
+      if (triggerRefresh) MesatiUI.haptic('light');
       currentMode = mode === 'ออกงาน' ? 'ออกงาน' : 'เข้างาน';
       const isIn = currentMode === 'เข้างาน';
+      try { localStorage.setItem(STORAGE_KEYS.mode, currentMode); } catch (_) {}
 
-      const pairs = [
-        ['seg-mode-in', 'seg-mode-out'],
-        ['quick-mode-in', 'quick-mode-out']
-      ];
-      pairs.forEach(function (pair) {
-        const inBtn = document.getElementById(pair[0]);
-        const outBtn = document.getElementById(pair[1]);
-        if (inBtn) {
-          inBtn.classList.toggle('is-active', isIn);
-          inBtn.setAttribute('aria-pressed', String(isIn));
-        }
-        if (outBtn) {
-          outBtn.classList.toggle('is-active', !isIn);
-          outBtn.setAttribute('aria-pressed', String(!isIn));
-        }
-      });
+      const inBtn = document.getElementById('quick-mode-in');
+      const outBtn = document.getElementById('quick-mode-out');
+      if (inBtn) {
+        inBtn.classList.toggle('is-active', isIn);
+        inBtn.setAttribute('aria-pressed', String(isIn));
+      }
+      if (outBtn) {
+        outBtn.classList.toggle('is-active', !isIn);
+        outBtn.setAttribute('aria-pressed', String(!isIn));
+      }
 
-      saveSettingsToStorage();
       syncModeDisplay();
-      if (triggerRefresh) {
+      if (triggerRefresh && selectedProject && currentGps) {
         refreshLocationQR(true);
       }
     }
 
-    // --- LocalStorage Persistence ---
-    function loadSettingsFromStorage() {
-      const sched = (window.APP_CONFIG && window.APP_CONFIG.SCHEDULE) ? window.APP_CONFIG.SCHEDULE : {};
-      const defaultStart = sched.WORK_START_TIME ? sched.WORK_START_TIME.slice(0, 5) : '10:00';
-      const defaultEnd = sched.WORK_END_TIME ? sched.WORK_END_TIME.slice(0, 5) : '18:00';
-
-      try {
-        const savedProject = localStorage.getItem(STORAGE_KEYS.project) || '';
-        const savedStart = localStorage.getItem(STORAGE_KEYS.start) || defaultStart;
-        const savedEnd = localStorage.getItem(STORAGE_KEYS.end) || defaultEnd;
-        const savedMode = localStorage.getItem(STORAGE_KEYS.mode) || 'เข้างาน';
-        const savedTheme = localStorage.getItem(STORAGE_KEYS.theme) || 'light';
-
-        document.getElementById('project-name').value = savedProject;
-        document.getElementById('proj-start').value = savedStart;
-        document.getElementById('proj-end').value = savedEnd;
-        setScanMode(savedMode, false);
-        applyTheme(savedTheme);
-
-        // If user already configured a project name previously, start in clean Present QR mode
-        if (savedProject.trim()) {
-          setSetupPanelOpen(false);
-        }
-      } catch (_) {
-        document.getElementById('proj-start').value = defaultStart;
-        document.getElementById('proj-end').value = defaultEnd;
-        applyTheme('light');
-      }
-    }
-
-    function saveSettingsToStorage() {
-      try {
-        localStorage.setItem(STORAGE_KEYS.project, document.getElementById('project-name').value.trim());
-        localStorage.setItem(STORAGE_KEYS.start, document.getElementById('proj-start').value || '10:00');
-        localStorage.setItem(STORAGE_KEYS.end, document.getElementById('proj-end').value || '18:00');
-        localStorage.setItem(STORAGE_KEYS.mode, currentMode);
-      } catch (_) {}
-    }
-
-    // --- Countdown Progress UI ---
     function updateCountdownUI() {
       const safeLeft = Math.max(0, timeLeft);
       const countEl = document.getElementById('countdown');
@@ -550,105 +450,265 @@
       }
     }
 
-    // --- Generate / Refresh Location QR ---
-    async function refreshLocationQR(showToastOnUpdate) {
-      if (isFetching) return;
-      isFetching = true;
-      updateCountdownUI();
-
-      const rawProject = document.getElementById('project-name').value.trim();
-      const project = rawProject || 'On_Location_Project';
-      const displayProject = rawProject || 'On Location Project (ยังไม่ระบุชื่อ)';
-      const projStart = document.getElementById('proj-start').value || '10:00';
-      const projEnd = document.getElementById('proj-end').value || '18:00';
-      const mode = currentMode;
-
-      saveSettingsToStorage();
-
-      document.getElementById('active-project-title').textContent = displayProject;
+    function renderSelectedProjectHeader() {
+      if (!selectedProject) return;
+      document.getElementById('active-project-id').textContent =
+        selectedProject.projectId + (currentBusinessDate ? (' • วันที่ ' + currentBusinessDate) : '');
+      document.getElementById('active-project-title').textContent = selectedProject.projectName;
       document.getElementById('active-time-range').textContent =
-        'เวลานัดหมาย ' + projStart.replace(':', '.') + ' – ' + projEnd.replace(':', '.') + ' น.';
-      document.getElementById('setup-summary').textContent =
-        displayProject + ' • ' + (mode === 'เข้างาน' ? 'เข้ากอง' : 'เลิกกอง') + ' (' + projStart + '–' + projEnd + ')';
-
-      const badge = document.getElementById('active-mode-badge');
-      if (mode === 'เข้างาน') {
-        badge.className = 'ms-badge ms-badge-success text-sm px-3.5 py-1.5';
-        badge.innerHTML = MesatiUI.icon('sun', 'w-4 h-4') + '<span>On Location • สแกนเข้ากองถ่าย</span>';
-      } else {
-        badge.className = 'ms-badge ms-badge-danger text-sm px-3.5 py-1.5';
-        badge.innerHTML = MesatiUI.icon('moon', 'w-4 h-4') + '<span>On Location • สแกนเลิกกองถ่าย</span>';
-      }
-
-      const offlineEl = document.getElementById('offline-badge');
-      let token = '';
-      let isOfflineFallback = false;
-
-      try {
-        const data = await MesatiSession.apiGet(
-          { action: 'getToken', branch: project, workType: 'OnLocation', projectName: project, projStart: projStart },
-          { timeoutMs: 10000, retries: 0 }
-        );
-        if (data && data.token) {
-          token = data.token;
-          isOfflineFallback = false;
-        } else {
-          token = 'LOC-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-          isOfflineFallback = true;
-        }
-      } catch (err) {
-        console.error('QR generation error:', err);
-        token = 'LOC-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-        isOfflineFallback = true;
-      }
-
-      if (isOfflineFallback) {
-        offlineEl.classList.remove('hidden');
-      } else {
-        offlineEl.classList.add('hidden');
-      }
-
-      const scanUrl = 'https://liff.line.me/' + LIFF_ID +
-        '?token=' + encodeURIComponent(token) +
-        '&branch=' + encodeURIComponent(project) +
-        '&workType=OnLocation' +
-        '&autoType=' + encodeURIComponent(mode) +
-        '&projStart=' + encodeURIComponent(projStart) +
-        '&projEnd=' + encodeURIComponent(projEnd);
-
-      document.getElementById('qr-skeleton').classList.add('hidden');
-      document.getElementById('qrcode').classList.remove('hidden');
-      qrObj.clear();
-      qrObj.makeCode(scanUrl);
-
-      timeLeft = REFRESH_SECONDS;
-      isFetching = false;
-      updateCountdownUI();
-
-      if (showToastOnUpdate) {
-        MesatiUI.showToast(
-          isOfflineFallback ? 'อัปเดต QR แล้ว (โหมดออฟไลน์)' : 'อัปเดต QR Code กองถ่ายเรียบร้อยแล้ว',
-          isOfflineFallback ? 'warning' : 'success',
-          2600
-        );
+        'เวลานัดเข้ากอง (Call Time) ' + String(selectedProject.callTime || '10:00').replace(':', '.') + ' น.';
+      if (currentGps) {
+        document.getElementById('active-gps-pill').textContent =
+          'GPS: ' + currentGps.lat.toFixed(5) + ', ' + currentGps.lng.toFixed(5);
       }
     }
 
-    // --- Setup Form Submit ---
-    document.getElementById('location-setup-form').addEventListener('submit', async function (evt) {
-      evt.preventDefault();
-      MesatiUI.haptic('light');
-      const btn = document.getElementById('btn-update-qr');
-      MesatiUI.setButtonLoading(btn, true, 'กำลังอัปเดต QR...');
+    function renderLeaderSelfButton() {
+      const statusText = document.getElementById('leader-self-status-text');
+      const btn = document.getElementById('btn-leader-self-checkin');
+      const label = document.getElementById('leader-self-btn-label');
+      const empBadge = document.getElementById('leader-emp-badge');
+
+      if (empBadge && currentEmp) {
+        empBadge.textContent = currentEmp.displayName || currentEmp.empId;
+      }
+
+      if (todayAttendance && todayAttendance.hasCheckIn && todayAttendance.hasCheckOut) {
+        if (statusText) {
+          statusText.textContent =
+            'เข้ากอง ' + todayAttendance.checkInTime.slice(0, 5) + ' น. • เลิกกอง ' + todayAttendance.checkOutTime.slice(0, 5) + ' น.';
+        }
+        if (label) label.textContent = 'ลงเวลาเข้า-ออกกองวันนี้ครบแล้ว';
+        if (btn) {
+          btn.disabled = true;
+          btn.className = 'ms-btn ms-btn-secondary ms-btn-lg ms-btn-block opacity-70';
+        }
+      } else if (todayAttendance && todayAttendance.hasCheckIn) {
+        if (statusText) {
+          statusText.textContent = 'เช็กอินเข้ากองแล้วเมื่อ ' + todayAttendance.checkInTime.slice(0, 5) + ' น.';
+        }
+        if (label) label.textContent = 'เช็กเอาต์เลิกกองของฉัน';
+        if (btn) {
+          btn.disabled = false;
+          btn.className = 'ms-btn ms-btn-danger ms-btn-lg ms-btn-block';
+        }
+      } else {
+        if (statusText) statusText.textContent = 'ยังไม่ได้เช็กอินเข้ากองสำหรับวันที่ ' + (currentBusinessDate || 'วันนี้');
+        if (label) label.textContent = 'เช็กอินเข้ากองของฉัน';
+        if (btn) {
+          btn.disabled = false;
+          btn.className = 'ms-btn ms-btn-primary ms-btn-lg ms-btn-block';
+        }
+      }
+    }
+
+    function getBrowserGps() {
+      return new Promise(function (resolve, reject) {
+        if (!navigator.geolocation) {
+          reject(new Error('อุปกรณ์นี้ไม่รองรับ GPS'));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            resolve({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude
+            });
+          },
+          function (err) {
+            let msg = 'ไม่สามารถเข้าถึงตำแหน่ง GPS ได้';
+            if (err && err.code === 1) msg = 'กรุณากด "อนุญาต (Allow)" การเข้าถึงตำแหน่ง (Location) ในเบราว์เซอร์';
+            else if (err && err.code === 3) msg = 'การดึงสัญญาณ GPS ใช้เวลานานเกินไป กรุณาลองใหม่ในที่โล่ง';
+            reject(new Error(msg));
+          },
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+        );
+      });
+    }
+
+    async function requestGpsAndStartQR() {
+      const btn = document.getElementById('btn-retry-gps');
+      if (btn) MesatiUI.setButtonLoading(btn, true, 'กำลังดึงพิกัด GPS...');
       try {
-        await refreshLocationQR(true);
-        setSetupPanelOpen(false);
+        currentGps = await getBrowserGps();
+        showView('state-active');
+        renderSelectedProjectHeader();
+        renderLeaderSelfButton();
+        syncModeDisplay();
+        await refreshLocationQR(false);
+        startCountdownLoop();
+      } catch (err) {
+        const detail = document.getElementById('gps-error-detail');
+        if (detail) detail.textContent = err.message;
+        showView('state-gps-required');
+        MesatiUI.showToast(err.message, 'error');
+      } finally {
+        if (btn) MesatiUI.setButtonLoading(btn, false);
+      }
+    }
+
+    async function refreshLocationQR(showToastOnUpdate) {
+      if (isFetching || !selectedProject || !currentGps || !currentUserId) return;
+      isFetching = true;
+      updateCountdownUI();
+
+      try {
+        const data = await MesatiSession.apiGet(
+          {
+            action: 'generateLocationQR',
+            userId: currentUserId,
+            projectId: selectedProject.projectId,
+            lat: currentGps.lat,
+            lng: currentGps.lng
+          },
+          { timeoutMs: 12000, retries: 1 }
+        );
+
+        if (!data || data.status !== 'success' || !data.token) {
+          throw new Error((data && data.message) || 'ไม่สามารถสร้างรหัส QR กองถ่ายได้');
+        }
+
+        const scanUrl = 'https://liff.line.me/' + MesatiSession.getLiffId() +
+          '?token=' + encodeURIComponent(data.token) +
+          '&branch=' + encodeURIComponent(data.projectName) +
+          '&workType=' + encodeURIComponent('On Location') +
+          '&autoType=' + encodeURIComponent(currentMode) +
+          '&projStart=' + encodeURIComponent(data.callTime);
+
+        document.getElementById('qr-skeleton').classList.add('hidden');
+        document.getElementById('qrcode').classList.remove('hidden');
+        qrObj.clear();
+        qrObj.makeCode(scanUrl);
+
+        if (showToastOnUpdate) {
+          MesatiUI.showToast('อัปเดต QR Code กองถ่ายเรียบร้อยแล้ว', 'success', 2200);
+        }
+      } catch (err) {
+        console.error('Location QR error:', err);
+        MesatiUI.showToast(err.message || 'ไม่สามารถอัปเดต QR ได้', 'error');
+      } finally {
+        timeLeft = REFRESH_SECONDS;
+        isFetching = false;
+        updateCountdownUI();
+      }
+    }
+
+    async function handleLeaderSelfCheckinClick() {
+      if (!selectedProject || !currentUserId) return;
+      const btn = document.getElementById('btn-leader-self-checkin');
+      MesatiUI.setButtonLoading(btn, true, 'กำลังบันทึกเวลา...');
+      try {
+        const freshGps = await getBrowserGps();
+        currentGps = freshGps;
+        renderSelectedProjectHeader();
+
+        const mode = (todayAttendance && todayAttendance.hasCheckIn) ? 'CHECK_OUT' : 'CHECK_IN';
+        const res = await MesatiSession.apiPost({
+          action: 'leaderSelfCheckin',
+          userId: currentUserId,
+          projectId: selectedProject.projectId,
+          lat: freshGps.lat,
+          lng: freshGps.lng,
+          mode: mode
+        });
+
+        if (res && res.status === 'success') {
+          if (res.todayAttendance) todayAttendance = res.todayAttendance;
+          renderLeaderSelfButton();
+          MesatiUI.haptic('success');
+          MesatiUI.showToast(res.message || 'บันทึกเวลาเรียบร้อยแล้ว', 'success');
+        } else {
+          MesatiUI.haptic('error');
+          MesatiUI.showToast((res && res.message) || 'ไม่สามารถบันทึกเวลาได้', 'error');
+        }
+      } catch (err) {
+        MesatiUI.haptic('error');
+        MesatiUI.showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
       } finally {
         MesatiUI.setButtonLoading(btn, false);
+        renderLeaderSelfButton();
       }
-    });
+    }
 
-    // --- Fullscreen Toggle ---
+    function startCountdownLoop() {
+      if (countdownTimer) return;
+      countdownTimer = setInterval(function () {
+        if (isFetching || !selectedProject || !currentGps) return;
+        timeLeft--;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          updateCountdownUI();
+          refreshLocationQR(false);
+        } else {
+          updateCountdownUI();
+        }
+      }, 1000);
+    }
+
+    async function bootLocationPage() {
+      showView('state-loading');
+      try {
+        const sess = await MesatiSession.init({ fetchUserInfo: false, loginIfNeeded: true });
+        if (sess && sess.redirecting) return;
+        currentUserId = sess && sess.userId ? sess.userId : null;
+        if (!currentUserId) {
+          throw new Error('กรุณาเปิดหน้านี้ผ่านแอป LINE เพื่อยืนยันตัวตนหัวหน้ากอง');
+        }
+
+        const res = await MesatiSession.apiGet({
+          action: 'getMyActiveProjects',
+          userId: currentUserId
+        });
+
+        if (!res || res.status !== 'success') {
+          document.getElementById('empty-title').textContent = 'ไม่สามารถโหลดตารางออกกองได้';
+          document.getElementById('empty-subtitle').textContent = (res && res.message) || 'กรุณาตรวจสอบการลงทะเบียนพนักงาน';
+          showView('state-empty');
+          return;
+        }
+
+        currentEmp = res.emp || null;
+        currentBusinessDate = res.businessDate || '';
+        activeProjects = res.projects || [];
+        todayAttendance = res.todayAttendance || { hasCheckIn: false, hasCheckOut: false, checkInTime: '', checkOutTime: '' };
+
+        if (activeProjects.length === 0) {
+          document.getElementById('empty-title').textContent = 'คุณไม่มีตารางคุมกองถ่ายในวันนี้';
+          document.getElementById('empty-subtitle').textContent =
+            `ไม่พบตารางออกกองที่ได้รับมอบหมายสำหรับวันที่ ${currentBusinessDate || 'วันนี้'} (รวมถึงรอบข้ามคืน 00:00–02:59 น.)`;
+          showView('state-empty');
+          return;
+        }
+
+        selectedProject = activeProjects[0];
+        const selCard = document.getElementById('project-selector-card');
+        const selEl = document.getElementById('project-select');
+        if (activeProjects.length > 1 && selCard && selEl) {
+          selEl.innerHTML = activeProjects.map(function (p) {
+            return `<option value="${MesatiUI.escapeHtml(p.projectId)}">${MesatiUI.escapeHtml(p.projectId + ' • ' + p.projectName + ' (' + p.callTime + ' น.)')}</option>`;
+          }).join('');
+          selEl.onchange = function () {
+            const found = activeProjects.find(function (p) { return p.projectId === selEl.value; });
+            if (found) {
+              selectedProject = found;
+              renderSelectedProjectHeader();
+              refreshLocationQR(true);
+            }
+          };
+          selCard.classList.remove('hidden');
+        } else if (selCard) {
+          selCard.classList.add('hidden');
+        }
+
+        await requestGpsAndStartQR();
+      } catch (err) {
+        document.getElementById('empty-title').textContent = 'ไม่สามารถเข้าใช้งานหน้าออกกองได้';
+        document.getElementById('empty-subtitle').textContent = err.message || 'กรุณาลองใหม่อีกครั้ง';
+        showView('state-empty');
+      }
+    }
+
+    // --- Fullscreen & WakeLock ---
     function updateFullscreenButton() {
       const label = document.getElementById('fullscreen-label');
       const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -675,17 +735,11 @@
     document.addEventListener('fullscreenchange', updateFullscreenButton);
     document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
 
-    // --- Screen Wake Lock API ---
     function setWakeLockPill(active) {
       const pill = document.getElementById('wakelock-pill');
       if (!pill) return;
-      if (active) {
-        pill.className = 'ms-badge ms-badge-brand';
-        pill.textContent = 'เปิดหน้าจอค้างไว้';
-      } else {
-        pill.className = 'ms-badge ms-badge-neutral';
-        pill.textContent = 'โหมดจอปกติ';
-      }
+      pill.className = active ? 'ms-badge ms-badge-brand' : 'ms-badge ms-badge-neutral';
+      pill.textContent = active ? 'เปิดหน้าจอค้างไว้' : 'โหมดจอปกติ';
     }
 
     async function requestWakeLock() {
@@ -705,33 +759,24 @@
     }
 
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') {
-        requestWakeLock();
-      }
+      if (document.visibilityState === 'visible') requestWakeLock();
     });
 
-    // --- Boot ---
+    // --- Init ---
     hydrateIcons();
     initQrInstance();
-    loadSettingsFromStorage();
+    try {
+      applyTheme(localStorage.getItem(STORAGE_KEYS.theme) || 'light');
+      const savedMode = localStorage.getItem(STORAGE_KEYS.mode) || 'เข้างาน';
+      setScanMode(savedMode, false);
+    } catch (_) {
+      applyTheme('light');
+      setScanMode('เข้างาน', false);
+    }
     updateClock();
-    updateCountdownUI();
-    requestWakeLock();
-    refreshLocationQR(false);
-
     setInterval(updateClock, 1000);
-    setInterval(function () {
-      // Pause countdown during fetch to prevent negative retry storm
-      if (isFetching) return;
-      timeLeft--;
-      if (timeLeft <= 0) {
-        timeLeft = 0;
-        updateCountdownUI();
-        refreshLocationQR(false);
-      } else {
-        updateCountdownUI();
-      }
-    }, 1000);
+    requestWakeLock();
+    bootLocationPage();
   </script>
 </body>
 </html>
