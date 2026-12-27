@@ -4558,6 +4558,455 @@ function handleVerifyPin(body) {
 }
 
 // ============================================================================
+// 🎬 ระบบตารางออกกองถ่าย (Project-Based On Location QR & Leader Self Check-in)
+// ============================================================================
+
+function formatProjectCallTime_(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, TIMEZONE, "HH:mm");
+  }
+  const s = String(val || "").replace(/^'/, "").trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
+    const parts = s.split(":");
+    return ("0" + parts[0]).slice(-2) + ":" + ("0" + parts[1]).slice(-2);
+  }
+  return s;
+}
+
+function getEmployeeDisplayMap_() {
+  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+  const rows = empSheet.getDataRange().getValues();
+  const map = {};
+  for (let i = 1; i < rows.length; i++) {
+    const id = String(rows[i][1] || "").trim().toUpperCase();
+    if (!id) continue;
+    const name = String(rows[i][2] || "").trim();
+    const nickname = String(rows[i][3] || "").trim();
+    map[id] = {
+      empId: String(rows[i][1] || "").trim(),
+      name: name,
+      nickname: nickname,
+      displayName: formatEmpDisplayName(name, nickname),
+      role: String(rows[i][4] || "Employee").trim(),
+      status: String(rows[i][10] || "Active").trim() || "Active"
+    };
+  }
+  return map;
+}
+
+function getProjectsList_(filters) {
+  const f = filters || {};
+  const filterDate = String(f.date || "").trim();
+  const filterMonth = String(f.month || "").trim();
+  const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
+  const rows = sheet.getDataRange().getValues();
+  const empMap = getEmployeeDisplayMap_();
+  const list = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const projectId = String(rows[i][0] || "").trim();
+    const projectDate = formatSheetDateISO(rows[i][1]);
+    const projectName = String(rows[i][2] || "").trim();
+    if (!projectId && !projectName) continue;
+    if (filterDate && projectDate !== filterDate) continue;
+    if (filterMonth && projectDate.indexOf(filterMonth) !== 0) continue;
+
+    const callTime = formatProjectCallTime_(rows[i][3]) || "10:00";
+    const leaderEmpId = String(rows[i][4] || "").trim().toUpperCase();
+    const status = String(rows[i][5] || "Active").trim() || "Active";
+    const leaderInfo = empMap[leaderEmpId] || null;
+
+    list.push({
+      projectId: projectId,
+      projectDate: projectDate,
+      projectName: projectName,
+      callTime: callTime,
+      leaderEmpId: leaderEmpId,
+      leaderName: leaderInfo ? leaderInfo.displayName : leaderEmpId,
+      status: status
+    });
+  }
+
+  list.sort(function(a, b) {
+    if (a.projectDate !== b.projectDate) return b.projectDate.localeCompare(a.projectDate);
+    return a.callTime.localeCompare(b.callTime);
+  });
+  return list;
+}
+
+function handleGetProjects(params) {
+  return {
+    status: "success",
+    projects: getProjectsList_(params || {})
+  };
+}
+
+function handleSaveProject(body) {
+  const inputId = String((body && body.projectId) || "").trim().toUpperCase();
+  const projectDate = String((body && body.projectDate) || "").trim();
+  const projectName = String((body && body.projectName) || "").trim();
+  const callTime = formatProjectCallTime_((body && body.callTime) || "");
+  const leaderEmpId = String((body && body.leaderEmpId) || "").trim().toUpperCase();
+  let status = String((body && body.status) || "Active").trim();
+  if (status !== "Active" && status !== "Cancelled") status = "Active";
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(projectDate)) {
+    return { status: "error", message: "รูปแบบวันที่ออกกองไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD)" };
+  }
+  if (!projectName) {
+    return { status: "error", message: "กรุณาระบุชื่อโปรเจกต์ / สถานที่ออกกอง" };
+  }
+  if (!/^\d{2}:\d{2}$/.test(callTime)) {
+    return { status: "error", message: "รูปแบบเวลานัดหมายไม่ถูกต้อง (ต้องเป็น HH:mm)" };
+  }
+  if (!leaderEmpId) {
+    return { status: "error", message: "กรุณาเลือกหัวหน้ากองถ่าย (Project Leader)" };
+  }
+
+  const empMap = getEmployeeDisplayMap_();
+  if (!empMap[leaderEmpId]) {
+    return { status: "error", message: "ไม่พบรหัสพนักงานหัวหน้ากอง (" + leaderEmpId + ") ในระบบ" };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    let targetRow = -1;
+    let maxNum = 0;
+
+    for (let i = 1; i < rows.length; i++) {
+      const pid = String(rows[i][0] || "").trim().toUpperCase();
+      const match = /^PRJ-(\d+)$/.exec(pid);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+      if (inputId && pid === inputId) {
+        targetRow = i + 1;
+      }
+    }
+
+    const finalId = inputId || ("PRJ-" + ("000" + (maxNum + 1)).slice(-3));
+    const rowValues = [finalId, "'" + projectDate, projectName, "'" + callTime, leaderEmpId, status];
+
+    if (targetRow !== -1) {
+      sheet.getRange(targetRow, 1, 1, 6).setValues([rowValues]);
+    } else {
+      sheet.appendRow(rowValues);
+    }
+
+    return {
+      status: "success",
+      message: targetRow !== -1 ? ("อัปเดตตารางออกกอง " + finalId + " เรียบร้อยแล้ว") : ("สร้างตารางออกกอง " + finalId + " เรียบร้อยแล้ว"),
+      project: {
+        projectId: finalId,
+        projectDate: projectDate,
+        projectName: projectName,
+        callTime: callTime,
+        leaderEmpId: leaderEmpId,
+        leaderName: empMap[leaderEmpId].displayName,
+        status: status
+      }
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleCancelProject(body) {
+  const projectId = String((body && body.projectId) || "").trim().toUpperCase();
+  if (!projectId) {
+    return { status: "error", message: "ไม่พบรหัสโปรเจกต์" };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || "").trim().toUpperCase() === projectId) {
+        sheet.getRange(i + 1, 6).setValue("Cancelled");
+        return {
+          status: "success",
+          message: "ยกเลิกตารางออกกอง " + projectId + " เรียบร้อยแล้ว"
+        };
+      }
+    }
+    return { status: "error", message: "ไม่พบโปรเจกต์ " + projectId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function isEmpAuthorizedForProject_(emp, project) {
+  if (!emp || !project) return false;
+  if (String(emp.status || "Active").trim() !== "Active") return false;
+  if (String(project.status || "").trim() !== "Active") return false;
+  const role = String(emp.role || "").trim();
+  if (role === "Admin" || role === "Super Admin") return true;
+  return String(project.leaderEmpId || "").trim().toUpperCase() === String(emp.empId || "").trim().toUpperCase();
+}
+
+function getEmployeeBusinessDayAttendance_(empId, businessDateIso) {
+  const sheet = getMonthlyLogSheet(businessDateIso);
+  const rows = sheet.getDataRange().getValues();
+  const targetEmp = String(empId || "").trim().toUpperCase();
+  for (let i = 1; i < rows.length; i++) {
+    const rDate = formatSheetDateISO(rows[i][0]);
+    const rEmp = String(rows[i][1] || "").trim().toUpperCase();
+    if (rDate === businessDateIso && rEmp === targetEmp) {
+      const checkInTime = formatSheetTime(rows[i][5]);
+      const checkOutTime = formatSheetTime(rows[i][6]);
+      return {
+        hasCheckIn: Boolean(checkInTime),
+        hasCheckOut: Boolean(checkOutTime),
+        checkInTime: checkInTime,
+        checkOutTime: checkOutTime,
+        workType: String(rows[i][3] || "").trim(),
+        projectName: String(rows[i][4] || "").trim()
+      };
+    }
+  }
+  return {
+    hasCheckIn: false,
+    hasCheckOut: false,
+    checkInTime: "",
+    checkOutTime: "",
+    workType: "",
+    projectName: ""
+  };
+}
+
+function handleGetMyActiveProjects(userId) {
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    return {
+      status: "error",
+      message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนผูกบัญชี LINE ก่อน",
+      projects: []
+    };
+  }
+
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const allToday = getProjectsList_({ date: biz.businessDateIso });
+  const authorized = allToday.filter(function(p) {
+    return isEmpAuthorizedForProject_(emp, p);
+  });
+
+  const todayAtt = getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso);
+
+  return {
+    status: "success",
+    businessDate: biz.businessDateIso,
+    emp: {
+      empId: emp.empId,
+      name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
+      role: emp.role
+    },
+    projects: authorized,
+    todayAttendance: todayAtt
+  };
+}
+
+function handleGenerateLocationQR(params) {
+  const p = params || {};
+  const userId = String(p.userId || "").trim();
+  const projectId = String(p.projectId || "").trim().toUpperCase();
+  const lat = parseFloat(p.lat);
+  const lng = parseFloat(p.lng);
+
+  if (!userId) {
+    return { status: "error", message: "ไม่พบข้อมูลผู้ใช้ LINE (userId)" };
+  }
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
+  }
+  if (isNaN(lat) || isNaN(lng)) {
+    return { status: "error", message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่งก่อนสร้าง QR Code กองถ่าย" };
+  }
+  if (!projectId) {
+    return { status: "error", message: "กรุณาเลือกโปรเจกต์ออกกองที่ได้รับมอบหมาย" };
+  }
+
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const todayProjects = getProjectsList_({ date: biz.businessDateIso });
+  let targetProject = null;
+  for (let i = 0; i < todayProjects.length; i++) {
+    if (todayProjects[i].projectId === projectId) {
+      targetProject = todayProjects[i];
+      break;
+    }
+  }
+
+  if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
+    return {
+      status: "error",
+      message: "คุณไม่มีสิทธิ์สร้าง QR Code สำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
+    };
+  }
+
+  const gpsStr = lat.toFixed(6) + "," + lng.toFixed(6);
+  const createdBy = emp.empId + " (" + (emp.displayName || emp.name) + ")";
+  const token = p.clientToken ? String(p.clientToken).trim() : ("LOC-" + Utilities.getUuid().slice(0, 8).toUpperCase());
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("QR_Tokens", QR_TOKENS_HEADERS);
+    const now = new Date();
+    const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
+
+    const rows = sheet.getDataRange().getValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+      const exp = new Date(rows[i][1]);
+      if (isNaN(exp.getTime()) || exp.getTime() < now.getTime()) {
+        sheet.deleteRow(i + 1);
+      }
+    }
+
+    sheet.appendRow([
+      token,
+      expireTime.toISOString(),
+      targetProject.projectName,
+      "On Location",
+      targetProject.projectName,
+      "'" + targetProject.callTime,
+      createdBy,
+      gpsStr
+    ]);
+
+    return {
+      status: "success",
+      token: token,
+      projectId: targetProject.projectId,
+      projectName: targetProject.projectName,
+      callTime: targetProject.callTime,
+      workType: "On Location",
+      businessDate: biz.businessDateIso,
+      gps: gpsStr,
+      expireTime: expireTime.toISOString()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleLeaderSelfCheckin(body) {
+  const b = body || {};
+  const userId = String(b.userId || "").trim();
+  const projectId = String(b.projectId || "").trim().toUpperCase();
+  const lat = parseFloat(b.lat);
+  const lng = parseFloat(b.lng);
+
+  if (!userId) {
+    return { status: "error", message: "ไม่พบข้อมูลผู้ใช้ LINE (userId)" };
+  }
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
+  }
+  if (isNaN(lat) || isNaN(lng)) {
+    return { status: "error", message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่งก่อนลงเวลา" };
+  }
+  if (!projectId) {
+    return { status: "error", message: "ไม่พบรหัสโปรเจกต์ออกกอง" };
+  }
+
+  const now = new Date();
+  const biz = getBusinessDateAndYearMonth(now);
+  const todayProjects = getProjectsList_({ date: biz.businessDateIso });
+  let targetProject = null;
+  for (let i = 0; i < todayProjects.length; i++) {
+    if (todayProjects[i].projectId === projectId) {
+      targetProject = todayProjects[i];
+      break;
+    }
+  }
+
+  if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
+    return {
+      status: "error",
+      message: "คุณไม่มีสิทธิ์ลงเวลาในฐานะหัวหน้ากองสำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
+    };
+  }
+
+  const curAtt = getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso);
+  let upsertMode = String(b.mode || "").trim().toUpperCase();
+  if (upsertMode !== "CHECK_IN" && upsertMode !== "CHECK_OUT") {
+    upsertMode = curAtt.hasCheckIn ? "CHECK_OUT" : "CHECK_IN";
+  }
+
+  const logType = upsertMode === "CHECK_OUT" ? "ออกงาน" : "เข้างาน";
+  const gpsStr = lat.toFixed(6) + ", " + lng.toFixed(6);
+  const leaderNote = "[Leader-QR] " + gpsStr;
+
+  const upsertRes = upsertMonthlyLogEvent({
+    businessDateIso: biz.businessDateIso,
+    empId: emp.empId,
+    name: emp.name,
+    mode: upsertMode,
+    workType: "On Location",
+    projectName: targetProject.projectName,
+    branch: targetProject.projectName,
+    timeStr: biz.timeStr,
+    projStart: targetProject.callTime,
+    locationNote: leaderNote
+  });
+
+  if (upsertRes.status === "duplicate") {
+    return {
+      status: "error",
+      message: "คุณได้บันทึก '" + logType + "' ของวันที่ " + biz.businessDateIso + " ไปแล้วเมื่อเวลา " + upsertRes.existingTime + " น."
+    };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+    logSheet.appendRow([
+      now,
+      "'" + biz.businessDateSlash,
+      "'" + biz.timeStr,
+      emp.empId,
+      emp.name,
+      logType,
+      targetProject.projectName,
+      lat.toFixed(6) + "," + lng.toFixed(6),
+      "On Location"
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  const missingCheckin = (upsertMode === "CHECK_OUT" && !curAtt.hasCheckIn);
+  const updatedStats = getEmployeeMonthlyStats(emp.empId);
+  const smartFlexCard = buildSmartAttendanceFlexCard(logType, biz.timeStr, updatedStats, missingCheckin, targetProject.callTime);
+  if (emp.userId) {
+    sendLinePushMessage(emp.userId, [smartFlexCard]);
+  }
+
+  const updatedAtt = getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso);
+
+  return {
+    status: "success",
+    mode: upsertMode,
+    type: logType,
+    time: biz.timeStr,
+    businessDate: biz.businessDateIso,
+    projectName: targetProject.projectName,
+    todayAttendance: updatedAtt,
+    message: (upsertMode === "CHECK_OUT" ? "เช็กเอาต์เลิกกอง" : "เช็กอินเข้ากอง") + "สำเร็จ (" + biz.timeStr.slice(0, 5) + " น.)"
+  };
+}
+
+// ============================================================================
 // Executive Login (Non-LINE) & Centralized Admin Authorization
 // ============================================================================
 
