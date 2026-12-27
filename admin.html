@@ -1592,12 +1592,12 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="ms-field">
             <label for="emp-pin-input" class="ms-label text-xs">รหัส PIN ดูสลิป</label>
-            <input type="text" id="emp-pin-input" value="1234" maxlength="6" class="ms-input font-mono text-center">
+            <input type="text" id="emp-pin-input" placeholder="เช่น 1234" maxlength="6" class="ms-input font-mono text-center">
           </div>
 
           <div class="ms-field">
             <label for="emp-salary-input" class="ms-label text-xs">เงินเดือน (บาท)</label>
-            <input type="number" id="emp-salary-input" value="18000" min="0" step="500" class="ms-input tabular-nums">
+            <input type="number" id="emp-salary-input" placeholder="เช่น 18000" min="0" step="500" class="ms-input tabular-nums">
           </div>
         </div>
       </form>
@@ -3269,8 +3269,8 @@
           setVal('emp-dept-input', '');
           setVal('emp-role-input', 'Staff');
           setVal('emp-startdate-input', '');
-          setVal('emp-pin-input', '1234');
-          setVal('emp-salary-input', '18000');
+          setVal('emp-pin-input', '');
+          setVal('emp-salary-input', '');
           if (title) title.textContent = 'เพิ่มพนักงานใหม่เข้าระบบ';
           if (saveBtnText) saveBtnText.textContent = 'บันทึกข้อมูลพนักงาน';
         }
