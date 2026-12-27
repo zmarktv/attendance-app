@@ -1559,18 +1559,18 @@
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div class="ms-field sm:col-span-8">
             <label for="emp-name-input" class="ms-label text-xs">ชื่อ - นามสกุล <span class="text-rose-600">*</span></label>
-            <input type="text" id="emp-name-input" placeholder="เช่น ณัฐพนธ์ ใจดี" required class="ms-input">
+            <input type="text" id="emp-name-input" placeholder="เช่น สมชาย ใจดี" required class="ms-input">
           </div>
           <div class="ms-field sm:col-span-4">
             <label for="emp-nickname-input" class="ms-label text-xs">ชื่อเล่น (Nickname)</label>
-            <input type="text" id="emp-nickname-input" placeholder="เช่น มาร์ค" class="ms-input">
+            <input type="text" id="emp-nickname-input" placeholder="เช่น บอย" class="ms-input">
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="ms-field">
             <label for="emp-dept-input" class="ms-label text-xs">แผนก (Department)</label>
-            <input type="text" id="emp-dept-input" placeholder="เช่น Production, HR" value="General" class="ms-input">
+            <input type="text" id="emp-dept-input" placeholder="เช่น Creative" class="ms-input">
           </div>
 
           <div class="ms-field">
@@ -3254,7 +3254,7 @@
           setVal('emp-id-input', emp.empId);
           setVal('emp-name-input', emp.name || '');
           setVal('emp-nickname-input', emp.nickname || '');
-          setVal('emp-dept-input', emp.department || 'General');
+          setVal('emp-dept-input', emp.department || '');
           setVal('emp-role-input', emp.role || 'Staff');
           setVal('emp-startdate-input', emp.startDate || '');
           setVal('emp-pin-input', emp.pin || '1234');
@@ -3266,7 +3266,7 @@
           setVal('emp-id-input', '');
           setVal('emp-name-input', '');
           setVal('emp-nickname-input', '');
-          setVal('emp-dept-input', 'General');
+          setVal('emp-dept-input', '');
           setVal('emp-role-input', 'Staff');
           setVal('emp-startdate-input', '');
           setVal('emp-pin-input', '1234');
@@ -3320,7 +3320,7 @@
         const empId = (document.getElementById('emp-id-input')?.value || '').trim().toUpperCase();
         const name = (document.getElementById('emp-name-input')?.value || '').trim();
         const nickname = (document.getElementById('emp-nickname-input')?.value || '').trim();
-        const department = (document.getElementById('emp-dept-input')?.value || '').trim() || 'General';
+        const department = (document.getElementById('emp-dept-input')?.value || '').trim() || 'Creative';
         const role = document.getElementById('emp-role-input')?.value || 'Staff';
         const startDate = document.getElementById('emp-startdate-input')?.value || '';
         const pin = (document.getElementById('emp-pin-input')?.value || '').trim() || '1234';
