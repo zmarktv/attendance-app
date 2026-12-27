@@ -4278,45 +4278,63 @@ function handleGetAdminData() {
 
   const empRows = empSheet.getDataRange().getValues();
   const employees = [];
+  const empMap = {};
   for (let i = 1; i < empRows.length; i++) {
     if (!empRows[i][1]) continue;
+    const empId = String(empRows[i][1]).trim();
     const name = String(empRows[i][2] || "").trim();
     const nickname = String(empRows[i][3] || "").trim();
+    const displayName = formatEmpDisplayName(name, nickname);
+    const role = String(empRows[i][4] || "Employee").trim();
+    const empStatus = String(empRows[i][10] || "Active").trim() || "Active";
     const startDate = formatSheetDateISO(empRows[i][9]);
     employees.push({
       bound: Boolean(String(empRows[i][0]).trim()),
       userId: String(empRows[i][0] || "").trim(),
-      empId: String(empRows[i][1]).trim(),
+      empId: empId,
       name: name,
       nickname: nickname,
-      displayName: formatEmpDisplayName(name, nickname),
-      role: String(empRows[i][4] || "Employee").trim(),
+      displayName: displayName,
+      role: role,
       pin: String(empRows[i][5] || "1234").replace(/^'/, "").trim(),
       baseSalary: Number(empRows[i][6] || 18000),
       allowance: Number(empRows[i][7] || 0),
       department: String(empRows[i][8] || "General").trim(),
       startDate: startDate,
-      empStatus: String(empRows[i][10] || "Active").trim() || "Active",
+      empStatus: empStatus,
       personalLeaveBal: empRows[i][11] !== "" && empRows[i][11] !== undefined ? Number(empRows[i][11]) : null,
       sickLeaveBal: empRows[i][12] !== "" && empRows[i][12] !== undefined ? Number(empRows[i][12]) : null,
       annualLeaveBal: empRows[i][13] !== "" && empRows[i][13] !== undefined ? Number(empRows[i][13]) : null,
       tenure: calculateEmployeeTenure(startDate)
     });
+    empMap[empId.toUpperCase()] = {
+      empId: empId,
+      name: name,
+      nickname: nickname,
+      displayName: displayName,
+      role: role,
+      status: empStatus
+    };
   }
 
-  const logRows = logSheet.getDataRange().getValues();
+  const lastLogRow = logSheet.getLastRow();
   const logs = [];
-  for (let i = logRows.length - 1; i >= 1 && logs.length < 300; i--) {
-    logs.push({
-      date: formatSheetDate(logRows[i][1]),
-      time: formatSheetTime(logRows[i][2]),
-      empId: String(logRows[i][3]).trim(),
-      name: String(logRows[i][4]).trim(),
-      type: String(logRows[i][5]).trim(),
-      branch: String(logRows[i][6] || "").trim(),
-      gps: String(logRows[i][7] || "").trim(),
-      workType: String(logRows[i][8] || "Office").trim()
-    });
+  if (lastLogRow > 1) {
+    const startLogRow = Math.max(2, lastLogRow - 299);
+    const numLogRows = lastLogRow - startLogRow + 1;
+    const logRows = logSheet.getRange(startLogRow, 1, numLogRows, 9).getValues();
+    for (let i = logRows.length - 1; i >= 0; i--) {
+      logs.push({
+        date: formatSheetDate(logRows[i][1]),
+        time: formatSheetTime(logRows[i][2]),
+        empId: String(logRows[i][3]).trim(),
+        name: String(logRows[i][4]).trim(),
+        type: String(logRows[i][5]).trim(),
+        branch: String(logRows[i][6] || "").trim(),
+        gps: String(logRows[i][7] || "").trim(),
+        workType: String(logRows[i][8] || "Office").trim()
+      });
+    }
   }
 
   const leaveRows = leaveSheet.getDataRange().getValues();
@@ -4364,7 +4382,7 @@ function handleGetAdminData() {
     corrections: corrections,
     holidays: getHolidaysList(),
     leaveRules: getLeaveRules(),
-    projects: getProjectsList_({})
+    projects: getProjectsList_({}, empMap)
   };
 }
 
@@ -4594,13 +4612,13 @@ function getEmployeeDisplayMap_() {
   return map;
 }
 
-function getProjectsList_(filters) {
+function getProjectsList_(filters, prebuiltEmpMap) {
   const f = filters || {};
   const filterDate = String(f.date || "").trim();
   const filterMonth = String(f.month || "").trim();
   const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
   const rows = sheet.getDataRange().getValues();
-  const empMap = getEmployeeDisplayMap_();
+  const empMap = prebuiltEmpMap || getEmployeeDisplayMap_();
   const list = [];
 
   for (let i = 1; i < rows.length; i++) {

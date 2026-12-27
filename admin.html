@@ -4370,8 +4370,16 @@
         const roleBanner = document.getElementById('admin-role-banner');
         const roleBannerText = document.getElementById('admin-role-banner-text');
 
-        // 1. Check existing Executive sessionStorage token first
+        // 1. Check existing Executive sessionStorage token first (1-step load; getAdminData validates token)
         const storedExec = getStoredExecSession();
+        if (storedExec.token && storedExec.user) {
+          saveExecSession(storedExec.token, storedExec.user);
+          hideExecLoginOverlay();
+          applyExecHeader(storedExec.user);
+          await checkUrlQuickApproval();
+          await loadDashboardData({ silentToast: false });
+          return;
+        }
         if (storedExec.token) {
           try {
             const verifyRes = await Session.apiPost({
@@ -4386,9 +4394,7 @@
               await loadDashboardData({ silentToast: false });
               return;
             }
-          } catch (_) {
-            // Fall through to clear invalid token
-          }
+          } catch (_) {}
           clearExecSession();
         }
 
