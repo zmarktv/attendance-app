@@ -283,10 +283,10 @@
           <div class="flex items-center justify-between text-sm">
             <span id="countdown-label" class="loc-subtext">รีเฟรชรหัสใน</span>
             <span class="font-bold tabular-nums" style="color:var(--text-primary);">
-              <span id="countdown" class="text-base loc-countdown-num ms-display-num">30</span> วินาที
+              <span id="countdown" class="text-base loc-countdown-num ms-display-num">60</span> วินาที
             </span>
           </div>
-          <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" id="qr-progress-wrap">
+          <div class="qr-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="60" aria-valuenow="60" id="qr-progress-wrap">
             <div id="qr-progress-fill" class="qr-progress-fill is-brand bg-brand-primary" style="transform:scaleX(1);"></div>
           </div>
           <div class="pt-3 border-t flex items-center justify-between gap-2" style="border-color:var(--border-default);">
@@ -344,9 +344,7 @@
       theme: 'mesati_loc_theme'
     };
 
-    const REFRESH_SECONDS = (window.APP_CONFIG && Number(window.APP_CONFIG.QR_REFRESH_INTERVAL) > 0)
-      ? Number(window.APP_CONFIG.QR_REFRESH_INTERVAL)
-      : 30;
+    const REFRESH_SECONDS = 60;
 
     let currentUserId = null;
     let currentEmp = null;
@@ -579,7 +577,7 @@
             else if (err && err.code === 3) msg = 'การดึงสัญญาณ GPS ใช้เวลานานเกินไป กรุณาลองใหม่ในที่โล่ง';
             reject(new Error(msg));
           },
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
         );
       });
     }

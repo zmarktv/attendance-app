@@ -1100,7 +1100,7 @@
               reject(new Error('ไม่สามารถระบุพิกัด GPS ได้ กรุณาเปิด Location Services ในมือถือ'));
             }
           },
-          { enableHighAccuracy: false, timeout: 3000, maximumAge: 30000 }
+          { enableHighAccuracy: Boolean(qrToken), timeout: qrToken ? 8000 : 3000, maximumAge: qrToken ? 15000 : 30000 }
         );
       });
     }

@@ -19,6 +19,8 @@
 const TIMEZONE = "Asia/Bangkok";
 const APP_BASE_URL_DEFAULT = "https://zmarktv.github.io/attendance-app";
 const QR_TOKEN_TTL_SECONDS = 30;
+const LOCATION_QR_TOKEN_TTL_SECONDS = 60;
+const LOCATION_QR_MAX_RADIUS_METERS = 100;
 
 // เงื่อนไขเวลาทำงานปกติของบริษัท (Section 03: Working Hours & Conditions)
 const SCHEDULE_RULES = {
@@ -3411,8 +3413,9 @@ function handleCheckin(body) {
     };
   }
 
+  let tokenInfo = null;
   if (token) {
-    const tokenInfo = getDynamicTokenInfo(token);
+    tokenInfo = getDynamicTokenInfo(token);
     if (!tokenInfo.valid) {
       return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
     }
@@ -3424,7 +3427,20 @@ function handleCheckin(body) {
   }
 
   let distanceMeters = null;
-  if (workType === "Office" && !isNaN(userLat) && !isNaN(userLng)) {
+  if (workType === "On Location" && tokenInfo && tokenInfo.gps && !isNaN(userLat) && !isNaN(userLng)) {
+    const gpsParts = String(tokenInfo.gps).split(",");
+    const leaderLat = parseFloat(gpsParts[0]);
+    const leaderLng = parseFloat(gpsParts[1]);
+    if (!isNaN(leaderLat) && !isNaN(leaderLng)) {
+      distanceMeters = calculateDistanceMeters(userLat, userLng, leaderLat, leaderLng);
+      if (distanceMeters > LOCATION_QR_MAX_RADIUS_METERS) {
+        return {
+          status: "error",
+          message: "ไม่อนุญาตให้" + type + "นอกพื้นที่กองถ่าย! คุณอยู่ห่างจากเครื่องหัวหน้ากอง " + distanceMeters + " เมตร (กำหนดไม่เกิน " + LOCATION_QR_MAX_RADIUS_METERS + " เมตร)"
+        };
+      }
+    }
+  } else if (workType === "Office" && !isNaN(userLat) && !isNaN(userLng)) {
     const geofence = getBranchGeofence(branch);
     if (geofence && geofence.enabled && geofence.lat && geofence.lng) {
       distanceMeters = calculateDistanceMeters(userLat, userLng, geofence.lat, geofence.lng);
@@ -5553,7 +5569,7 @@ function handleGenerateLocationQR(params) {
   try {
     const sheet = getOrCreateSheet("QR_Tokens", QR_TOKENS_HEADERS);
     const now = new Date();
-    const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
+    const expireTime = new Date(now.getTime() + LOCATION_QR_TOKEN_TTL_SECONDS * 1000);
     expireIso = expireTime.toISOString();
 
     const rows = sheet.getDataRange().getValues();
