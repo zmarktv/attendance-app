@@ -415,6 +415,99 @@ function sendLineReplyMessage(replyToken, messagesArray) {
 }
 
 /**
+ * ส่งข้อความหาผู้รับหลายคนพร้อมกันใน 1 HTTP request (LINE Multicast API) เร็วกว่าวนลูป Push 3-5 เท่า
+ */
+function sendLineMulticastMessage(userIdsArray, messagesArray) {
+  const token = getLineAccessToken();
+  if (!token || !Array.isArray(userIdsArray) || userIdsArray.length === 0) return 0;
+  const uniqueIds = [];
+  const seen = {};
+  for (let i = 0; i < userIdsArray.length; i++) {
+    const uid = String(userIdsArray[i] || "").trim();
+    if (uid && !seen[uid]) {
+      seen[uid] = true;
+      uniqueIds.push(uid);
+    }
+  }
+  if (uniqueIds.length === 0) return 0;
+
+  try {
+    const res = UrlFetchApp.fetch("https://api.line.me/v2/bot/message/multicast", {
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify({
+        to: uniqueIds.slice(0, 500),
+        messages: messagesArray
+      }),
+      muteHttpExceptions: true
+    });
+    return (res.getResponseCode() >= 200 && res.getResponseCode() < 300) ? uniqueIds.length : 0;
+  } catch (err) {
+    return 0;
+  }
+}
+
+/**
+ * ส่ง Reply หา Admin และ Push หาพนักงานพร้อมกันแบบขนานด้วย UrlFetchApp.fetchAll (ลดเวลาตอบกลับลงครึ่งหนึ่ง)
+ */
+function sendLineReplyAndPushParallel(replyToken, replyMessages, pushUserId, pushMessages) {
+  const token = getLineAccessToken();
+  if (!token) return { replied: false, pushed: false };
+
+  const requests = [];
+  let replyIdx = -1;
+  let pushIdx = -1;
+
+  if (replyToken && Array.isArray(replyMessages) && replyMessages.length > 0) {
+    replyIdx = requests.length;
+    requests.push({
+      url: "https://api.line.me/v2/bot/message/reply",
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify({
+        replyToken: replyToken,
+        messages: replyMessages
+      }),
+      muteHttpExceptions: true
+    });
+  }
+
+  if (pushUserId && Array.isArray(pushMessages) && pushMessages.length > 0) {
+    pushIdx = requests.length;
+    requests.push({
+      url: "https://api.line.me/v2/bot/message/push",
+      method: "post",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      payload: JSON.stringify({
+        to: String(pushUserId).trim(),
+        messages: pushMessages
+      }),
+      muteHttpExceptions: true
+    });
+  }
+
+  if (requests.length === 0) return { replied: false, pushed: false };
+
+  try {
+    const responses = UrlFetchApp.fetchAll(requests);
+    const replied = replyIdx !== -1 && responses[replyIdx] && responses[replyIdx].getResponseCode() >= 200 && responses[replyIdx].getResponseCode() < 300;
+    const pushed = pushIdx !== -1 && responses[pushIdx] && responses[pushIdx].getResponseCode() >= 200 && responses[pushIdx].getResponseCode() < 300;
+    return { replied: replied, pushed: pushed };
+  } catch (err) {
+    return { replied: false, pushed: false };
+  }
+}
+
+/**
  * เก็บสถานะการสนทนาของพนักงานแต่ละคนในแชท LINE (เช่น รอแชร์ Location WFH, รอพิมพ์เหตุผล WFH, รอพิมพ์เวลาที่ลืมลงเวลา)
  */
 function setUserChatState(userId, stateObj) {
@@ -1036,13 +1129,14 @@ function handleLineWebhookEvents(events) {
         const targetStatus = act === "approve" ? "Approved" : "Rejected";
         let r = null;
         if (reqId.indexOf("LV") === 0 || reqId.indexOf("LEV") === 0) {
-          r = handleUpdateLeaveStatus({ leaveId: reqId, status: targetStatus, approvedBy: approvedBy });
+          r = handleUpdateLeaveStatus({ leaveId: reqId, status: targetStatus, approvedBy: approvedBy, replyToken: replyToken });
         } else if (reqId.indexOf("CR") === 0 || reqId.indexOf("COR") === 0) {
-          r = handleUpdateCorrectionStatus({ reqId: reqId, status: targetStatus, approvedBy: approvedBy });
+          r = handleUpdateCorrectionStatus({ reqId: reqId, status: targetStatus, approvedBy: approvedBy, replyToken: replyToken });
         } else {
           updateUnifiedRequestStatus(reqId, targetStatus, approvedBy);
           r = { status: "success", message: "ดำเนินการคำขอ #" + reqId + " (" + targetStatus + ") เรียบร้อยแล้ว" };
         }
+        if (r && r.replySent) return;
         if (r && r.alreadyProcessed) {
           const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
           if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
@@ -1056,7 +1150,8 @@ function handleLineWebhookEvents(events) {
       }
 
       if (act === "admin_approve_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved", approvedBy: approvedBy });
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken });
+        if (r && r.replySent) return;
         if (r.alreadyProcessed) {
           const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
           if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
@@ -1069,7 +1164,8 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_reject_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected", approvedBy: approvedBy });
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected", approvedBy: approvedBy, replyToken: replyToken });
+        if (r && r.replySent) return;
         if (r.alreadyProcessed) {
           const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
           if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
@@ -1082,7 +1178,8 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_cancel_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled", approvedBy: approvedBy });
+        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled", approvedBy: approvedBy, replyToken: replyToken });
+        if (r && r.replySent) return;
         if (r.summaryFlexCard) {
           sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
         } else {
@@ -1091,7 +1188,8 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_approve_corr" && pb.reqId) {
-        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved", approvedBy: approvedBy });
+        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken });
+        if (r && r.replySent) return;
         if (r.alreadyProcessed) {
           const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
           if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
@@ -1104,7 +1202,8 @@ function handleLineWebhookEvents(events) {
         return;
       }
       if (act === "admin_reject_corr" && pb.reqId) {
-        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected", approvedBy: approvedBy });
+        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected", approvedBy: approvedBy, replyToken: replyToken });
+        if (r && r.replySent) return;
         if (r.alreadyProcessed) {
           const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
           if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
@@ -2283,9 +2382,9 @@ function recalculateMonthlySummary(empId, yearMonth) {
   };
 }
 
-function syncEmployeeLeaveBalances(empId) {
+function syncEmployeeLeaveBalances(empId, preloadedLeaveRows) {
   const emp = findEmployeeByEmpId(empId);
-  if (!emp) return;
+  if (!emp) return null;
 
   const rules = getLeaveRules();
   const tenure = calculateEmployeeTenure(emp.startDate);
@@ -2296,12 +2395,16 @@ function syncEmployeeLeaveBalances(empId) {
     "ลาป่วย": Number(rules.sickQuota),
     "ลาพักร้อน": annualBase
   };
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
-  const rows = leaveSheet.getDataRange().getValues();
+  let rows = preloadedLeaveRows;
+  if (!Array.isArray(rows)) {
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+    rows = leaveSheet.getDataRange().getValues();
+  }
   const quota = Object.assign({}, baseQuota);
+  const targetEmpUpper = String(empId).trim().toUpperCase();
 
   for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][1]).trim().toUpperCase() !== String(empId).trim().toUpperCase()) continue;
+    if (String(rows[i][1]).trim().toUpperCase() !== targetEmpUpper) continue;
     const leaveType = String(rows[i][3]).trim();
     const status = String(rows[i][6] || "").trim();
     if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
@@ -2316,14 +2419,24 @@ function syncEmployeeLeaveBalances(empId) {
   }
 
   const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+  if (emp.rowIndex && emp.rowIndex >= 2) {
+    const checkEmpId = String(empSheet.getRange(emp.rowIndex, 2).getValue() || "").trim().toUpperCase();
+    if (checkEmpId === targetEmpUpper) {
+      empSheet.getRange(emp.rowIndex, 12, 1, 3).setValues([[quota["ลากิจ"], quota["ลาป่วย"], quota["ลาพักร้อน"]]]);
+      invalidateCache(["CACHE_EMPLOYEES"]);
+      return quota;
+    }
+  }
+
   const empRows = empSheet.getDataRange().getValues();
   for (let i = 1; i < empRows.length; i++) {
-    if (String(empRows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
+    if (String(empRows[i][1]).trim().toUpperCase() === targetEmpUpper) {
       empSheet.getRange(i + 1, 12, 1, 3).setValues([[quota["ลากิจ"], quota["ลาป่วย"], quota["ลาพักร้อน"]]]);
       invalidateCache(["CACHE_EMPLOYEES"]);
       break;
     }
   }
+  return quota;
 }
 
 // ============================================================================
@@ -3781,10 +3894,7 @@ function handleSubmitUnifiedRequest(body) {
   });
 
   const adminIds = getAdminLineUserIds();
-  let notifiedAdmins = 0;
-  adminIds.forEach(function(uid) {
-    if (sendLinePushMessage(uid, [flexCard])) notifiedAdmins++;
-  });
+  const notifiedAdmins = sendLineMulticastMessage(adminIds, [flexCard]);
 
   return {
     status: "success",
@@ -3862,10 +3972,7 @@ function handleSubmitCorrection(body) {
   });
 
   const adminIds = getAdminLineUserIds();
-  let notifiedAdmins = 0;
-  adminIds.forEach(function(uid) {
-    if (sendLinePushMessage(uid, [flexCard])) notifiedAdmins++;
-  });
+  const notifiedAdmins = sendLineMulticastMessage(adminIds, [flexCard]);
   invalidateUserInfoCache_(emp.userId);
 
   return {
@@ -3880,7 +3987,13 @@ function handleSubmitCorrection(body) {
 function handleUpdateCorrectionStatus(body) {
   const reqId = String(body.reqId || "").trim();
   const newStatus = String(body.status || "").trim();
+  const replyToken = String(body.replyToken || "").trim();
   if (!reqId || !newStatus) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
+
+  let resultPayload = null;
+  let pushUserId = "";
+  let pushMessages = null;
+  let replyMessages = null;
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -3963,23 +4076,33 @@ function handleUpdateCorrectionStatus(body) {
           status: newStatus
         });
 
-        // ส่งการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) กลับไปหาพนักงานเจ้าของคำร้องคนนี้เพียงคนเดียว
-        if (targetEmp && targetEmp.userId) {
-          sendLinePushMessage(targetEmp.userId, [summaryFlexCard]);
-        }
+        pushUserId = (targetEmp && targetEmp.userId) ? targetEmp.userId : "";
+        pushMessages = pushUserId ? [summaryFlexCard] : null;
+        replyMessages = replyToken ? [summaryFlexCard] : null;
 
-        return {
+        resultPayload = {
           status: "success",
           summaryFlexCard: summaryFlexCard,
           message: "อัปเดตคำร้อง #" + reqId + " ของ " + empName + " เรียบร้อยแล้ว"
         };
+        break;
       }
     }
-
-    return { status: "error", message: "ไม่พบรหัสคำร้อง " + reqId };
   } finally {
     lock.releaseLock();
   }
+
+  if (!resultPayload) {
+    return { status: "error", message: "ไม่พบรหัสคำร้อง " + reqId };
+  }
+
+  // ส่ง Reply หา Admin และ Push หาพนักงานพร้อมกันหลังปล่อย Lock แล้ว
+  if (replyToken || pushUserId) {
+    const netRes = sendLineReplyAndPushParallel(replyToken, replyMessages, pushUserId, pushMessages);
+    if (netRes.replied) resultPayload.replySent = true;
+  }
+
+  return resultPayload;
 }
 
 // ============================================================================
@@ -4022,12 +4145,7 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
   const adminIds = getAdminLineUserIds();
   const flexMsg = buildLeaveRequestFlexCard(leaveInfo);
   if (adminIds.length === 0 || !getLineAccessToken()) return 0;
-
-  let sentCount = 0;
-  adminIds.forEach(function(uid) {
-    if (sendLinePushMessage(uid, [flexMsg])) sentCount++;
-  });
-  return sentCount;
+  return sendLineMulticastMessage(adminIds, [flexMsg]);
 }
 
 /**
@@ -4132,11 +4250,7 @@ function notifyAdminsCancelLeaveRequest(leaveInfo) {
     "action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId)
   );
 
-  let sentCount = 0;
-  adminIds.forEach(function(uid) {
-    if (sendLinePushMessage(uid, [flexMsg])) sentCount++;
-  });
-  return sentCount;
+  return sendLineMulticastMessage(adminIds, [flexMsg]);
 }
 
 function handleGetLeaves(userId) {
@@ -4281,24 +4395,37 @@ function handleSubmitLeave(body) {
   try {
     const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
     const rows = leaveSheet.getDataRange().getValues();
+    const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
+    const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
+    const quotaMap = {
+      "ลากิจ": Number(rules.personalQuota),
+      "ลาป่วย": Number(rules.sickQuota),
+      "ลาพักร้อน": annualBase
+    };
 
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim() === emp.empId) {
         const st = String(rows[i][6]).trim();
+        const exStart = formatSheetDateISO(rows[i][4]);
+        const exEnd = formatSheetDateISO(rows[i][5]);
         if (st === "Pending" || st === "Approved" || st === "อนุมัติ") {
-          const exStart = formatSheetDateISO(rows[i][4]);
-          const exEnd = formatSheetDateISO(rows[i][5]);
           if (startDate <= exEnd && endDate >= exStart) {
             return { status: "error", message: "คุณมีรายการลาในช่วงวันที่ " + exStart + " ถึง " + exEnd + " อยู่แล้ว (ป้องกันการยื่นลาซ้ำซ้อน)" };
           }
         }
+        const rowType = String(rows[i][3]).trim();
+        if ((st === "Approved" || st === "อนุมัติ") && quotaMap[rowType] !== undefined) {
+          const rReason = String(rows[i][7] || "").trim();
+          const isHalf = rReason.indexOf("ครึ่งวัน") !== -1;
+          const wd = countWorkingDaysInYear(exStart, exEnd, currentYear);
+          quotaMap[rowType] = Math.max(0, quotaMap[rowType] - (isHalf ? (wd > 0 ? 0.5 : 0) : wd));
+        }
       }
     }
 
-    const currentLeavesInfo = handleGetLeaves(body.userId);
-    remainingBalance = (currentLeavesInfo.quota && currentLeavesInfo.quota[leaveType] !== undefined)
-      ? currentLeavesInfo.quota[leaveType]
-      : "-";
+    if (quotaMap[leaveType] !== undefined) {
+      remainingBalance = quotaMap[leaveType];
+    }
 
     leaveId = generateUniqueRequestId("LV", emp.empId);
     leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
@@ -4339,8 +4466,15 @@ function handleSubmitLeave(body) {
 function handleUpdateLeaveStatus(body) {
   const leaveId = String(body.leaveId || "").trim();
   const newStatus = String(body.status || "").trim();
+  const replyToken = String(body.replyToken || "").trim();
 
   if (!leaveId || !newStatus) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
+
+  let resultPayload = null;
+  let pushUserId = "";
+  let pushMessages = null;
+  let replyMessages = null;
+  let cancelNotifyPayload = null;
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -4365,7 +4499,8 @@ function handleUpdateLeaveStatus(body) {
         if (newStatus === "CancelRequested") {
           leaveSheet.getRange(i + 1, 7).setValue(newStatus);
           updateUnifiedRequestStatus(leaveId, newStatus);
-          notifyAdminsCancelLeaveRequest({
+          invalidateUserInfoCache_(targetEmp && targetEmp.userId ? targetEmp.userId : "");
+          cancelNotifyPayload = {
             leaveId: leaveId,
             empId: empId,
             name: empName,
@@ -4373,11 +4508,12 @@ function handleUpdateLeaveStatus(body) {
             leaveType: leaveType,
             startDate: startDate,
             endDate: endDate
-          });
-          return {
+          };
+          resultPayload = {
             status: "success",
             message: "ส่งคำขอยกเลิกใบลา #" + leaveId + " ให้หัวหน้าอนุมัติทาง LINE เรียบร้อยแล้ว"
           };
+          break;
         }
 
         // ป้องกันการกดปุ่มซ้ำบนการ์ดที่ตัดสินผลไปแล้ว
@@ -4418,9 +4554,10 @@ function handleUpdateLeaveStatus(body) {
         const approvedBy = String(body.approvedBy || "Admin").trim();
         leaveSheet.getRange(i + 1, 7).setValue(newStatus);
         leaveSheet.getRange(i + 1, 9).setValue(approvedBy);
+        rows[i][6] = newStatus; // อัปเดตใน memory เพื่อใช้คำนวณวันลาคงเหลือต่อทันทีโดยไม่ต้องอ่านชีตซ้ำ
         updateUnifiedRequestStatus(leaveId, newStatus, approvedBy);
 
-        syncEmployeeLeaveBalances(empId);
+        const syncedQuota = syncEmployeeLeaveBalances(empId, rows);
         if (targetEmp && targetEmp.userId) invalidateUserInfoCache_(targetEmp.userId);
 
         if (newStatus === "Approved" || newStatus === "อนุมัติ") {
@@ -4448,13 +4585,10 @@ function handleUpdateLeaveStatus(body) {
           }
         }
 
-        // คำนวณวันลาคงเหลือล่าสุดหลังอนุมัติ/ไม่อนุมัติ
+        // ใช้ยอดวันลาคงเหลือจาก syncEmployeeLeaveBalances โดยตรง (ไม่ต้องอ่านชีต Leaves รอบที่ 3)
         let remainingBalance = "-";
-        if (targetEmp && targetEmp.userId) {
-          const updatedLeaveData = handleGetLeaves(targetEmp.userId);
-          if (updatedLeaveData && updatedLeaveData.quota && updatedLeaveData.quota[leaveType] !== undefined) {
-            remainingBalance = updatedLeaveData.quota[leaveType];
-          }
+        if (syncedQuota && syncedQuota[leaveType] !== undefined) {
+          remainingBalance = syncedQuota[leaveType];
         }
 
         // สร้างการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) เฉพาะของ Request ID นี้
@@ -4472,25 +4606,40 @@ function handleUpdateLeaveStatus(body) {
           status: newStatus
         });
 
-        // ส่งผลกลับไปหาพนักงานเจ้าของใบลาคนนี้เพียงคนเดียว
-        let employeeNotified = false;
-        if (targetEmp && targetEmp.userId) {
-          employeeNotified = sendLinePushMessage(targetEmp.userId, [summaryFlexCard]);
-        }
+        pushUserId = (targetEmp && targetEmp.userId) ? targetEmp.userId : "";
+        pushMessages = pushUserId ? [summaryFlexCard] : null;
+        replyMessages = replyToken ? [summaryFlexCard] : null;
 
-        return {
+        resultPayload = {
           status: "success",
-          employeeNotified: employeeNotified,
+          employeeNotified: false,
           summaryFlexCard: summaryFlexCard,
           message: "อัปเดตสถานะใบลา #" + leaveId + " ของ " + empName + " เป็น " + newStatus + " เรียบร้อยแล้ว"
         };
+        break;
       }
     }
-
-    return { status: "error", message: "ไม่พบรหัสใบลา " + leaveId };
   } finally {
     lock.releaseLock();
   }
+
+  if (!resultPayload) {
+    return { status: "error", message: "ไม่พบรหัสใบลา " + leaveId };
+  }
+
+  if (cancelNotifyPayload) {
+    notifyAdminsCancelLeaveRequest(cancelNotifyPayload);
+    return resultPayload;
+  }
+
+  // ส่ง Reply หา Admin และ Push หาพนักงานพร้อมกันหลังปล่อย Lock แล้ว
+  if (replyToken || pushUserId) {
+    const netRes = sendLineReplyAndPushParallel(replyToken, replyMessages, pushUserId, pushMessages);
+    resultPayload.employeeNotified = netRes.pushed;
+    if (netRes.replied) resultPayload.replySent = true;
+  }
+
+  return resultPayload;
 }
 
 // ============================================================================
