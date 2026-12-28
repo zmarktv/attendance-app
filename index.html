@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
   <style>
     .ms-hero-card {
       background-color: var(--bg-surface);
@@ -278,10 +278,24 @@
             required
             class="ms-input text-center uppercase font-semibold tracking-wide"
           >
+        </div>
+        <div class="ms-field">
+          <label for="input-bind-pin" class="ms-label">รหัส PIN ประจำตัว (4–6 หลัก)</label>
+          <input
+            type="password"
+            id="input-bind-pin"
+            name="pin"
+            inputmode="numeric"
+            autocomplete="current-password"
+            maxlength="6"
+            placeholder="ค่าเริ่มต้น 1234 (ติดต่อ HR หากลืม)"
+            required
+            class="ms-input text-center tracking-widest font-semibold"
+          >
           <p id="bind-error-text" class="ms-field-error hidden" role="alert"></p>
         </div>
         <button type="submit" id="btn-bind" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
-          ยืนยันรหัสพนักงาน
+          ยืนยันผูกบัญชีพนักงาน
         </button>
       </form>
     </section>
@@ -1100,7 +1114,7 @@
               reject(new Error('ไม่สามารถระบุพิกัด GPS ได้ กรุณาเปิด Location Services ในมือถือ'));
             }
           },
-          { enableHighAccuracy: Boolean(qrToken), timeout: qrToken ? 8000 : 3000, maximumAge: qrToken ? 15000 : 30000 }
+          { enableHighAccuracy: Boolean(qrToken), timeout: qrToken ? 8000 : 6000, maximumAge: qrToken ? 15000 : 30000 }
         );
       });
     }
@@ -1178,7 +1192,20 @@
         try {
           const result = await liff.scanCodeV2();
           if (result && result.value) {
-            window.location.href = result.value;
+            const rawVal = String(result.value).trim();
+            try {
+              const parsed = new URL(rawVal, window.location.origin);
+              const allowedOrigins = [window.location.origin, 'https://liff.line.me'];
+              if (allowedOrigins.indexOf(parsed.origin) !== -1) {
+                window.location.href = parsed.href;
+              } else {
+                MesatiUI.haptic('error');
+                MesatiUI.showToast('QR Code นี้ไม่ใช่ลิงก์ของระบบ MESATI', 'error', 4500);
+              }
+            } catch (_) {
+              MesatiUI.haptic('error');
+              MesatiUI.showToast('รูปแบบ QR Code ไม่ถูกต้อง', 'error', 4000);
+            }
           }
         } catch (err) {
           MesatiUI.haptic('error');
@@ -1392,9 +1419,18 @@
       document.getElementById('loading-skeleton').classList.add('hidden');
       document.getElementById('init-error-card').classList.add('hidden');
 
-      if (!emp || data.status === 'unregistered') {
+      if (!emp || data.status === 'unregistered' || data.status === 'inactive') {
         document.getElementById('checkin-section').classList.add('hidden');
         document.getElementById('stats-card').classList.add('hidden');
+        document.getElementById('admin-link').classList.add('hidden');
+        document.getElementById('leader-qr-link').classList.add('hidden');
+        if (data.status === 'inactive') {
+          document.getElementById('bind-section').classList.add('hidden');
+          document.getElementById('emp-name').textContent = 'บัญชีถูกระงับการใช้งาน';
+          document.getElementById('init-error-msg').textContent = data.message || 'บัญชีพนักงานนี้ถูกระงับหรือพ้นสภาพการทำงานแล้ว กรุณาติดต่อฝ่ายบุคคล (HR)';
+          document.getElementById('init-error-card').classList.remove('hidden');
+          return false;
+        }
         document.getElementById('emp-name').textContent = prof.displayName || 'พนักงานใหม่';
         document.getElementById('bind-section').classList.remove('hidden');
         const empInput = document.getElementById('input-emp-id');
@@ -1416,8 +1452,11 @@
       badge.title = badge.textContent;
       badge.classList.remove('hidden');
 
+      // Always re-hide role-gated links first so downgraded roles never stay visible
+      document.getElementById('admin-link').classList.add('hidden');
+      document.getElementById('leader-qr-link').classList.add('hidden');
       const roleLower = String(emp.role || '').toLowerCase();
-      if (roleLower === 'admin' || roleLower === 'super admin') {
+      if (roleLower === 'admin' || roleLower === 'super admin' || roleLower === 'hr' || roleLower === 'hr admin') {
         document.getElementById('admin-link').classList.remove('hidden');
         document.getElementById('leader-qr-link').classList.remove('hidden');
       } else if (roleLower === 'project leader' || roleLower === 'leader') {
@@ -1503,7 +1542,7 @@
           const freshData = await (speculativeUserInfoPromise || MesatiSession.apiGet(freshParams, { silentRetry: renderedFromCache }));
           speculativeUserInfoPromise = null;
 
-          if (!freshData || freshData.status === 'unregistered' || !freshData.emp) {
+          if (!freshData || freshData.status === 'unregistered' || freshData.status === 'inactive' || !freshData.emp) {
             clearCachedProfile_();
             renderUserDashboardUI(freshData || { status: 'unregistered' }, profile);
             return false;
@@ -1592,15 +1631,18 @@
       if (evt) evt.preventDefault();
       MesatiUI.haptic('light');
       const input = document.getElementById('input-emp-id');
+      const pinInput = document.getElementById('input-bind-pin');
       const errEl = document.getElementById('bind-error-text');
       const btn = document.getElementById('btn-bind');
       const empId = input ? input.value.trim() : '';
+      const pin = pinInput ? pinInput.value.trim() : '';
 
       if (errEl) {
         errEl.classList.add('hidden');
         errEl.textContent = '';
       }
       if (input) input.classList.remove('is-invalid');
+      if (pinInput) pinInput.classList.remove('is-invalid');
 
       if (!empId) {
         MesatiUI.haptic('error');
@@ -1614,13 +1656,26 @@
         }
         return;
       }
+      if (!/^\d{4,6}$/.test(pin)) {
+        MesatiUI.haptic('error');
+        if (pinInput) {
+          pinInput.classList.add('is-invalid');
+          pinInput.focus();
+        }
+        if (errEl) {
+          errEl.textContent = 'กรุณากรอกรหัส PIN ตัวเลข 4–6 หลัก (ค่าเริ่มต้น 1234)';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
 
       MesatiUI.setButtonLoading(btn, true, 'กำลังตรวจสอบ...');
       try {
         const data = await MesatiSession.apiPost({
           action: 'bind',
           userId: currentUserId,
-          empId: empId
+          empId: empId,
+          pin: pin
         });
 
         if (data && data.status === 'success') {
@@ -1890,6 +1945,9 @@
     function closeClockModal() {
       disableClockSheetSwipe();
       document.getElementById('clock-modal').classList.add('hidden');
+      if (cachedUserStats && Array.isArray(cachedUserStats.recentLogs)) {
+        renderRecentLogs(cachedUserStats.recentLogs);
+      }
     }
 
     function finishClockSuccess() {
@@ -1982,7 +2040,7 @@
         }
         setStepState('step-geo', 'done');
 
-        // Step 3: Save to GAS (with automatic retry via fetchWithRetry)
+        // Step 3: Save to GAS (with automatic retry + idempotency UUID via MesatiSession.apiPost)
         setStepState('step-save', 'active');
         try {
           const data = await MesatiSession.apiPost({
@@ -1992,8 +2050,6 @@
             workType: workTypeParam,
             token: qrToken,
             branch: branchParam,
-            projStart: projStartParam,
-            projEnd: projEndParam,
             lat: pos.lat,
             lng: pos.lng
           }, {
@@ -2004,30 +2060,41 @@
           });
 
           if (data && data.status === 'success') {
+            if (data.stats) {
+              cachedUserStats = data.stats;
+              document.getElementById('stat-days').textContent = cachedUserStats.totalDays ?? 0;
+              document.getElementById('stat-early').textContent = cachedUserStats.earlyBirdCount ?? 0;
+              document.getElementById('stat-late-count').textContent = cachedUserStats.lateCount ?? 0;
+              document.getElementById('stat-late-mins').textContent = cachedUserStats.lateMinutes ?? 0;
+              document.getElementById('stat-extra').textContent = cachedUserStats.extraEffortCount ?? 0;
+              renderRecentLogs(cachedUserStats.recentLogs);
+            }
             MesatiSession.refreshSessionCache(currentUserId, branchParam);
             setStepState('step-save', 'done');
             const displayMsg = data.smartMessage || ((data.message || 'บันทึกเวลาสำเร็จ') + '\nเวลา ' + (data.time || '') + ' น.');
-
-            if (window.liff && liff.isInClient()) {
-              const flexCard = data.flexMessage || buildClientAttendanceSmartCard(type, data.time, data.stats || cachedUserStats, data.missingCheckin, projStartParam);
-              try {
-                await liff.sendMessages([flexCard]);
-              } catch (_) {
-                try { await liff.sendMessages([{ type: 'text', text: displayMsg }]); } catch (_) {}
-              }
-            }
+            // Server already pushes the Smart Attendance Flex Card to LINE OA
 
             if (data.missingCheckin) {
               document.getElementById('missing-checkin-box').classList.remove('hidden');
             }
 
             if (type === 'เข้างาน') {
-              updateTodayStatusHero(null, { inTime: data.time || '' });
+              updateTodayStatusHero(cachedUserStats ? cachedUserStats.recentLogs : null, { inTime: data.time || '' });
             } else {
-              updateTodayStatusHero(null, { outTime: data.time || '' });
+              let existingIn = '';
+              if (cachedUserStats && Array.isArray(cachedUserStats.recentLogs)) {
+                cachedUserStats.recentLogs.forEach(function (l) {
+                  if (isLogFromToday(l.date) && l.type === 'เข้างาน' && !existingIn) existingIn = l.time || '';
+                });
+              }
+              updateTodayStatusHero(cachedUserStats ? cachedUserStats.recentLogs : null, { inTime: existingIn, outTime: data.time || '' });
             }
 
             showClockSuccessModal(type, data.time, displayMsg, data.missingCheckin);
+            if (data.projStart) {
+              const badgeEl = document.getElementById('clock-success-badge');
+              if (badgeEl) badgeEl.textContent = workTypeParam + ' • ' + branchParam + ' (นัด ' + String(data.projStart).slice(0, 5) + ' น.)';
+            }
           } else {
             setStepState('step-save', 'error');
             showClockErrorModal(

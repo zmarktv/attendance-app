@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -57,6 +57,8 @@
         </div>
         <span id="live-time" class="ms-badge ms-badge-brand ms-display-num shrink-0" aria-label="เวลาปัจจุบัน">--:--:--</span>
       </div>
+
+      <div id="wfh-approval-banner" class="hidden rounded-2xl p-3 text-xs font-medium border flex items-start gap-2" role="status" aria-live="polite"></div>
 
       <div class="grid grid-cols-2 gap-3">
         <button type="button" id="btn-wfh-checkin" class="ms-btn ms-btn-success flex-col py-4 px-3 h-auto gap-1.5 rounded-2xl whitespace-nowrap" disabled>
@@ -212,7 +214,7 @@
             function () {
               reject(new Error('กรุณาเปิด GPS และกดอนุญาต (Allow) เพื่อส่งพิกัดสถานที่ทำงาน WFH'));
             },
-            { enableHighAccuracy: false, timeout: 3000, maximumAge: 30000 }
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 30000 }
           );
         });
       }
@@ -233,15 +235,13 @@
         try {
           pos = await getGPS();
         } catch (err) {
-          if (type === 'เข้างาน') {
-            loadingToast.close();
-            MesatiUI.haptic('error');
-            MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถดึงพิกัด GPS ได้', 'error', 5000);
-            MesatiUI.setButtonLoading(activeBtn, false);
-            siblingBtn.disabled = false;
-            isClocking = false;
-            return;
-          }
+          loadingToast.close();
+          MesatiUI.haptic('error');
+          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถดึงพิกัด GPS ได้ กรุณาเปิด Location Services', 'error', 5000);
+          MesatiUI.setButtonLoading(activeBtn, false);
+          siblingBtn.disabled = false;
+          isClocking = false;
+          return;
         }
 
         MesatiUI.setButtonLoading(activeBtn, true, 'กำลังบันทึกข้อมูล...');
@@ -262,17 +262,10 @@
             MesatiUI.haptic('success');
             const smartText = data.smartMessage || (data.message + '\nเวลา ' + data.time + ' น.');
             MesatiUI.showToast(smartText, 'success', 5500);
-            if (window.liff && liff.isInClient()) {
-              const flexCard = data.flexMessage || buildWfhAttendanceSmartCard(type, data.time, data.stats, data.missingCheckin);
-              try {
-                await liff.sendMessages([flexCard]);
-              } catch (_) {
-                try { await liff.sendMessages([{ type: 'text', text: smartText }]); } catch (__) {}
-              }
-            }
+            // Server already pushes the Smart Attendance Flex Card via LINE Push API
           } else {
             MesatiUI.haptic('error');
-            MesatiUI.showToast(data.message || 'ไม่สามารถบันทึกเวลาได้ กรุณาลองใหม่อีกครั้ง', 'error', 5000);
+            MesatiUI.showToast(data.message || 'ไม่สามารถบันทึกเวลาได้ กรุณาลองใหม่อีกครั้ง', 'error', 5500);
           }
         } catch (err) {
           loadingToast.close();
@@ -428,6 +421,8 @@
                   '</div>' +
                   '<p class="text-xs text-brand-sub mt-1 m-0 tabular-nums">' + MesatiUI.escapeHtml(dateLabel + timeLabel) + '</p>' +
                   (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
+                  (item.rejectReason ? '<p class="text-xs text-rose-700 font-medium mt-1 m-0 break-words">เหตุผลไม่อนุมัติ: ' + MesatiUI.escapeHtml(item.rejectReason) + '</p>' : '') +
+                  (item.approvedBy ? '<p class="text-[11px] text-brand-muted mt-1 m-0">ดำเนินการโดย: ' + MesatiUI.escapeHtml(item.approvedBy) + '</p>' : '') +
                 '</div>' +
                 '<div class="shrink-0" data-req-badge>' + badgeHtml + '</div>' +
               '</div>' +
@@ -442,6 +437,28 @@
             '</article>'
           );
         }).join('');
+      }
+
+      function renderWfhApprovalBanner(info) {
+        const banner = document.getElementById('wfh-approval-banner');
+        if (!banner || !info) return;
+        const requireApp = info.wfhRequireApproval !== false;
+        const approved = Boolean(info.wfhApprovedToday);
+        const att = info.todayAttendance || null;
+        if (att && att.hasCheckIn && att.hasCheckOut) {
+          banner.className = 'rounded-2xl p-3 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-800';
+          banner.textContent = 'ลงเวลาครบแล้ววันนี้ (เข้า ' + (att.checkInTime || '-').slice(0, 5) + ' • ออก ' + (att.checkOutTime || '-').slice(0, 5) + ' น.)';
+        } else if (att && att.hasCheckIn) {
+          banner.className = 'rounded-2xl p-3 text-xs font-medium border bg-sky-50 border-sky-200 text-sky-800';
+          banner.textContent = 'เช็กอินแล้วเวลา ' + (att.checkInTime || '-').slice(0, 5) + ' น. — สามารถกด Check-out WFH เมื่อเลิกงานได้';
+        } else if (!requireApp || approved) {
+          banner.className = 'rounded-2xl p-3 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-800';
+          banner.textContent = approved ? 'ได้รับสิทธิ์/อนุมัติ WFH วันนี้แล้ว พร้อมกด Check-in WFH ได้เลย' : 'โหมด WFH ไม่บังคับอนุมัติล่วงหน้า สามารถกด Check-in WFH ได้เลย';
+        } else {
+          banner.className = 'rounded-2xl p-3 text-xs font-medium border bg-amber-50 border-amber-200 text-amber-800';
+          banner.textContent = 'ยังไม่มีคำขอ WFH ที่ได้รับอนุมัติสำหรับวันนี้ กรุณายื่นคำร้องขออนุญาต WFH ด้านล่างและรอหัวหน้าอนุมัติก่อนเช็กอิน';
+        }
+        banner.classList.remove('hidden');
       }
 
       async function cancelWfhRequest(reqId, triggerBtn) {
@@ -470,6 +487,12 @@
               if (badgeSlot) badgeSlot.innerHTML = '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>';
               if (actionsSlot) actionsSlot.remove();
             }
+            const cached = MesatiSession.getPageCache('wfh', currentUserId);
+            if (Array.isArray(cached)) {
+              MesatiSession.setPageCache('wfh', currentUserId, cached.map(function (it) {
+                return it && it.reqId === reqId ? Object.assign({}, it, { status: 'Cancelled' }) : it;
+              }));
+            }
             MesatiUI.showToast(data.message || 'ยกเลิกคำขอเรียบร้อยแล้ว', 'success');
             MesatiSession.refreshSessionCache(currentUserId);
           } else {
@@ -489,10 +512,12 @@
         if (showSkeleton) renderHistorySkeleton();
         try {
           const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId }, { silentRetry: !showSkeleton });
-          if (data.status === 'unregistered') {
+          if (data.status === 'unregistered' || data.status === 'inactive') {
+            MesatiSession.clearSessionCache();
             window.location.replace('index.html');
             return;
           }
+          renderWfhApprovalBanner(data);
           const all = Array.isArray(data.corrections) ? data.corrections : [];
           const wfhOnly = all.filter(function (item) {
             const reqType = String(item.reqType || '').toLowerCase();
@@ -502,7 +527,7 @@
           MesatiSession.setPageCache('wfh', currentUserId, wfhOnly);
           renderWfhHistory(wfhOnly);
         } catch (err) {
-          if (showSkeleton) {
+          if (showSkeleton || !MesatiSession.getPageCache('wfh', currentUserId)) {
             renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
           }
         }
@@ -556,7 +581,6 @@
             MesatiUI.showToast('ส่งคำร้องขอ WFH วันที่ ' + MesatiUI.formatThaiDate(targetDate) + ' เรียบร้อยแล้ว', 'success');
             el.wfhReason.value = '';
             clearFieldError(el.wfhReason, el.wfhReasonError);
-            // Optimistic UI prepend + cache update immediately (don't block on liff.sendMessages)
             const prevList = MesatiSession.getPageCache('wfh', currentUserId) || [];
             const nextList = [{
               reqId: data.reqId || '',
@@ -570,8 +594,8 @@
             MesatiSession.setPageCache('wfh', currentUserId, nextList);
             renderWfhHistory(nextList);
 
-            if (window.liff && liff.isInClient() && data.flexMessage) {
-              liff.sendMessages([data.flexMessage]).catch(function () {});
+            if (window.liff && liff.isInClient() && data.employeeFlexMessage) {
+              liff.sendMessages([data.employeeFlexMessage]).catch(function () {});
             }
             loadWfhHistory(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
@@ -619,7 +643,6 @@
           }
         });
 
-        // Pre-LIFF Instant Hydration — unlock Check-in/Check-out WFH buttons & render cached history at 0ms
         function applyWfhHeader_(emp) {
           if (!emp) return;
           currentEmp = emp;
@@ -635,6 +658,9 @@
         if (preCache && preCache.userId && preCache.emp) {
           currentUserId = preCache.userId;
           applyWfhHeader_(preCache.emp);
+          if (preCache.wfhApprovedToday !== undefined || preCache.wfhRequireApproval !== undefined) {
+            renderWfhApprovalBanner(preCache);
+          }
           isSessionReady = true;
           enableInteractiveControls();
           hydratedFromCache = true;
@@ -642,7 +668,6 @@
           if (Array.isArray(cachedHistory)) {
             renderWfhHistory(cachedHistory);
           }
-          // Fire BOTH getCorrections and getUserInfo immediately in parallel with liff.init()
           loadWfhHistory(false);
           speculativeUserInfoPromise = MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: true }).catch(function () { return null; });
         }
@@ -667,17 +692,20 @@
           }
           const userInfoRes = (await Promise.all(promises))[0];
 
-          if (!userInfoRes || userInfoRes.status === 'unregistered' || !userInfoRes.emp) {
+          if (!userInfoRes || userInfoRes.status === 'unregistered' || userInfoRes.status === 'inactive' || !userInfoRes.emp) {
             MesatiSession.clearSessionCache();
             window.location.replace('index.html');
             return;
           }
 
           applyWfhHeader_(userInfoRes.emp);
+          renderWfhApprovalBanner(userInfoRes);
           MesatiSession.saveSessionCache({
             userId: currentUserId,
             pictureUrl: (session.profile && session.profile.pictureUrl) || (preCache && preCache.pictureUrl) || '',
             emp: userInfoRes.emp,
+            wfhRequireApproval: userInfoRes.wfhRequireApproval,
+            wfhApprovedToday: userInfoRes.wfhApprovedToday,
             leaveBalance: userInfoRes.leaveBalance || (preCache && preCache.leaveBalance) || null,
             stats: userInfoRes.stats || null,
             geofence: userInfoRes.geofence || null

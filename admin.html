@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
   <style>
     body {
       font-family: var(--font-sans);
@@ -3295,8 +3295,10 @@
           setVal('emp-dept-input', emp.department || '');
           setVal('emp-role-input', emp.role || 'Staff');
           setVal('emp-startdate-input', emp.startDate || '');
-          setVal('emp-pin-input', emp.pin || '1234');
-          setVal('emp-salary-input', emp.baseSalary ?? 18000);
+          setVal('emp-pin-input', '');
+          const pinEl = document.getElementById('emp-pin-input');
+          if (pinEl) pinEl.placeholder = 'เว้นว่างหากไม่เปลี่ยน PIN';
+          setVal('emp-salary-input', emp.baseSalary ?? 0);
           if (title) title.textContent = `แก้ไขข้อมูลพนักงาน: ${emp.empId}`;
           if (saveBtnText) saveBtnText.textContent = 'อัปเดตข้อมูลพนักงาน';
         } else {
@@ -3308,6 +3310,8 @@
           setVal('emp-role-input', 'Staff');
           setVal('emp-startdate-input', '');
           setVal('emp-pin-input', '');
+          const pinEl = document.getElementById('emp-pin-input');
+          if (pinEl) pinEl.placeholder = 'เช่น 1234 (ค่าเริ่มต้น)';
           setVal('emp-salary-input', '');
           if (title) title.textContent = 'เพิ่มพนักงานใหม่เข้าระบบ';
           if (saveBtnText) saveBtnText.textContent = 'บันทึกข้อมูลพนักงาน';
@@ -3361,7 +3365,7 @@
         const department = (document.getElementById('emp-dept-input')?.value || '').trim() || 'Creative';
         const role = document.getElementById('emp-role-input')?.value || 'Staff';
         const startDate = document.getElementById('emp-startdate-input')?.value || '';
-        const pin = (document.getElementById('emp-pin-input')?.value || '').trim() || '1234';
+        const pinVal = (document.getElementById('emp-pin-input')?.value || '').trim();
         const baseSalary = Number(document.getElementById('emp-salary-input')?.value || 0);
         const existingEmp = originalEmpId ? state.allEmployees.find(e => e.empId === originalEmpId) : null;
         const allowance = existingEmp ? Number(existingEmp.allowance || 0) : 0;
@@ -3371,11 +3375,16 @@
           UI.showToast('กรุณากรอกรหัสพนักงานและชื่อ-นามสกุลให้ครบถ้วน', 'error');
           return;
         }
+        if (pinVal && !/^\d{4,6}$/.test(pinVal)) {
+          if (UI && UI.haptic) UI.haptic('error');
+          UI.showToast('รหัส PIN ต้องเป็นตัวเลข 4–6 หลักเท่านั้น', 'error');
+          return;
+        }
 
         const btn = document.getElementById('btn-save-emp');
         UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
         try {
-          const data = await adminApiPost({
+          const payload = {
             action: 'saveEmployee',
             originalEmpId: originalEmpId || empId,
             empId,
@@ -3384,10 +3393,11 @@
             department,
             role,
             startDate,
-            pin,
             baseSalary,
             allowance
-          });
+          };
+          if (pinVal) payload.pin = pinVal;
+          const data = await adminApiPost(payload);
           if (data.status === 'success') {
             if (UI && UI.haptic) UI.haptic('success');
             UI.showToast(data.message || 'บันทึกข้อมูลพนักงานเรียบร้อยแล้ว', 'success');

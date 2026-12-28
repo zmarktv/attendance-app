@@ -49,6 +49,20 @@ const QR_TOKENS_HEADERS = [
   "Token", "ExpireTime", "Branch", "Work_Type", "Project_Name", "Project_Start_Time", "Created_By", "GPS"
 ];
 
+const PAYROLL_HEADERS = [
+  "Year_Month", "EmpID", "Name", "Department", "Base_Salary", "Allowance", "OT_Bonus", "Other_Income",
+  "Late_Minutes", "Late_Deduction", "Absent_Deduction", "SSO", "Tax", "Other_Deduction",
+  "Net_Pay", "Status", "Published_At", "Note", "Updated_By"
+];
+
+const AUDIT_LOG_HEADERS = [
+  "Timestamp", "Actor", "ActorRole", "Action", "Target", "Before", "After", "Reason"
+];
+
+const SYSTEM_ERRORS_HEADERS = [
+  "Timestamp", "Context", "Message", "Stack"
+];
+
 const EXEC_TOKEN_PREFIX = "EXEC_TOKEN_";
 const EXEC_TOKEN_TTL = 21600; // 6 hours
 
@@ -88,7 +102,10 @@ function setupSheets() {
     "Corrections": ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"],
     "Requests": ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status", "Approved_By"],
     "Holidays": ["HolidayID", "Date", "Name", "Type", "CreatedAt"],
-    "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]
+    "Settings": ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"],
+    "Payroll_Monthly": PAYROLL_HEADERS,
+    "Audit_Log": AUDIT_LOG_HEADERS,
+    "System_Errors": SYSTEM_ERRORS_HEADERS
   };
 
   Object.keys(schema).forEach(function(sheetName) {
@@ -101,9 +118,9 @@ function setupSheets() {
       sheet.appendRow(targetHeaders);
       sheet.setFrozenRows(1);
       if (sheetName === "Employees") {
-        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "มาร์ค", "Super Admin", "1234", 25000, 0, "Management", "", "Active", 7, 30, 6]);
-        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "กาน", "Project Leader", "1234", 20000, 0, "Production", "", "Active", 7, 30, 6]);
-        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "พล", "Employee", "1234", 18000, 0, "Creative", "", "Active", 7, 30, 6]);
+        sheet.appendRow(["", "EMP01", "ณัฐพนธ์ ใจดี", "มาร์ค", "Super Admin", "'" + hashSecret_("1234"), 25000, 0, "Management", "", "Active", 7, 30, 6]);
+        sheet.appendRow(["", "EMP02", "กานดา รักงาน", "กาน", "Project Leader", "'" + hashSecret_("1234"), 20000, 0, "Production", "", "Active", 7, 30, 6]);
+        sheet.appendRow(["", "EMP03", "ธนพล คนขยัน", "พล", "Employee", "'" + hashSecret_("1234"), 18000, 0, "Creative", "", "Active", 7, 30, 6]);
       }
     } else {
       if (sheetName === "Employees") {
@@ -124,7 +141,9 @@ function setupSheets() {
 
   try {
     setupDailyTriggers();
-  } catch (e) {}
+  } catch (e) {
+    logSystemError_("setupSheets.setupDailyTriggers", e);
+  }
 }
 
 /**
@@ -196,49 +215,81 @@ function cronCheckMissingCheckouts2100() {
 
 function doGet(e) {
   try {
-    const action = (e && e.parameter && e.parameter.action) || "";
+    const params = (e && e.parameter) || {};
+    const action = String(params.action || "").trim();
 
+    if (action === "ping") {
+      return jsonResponse({ status: "ok", ts: Date.now(), version: "20261228c" });
+    }
     if (action === "getUserInfo") {
-      return jsonResponse(handleGetUserInfo(e.parameter.userId, e.parameter.branch));
+      const tokCheck = verifyLiffIdToken_(params);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      return jsonResponse(handleGetUserInfo(tokCheck.sub || params.userId, params.branch));
     }
     if (action === "getToken" || action === "generateQR") {
+      const kioskKeyCfg = String(PropertiesService.getScriptProperties().getProperty("KIOSK_API_KEY") || "").trim();
+      if (kioskKeyCfg) {
+        const providedKey = String(params.kioskKey || "").trim();
+        if (!providedKey || !timingSafeEqualStr_(providedKey, kioskKeyCfg)) {
+          const auth = verifyAdminAuth(params, "HR");
+          if (!auth.authorized) return jsonResponse(auth);
+        }
+      }
+      // Forbid ad-hoc On Location QR creation via public getToken
+      if (normalizeWorkType_(params.workType) === "On Location") {
+        return jsonResponse({ status: "error", message: "กรุณาสร้าง QR ออกกองผ่านหน้า Location QR เท่านั้น" });
+      }
       return jsonResponse(handleGenerateQR(
-        e.parameter.branch,
-        e.parameter.token,
-        e.parameter.workType,
-        e.parameter.projectName,
-        e.parameter.projStart
+        params.branch,
+        params.token,
+        "Office",
+        params.projectName,
+        ""
       ));
     }
     if (action === "getLeaves") {
-      return jsonResponse(handleGetLeaves(e.parameter.userId));
+      const tokCheck = verifyLiffIdToken_(params);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      return jsonResponse(handleGetLeaves(tokCheck.sub || params.userId));
     }
     if (action === "getCorrections") {
-      return jsonResponse(handleGetCorrections(e.parameter.userId));
+      const tokCheck = verifyLiffIdToken_(params);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      return jsonResponse(handleGetCorrections(tokCheck.sub || params.userId));
     }
     if (action === "verifyAdminToken") {
-      return jsonResponse(handleVerifyAdminToken(e.parameter));
+      return jsonResponse(handleVerifyAdminToken(params));
     }
     if (action === "getAdminData") {
-      const auth = verifyAdminAuth(e.parameter);
+      const auth = verifyAdminAuth(params, "HR");
       if (!auth.authorized) return jsonResponse(auth);
-      return jsonResponse(handleGetAdminData());
+      return jsonResponse(handleGetAdminData(auth));
     }
     if (action === "getProjects") {
-      const auth = verifyAdminAuth(e.parameter);
+      const auth = verifyAdminAuth(params, "HR");
       if (!auth.authorized) return jsonResponse(auth);
-      return jsonResponse(handleGetProjects(e.parameter));
+      return jsonResponse(handleGetProjects(params));
+    }
+    if (action === "getAdminUsers") {
+      const auth = verifyAdminAuth(params, "SUPER_ADMIN");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetAdminUsers());
     }
     if (action === "auditSheets") {
-      const auth = verifyAdminAuth(e.parameter);
+      const auth = verifyAdminAuth(params, "SUPER_ADMIN");
       if (!auth.authorized) return jsonResponse(auth);
       return jsonResponse(handleAuditSheets());
     }
     if (action === "getMyActiveProjects") {
-      return jsonResponse(handleGetMyActiveProjects(e.parameter.userId));
+      const tokCheck = verifyLiffIdToken_(params);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      return jsonResponse(handleGetMyActiveProjects(tokCheck.sub || params.userId));
     }
     if (action === "generateLocationQR") {
-      return jsonResponse(handleGenerateLocationQR(e.parameter));
+      const tokCheck = verifyLiffIdToken_(params);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      if (tokCheck.sub) params.userId = tokCheck.sub;
+      return jsonResponse(handleGenerateLocationQR(params));
     }
     if (action === "getHolidays") {
       return jsonResponse(handleGetHolidays());
@@ -249,89 +300,137 @@ function doGet(e) {
 
     return jsonResponse({ status: "ok", message: "MESATI — Smart HR System API is running" });
   } catch (err) {
-    return jsonResponse({ status: "error", message: err.message });
+    logSystemError_("doGet:" + ((e && e.parameter && e.parameter.action) || ""), err);
+    return jsonResponse({ status: "error", message: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง" });
   }
 }
 
 function doPost(e) {
   try {
-    const body = JSON.parse(e.postData.contents || "{}");
+    const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    const body = JSON.parse(rawBody);
 
-    // 1. รองรับ LINE Messaging API Webhook Events (ทุกอย่างทำงานในแชท LINE OA ของพนักงานโดยตรง)
+    // 1. รองรับ LINE Messaging API Webhook Events (ตรวจสอบ WEBHOOK_SECRET หากตั้งค่าไว้)
     if (body.events && Array.isArray(body.events)) {
+      const configuredSecret = String(PropertiesService.getScriptProperties().getProperty("WEBHOOK_SECRET") || "").trim();
+      if (configuredSecret) {
+        const providedSecret = String((e && e.parameter && e.parameter.webhookSecret) || "").trim();
+        if (!providedSecret || !timingSafeEqualStr_(providedSecret, configuredSecret)) {
+          logSystemError_("doPost.webhook.unauthorized", "Invalid webhookSecret");
+          return jsonResponse({ status: "error", code: "UNAUTHORIZED", message: "Unauthorized webhook" });
+        }
+      }
       return jsonResponse(handleLineWebhookEvents(body.events));
     }
 
-    const action = body.action || "";
+    const action = String(body.action || "").trim();
 
     // Executive (Non-LINE) Authentication endpoints
     if (action === "adminLogin") return jsonResponse(handleAdminLogin(body));
     if (action === "verifyAdminToken") return jsonResponse(handleVerifyAdminToken(body));
     if (action === "adminLogout") return jsonResponse(handleAdminLogout(body));
 
-    // Employee-facing & Project Leader endpoints
-    if (action === "bind") return jsonResponse(handleBindAccount(body));
-    if (action === "checkin") return jsonResponse(handleCheckin(body));
-    if (action === "getMyActiveProjects") return jsonResponse(handleGetMyActiveProjects(body.userId));
-    if (action === "generateLocationQR") return jsonResponse(handleGenerateLocationQR(body));
-    if (action === "leaderSelfCheckin") return jsonResponse(handleLeaderSelfCheckin(body));
-    if (action === "submitLeave") return jsonResponse(handleSubmitLeave(body));
-    if (action === "submitCorrection") return jsonResponse(handleSubmitCorrection(body));
-    if (action === "submitRequest") return jsonResponse(handleSubmitUnifiedRequest(body));
-    if (action === "cancelRequest") return jsonResponse(handleCancelRequest(body));
-    if (action === "sendLeaveBalanceMessage") return jsonResponse(handleSendLeaveBalanceMessage(body));
-    if (action === "sendMyAttendanceMessage") return jsonResponse(handleSendMyAttendanceMessage(body));
-    if (action === "sendRichMenuCard") return jsonResponse(handleSendRichMenuCard(body));
-    if (action === "verifyPin") return jsonResponse(handleVerifyPin(body));
+    // Employee-facing & Project Leader endpoints (verify LIFF ID token if present or if STRICT_LIFF_TOKEN=true)
+    const employeeActions = {
+      bind: function () { return handleBindAccount(body); },
+      checkin: function () {
+        // Strip internal trust flags from external HTTP payloads
+        delete body._internalTrusted;
+        delete body.skipGpsRequired;
+        delete body.fromWebhook;
+        delete body.projStart;
+        return handleCheckin(body);
+      },
+      getMyActiveProjects: function () { return handleGetMyActiveProjects(body.userId); },
+      generateLocationQR: function () { return handleGenerateLocationQR(body); },
+      leaderSelfCheckin: function () { return handleLeaderSelfCheckin(body); },
+      submitLeave: function () { return handleSubmitLeave(body); },
+      submitCorrection: function () { return handleSubmitCorrection(body); },
+      submitRequest: function () { return handleSubmitUnifiedRequest(body); },
+      cancelRequest: function () { return handleCancelRequest(body); },
+      sendLeaveBalanceMessage: function () { return handleSendLeaveBalanceMessage(body); },
+      sendMyAttendanceMessage: function () { return handleSendMyAttendanceMessage(body); },
+      sendRichMenuCard: function () { return handleSendRichMenuCard(body); },
+      verifyPin: function () { return handleVerifyPin(body); },
+      changeEmployeePin: function () { return handleChangeEmployeePin(body); }
+    };
+
+    if (employeeActions[action]) {
+      const tokCheck = verifyLiffIdToken_(body);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      if (tokCheck.sub) body.userId = tokCheck.sub;
+      return jsonResponse(employeeActions[action]());
+    }
 
     // Employee cancel-request vs Admin approve/reject
     if (action === "updateLeaveStatus") {
       if (String(body.status || "").trim() === "CancelRequested") {
-        return jsonResponse(handleUpdateLeaveStatus(body));
+        const tokCheck = verifyLiffIdToken_(body);
+        if (!tokCheck.valid) return jsonResponse(tokCheck);
+        if (tokCheck.sub) body.userId = tokCheck.sub;
+        return jsonResponse(handleRequestCancelApprovedLeave_(body));
       }
-      const auth = verifyAdminAuth(body);
+      const auth = verifyAdminAuth(body, "HR");
       if (!auth.authorized) return jsonResponse(auth);
-      body.approvedBy = auth.displayName || body.approvedBy || "Admin";
+      body.approvedBy = auth.displayName || "Admin";
+      body._auth = auth;
       return jsonResponse(handleUpdateLeaveStatus(body));
     }
 
-    // Protected Admin & Executive endpoints
     if (action === "updateCorrectionStatus") {
-      const auth = verifyAdminAuth(body);
+      const auth = verifyAdminAuth(body, "HR");
       if (!auth.authorized) return jsonResponse(auth);
-      body.approvedBy = auth.displayName || body.approvedBy || "Admin";
+      body.approvedBy = auth.displayName || "Admin";
+      body._auth = auth;
       return jsonResponse(handleUpdateCorrectionStatus(body));
     }
 
-    const adminActions = {
-      saveGeofence: function () { return handleSaveGeofence(body); },
-      saveLineToken: function () { return handleSaveLineToken(body); },
-      createRichMenu: function () { return handleCreateLineRichMenu(); },
-      saveEmployee: function () { return handleSaveEmployee(body); },
-      deleteEmployee: function () { return handleDeleteEmployee(body); },
-      unbindEmployee: function () { return handleUnbindEmployee(body); },
+    // HR / Admin Tier Endpoints
+    const hrActions = {
+      saveEmployee: function (auth) { return handleSaveEmployee(body, auth); },
+      unbindEmployee: function (auth) { return handleUnbindEmployee(body, auth); },
+      resetEmployeePin: function (auth) { return handleResetEmployeePin(body, auth); },
       getProjects: function () { return handleGetProjects(body); },
-      saveProject: function () { return handleSaveProject(body); },
-      cancelProject: function () { return handleCancelProject(body); },
-      auditSheets: function () { return handleAuditSheets(); },
-      cleanupSheets: function () { return handleCleanupSheets(body); },
-      saveHoliday: function () { return handleSaveHoliday(body); },
-      deleteHoliday: function () { return handleDeleteHoliday(body); },
-      seedThaiHolidays: function () { return handleSeedThaiHolidays(body); },
-      saveLeaveRules: function () { return handleSaveLeaveRules(body); },
+      saveProject: function (auth) { return handleSaveProject(body, auth); },
+      cancelProject: function (auth) { return handleCancelProject(body, auth); },
+      saveHoliday: function (auth) { return handleSaveHoliday(body, auth); },
+      deleteHoliday: function (auth) { return handleDeleteHoliday(body, auth); },
+      seedThaiHolidays: function (auth) { return handleSeedThaiHolidays(body, auth); },
       sendMissingCheckinReminders: function () { return handleSendMissingCheckinReminders(); },
       sendMissingCheckoutReminders: function () { return handleSendMissingCheckoutReminders(); }
     };
 
-    if (adminActions[action]) {
-      const auth = verifyAdminAuth(body);
+    if (hrActions[action]) {
+      const auth = verifyAdminAuth(body, "HR");
       if (!auth.authorized) return jsonResponse(auth);
-      return jsonResponse(adminActions[action]());
+      return jsonResponse(hrActions[action](auth));
+    }
+
+    // Super Admin Tier Endpoints
+    const superAdminActions = {
+      saveGeofence: function (auth) { return handleSaveGeofence(body, auth); },
+      saveLineToken: function (auth) { return handleSaveLineToken(body, auth); },
+      createRichMenu: function () { return handleCreateLineRichMenu(); },
+      deleteEmployee: function (auth) { return handleDeleteEmployee(body, auth); },
+      auditSheets: function () { return handleAuditSheets(); },
+      cleanupSheets: function (auth) { return handleCleanupSheets(body, auth); },
+      saveLeaveRules: function (auth) { return handleSaveLeaveRules(body, auth); },
+      saveSystemSettings: function (auth) { return handleSaveSystemSettings(body, auth); },
+      getAdminUsers: function () { return handleGetAdminUsers(); },
+      saveAdminUser: function (auth) { return handleSaveAdminUser(body, auth); },
+      deleteAdminUser: function (auth) { return handleDeleteAdminUser(body, auth); }
+    };
+
+    if (superAdminActions[action]) {
+      const auth = verifyAdminAuth(body, "SUPER_ADMIN");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(superAdminActions[action](auth));
     }
 
     return jsonResponse({ status: "error", message: "Unknown action: " + action });
   } catch (err) {
-    return jsonResponse({ status: "error", message: err.message });
+    logSystemError_("doPost", err);
+    return jsonResponse({ status: "error", message: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง" });
   }
 }
 
@@ -353,8 +452,8 @@ function getAdminLineUserIds() {
 
   for (let i = 0; i < list.length; i++) {
     const uid = String(list[i].userId || "").trim();
-    const role = String(list[i].role || "").trim().toLowerCase();
-    if (uid && (role === "admin" || role === "super admin" || role === "hr") && adminIds.indexOf(uid) === -1) {
+    if (!uid || !isActiveEmployee_(list[i])) continue;
+    if (isEmployeeAdminRole_(list[i].role) && adminIds.indexOf(uid) === -1) {
       adminIds.push(uid);
     }
   }
@@ -1060,7 +1159,8 @@ function handleLineWebhookEvents(events) {
           workType: "WFH",
           branch: "WFH",
           skipGpsRequired: true,
-          fromWebhook: true
+          fromWebhook: true,
+          _internalTrusted: true
         });
         if (res.status === "success" && res.flexMessage) {
           sendLineReplyMessage(replyToken, [res.flexMessage]);
@@ -1243,7 +1343,8 @@ function handleLineWebhookEvents(events) {
         branch: "WFH",
         lat: lat,
         lng: lng,
-        fromWebhook: true
+        fromWebhook: true,
+        _internalTrusted: true
       });
       if (res.status === "success" && res.flexMessage) {
         sendLineReplyMessage(replyToken, [res.flexMessage]);
@@ -1351,7 +1452,7 @@ function handleLineWebhookEvents(events) {
       }
       if (text === "WFH Check-out" || text === "เช็กเอาต์ตอนนี้") {
         setUserChatState(userId, null);
-        const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true });
+        const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true, _internalTrusted: true });
         if (res.status === "success" && res.flexMessage) {
           sendLineReplyMessage(replyToken, [res.flexMessage]);
         } else {
@@ -1518,7 +1619,7 @@ function handleCreateLineRichMenu() {
   }
 }
 
-function handleSaveLineToken(body) {
+function handleSaveLineToken(body, auth) {
   const lineToken = String(body.lineToken || "").trim();
   const appBaseUrl = String(body.appBaseUrl || APP_BASE_URL_DEFAULT).trim();
 
@@ -1528,10 +1629,14 @@ function handleSaveLineToken(body) {
 
   PropertiesService.getScriptProperties().setProperty("LINE_CHANNEL_ACCESS_TOKEN", lineToken);
   PropertiesService.getScriptProperties().setProperty("APP_BASE_URL", appBaseUrl);
+  invalidateCache(["CACHE_ADMIN_DATA"]);
+  appendAuditLog_(auth, "UPDATE_LINE_TOKEN", "LINE_CHANNEL_ACCESS_TOKEN", "", { appBaseUrl: appBaseUrl, tokenUpdated: true }, "");
 
   try {
     setupDailyTriggers();
-  } catch (e) {}
+  } catch (e) {
+    logSystemError_("handleSaveLineToken.setupDailyTriggers", e);
+  }
 
   const adminIds = getAdminLineUserIds();
   let sentCount = 0;
@@ -2000,6 +2105,14 @@ function getCachedEmployeesList_() {
       const name = String(rows[i][2] || "").trim();
       const nickname = String(rows[i][3] || "").trim();
       const startDate = formatSheetDateISO(rows[i][9]);
+      const rawPin = rows[i][5];
+      const pinStr = (rawPin === undefined || rawPin === null || String(rawPin).trim() === "")
+        ? "1234"
+        : String(rawPin).replace(/^'/, "").trim();
+      const rawSalary = rows[i][6];
+      const baseSalaryVal = (rawSalary === "" || rawSalary === undefined || rawSalary === null || isNaN(Number(rawSalary)))
+        ? 0
+        : Number(rawSalary);
       list.push({
         rowIndex: i + 1,
         userId: userId,
@@ -2008,8 +2121,8 @@ function getCachedEmployeesList_() {
         nickname: nickname,
         displayName: formatEmpDisplayName(name, nickname),
         role: String(rows[i][4] || "Employee").trim(),
-        pin: String(rows[i][5] || "1234").replace(/^'/, "").trim(),
-        baseSalary: Number(rows[i][6] || 18000),
+        pin: pinStr,
+        baseSalary: baseSalaryVal,
         allowance: Number(rows[i][7] || 0),
         department: String(rows[i][8] || "General").trim(),
         startDate: startDate,
@@ -2456,11 +2569,11 @@ function syncEmployeeLeaveBalances(empId, preloadedLeaveRows) {
 // ============================================================================
 
 function getBranchGeofence(branchName) {
-  const targetBranch = String(branchName || "Office").trim();
+  const targetBranch = String(branchName || "Office").trim().toLowerCase();
   const rows = getCachedSettingsRows_();
 
   for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === targetBranch || i === 0) {
+    if (String(rows[i][0] || "").trim().toLowerCase() === targetBranch) {
       const enabled = rows[i][1] !== false && String(rows[i][1]).toLowerCase() !== "false";
       const lat = parseFloat(rows[i][2]);
       const lng = parseFloat(rows[i][3]);
@@ -2473,38 +2586,38 @@ function getBranchGeofence(branchName) {
   return null;
 }
 
-function handleSaveGeofence(body) {
+function handleSaveGeofence(body, auth) {
   const branch = String(body.branch || "Office").trim();
   const enabled = body.enabled !== false;
   const lat = parseFloat(body.lat);
   const lng = parseFloat(body.lng);
-  const radius = parseInt(body.radius, 10) || 100;
+  const radius = Math.max(10, parseInt(body.radius, 10) || 100);
 
   if (enabled && (isNaN(lat) || isNaN(lng))) {
     return { status: "error", message: "กรุณาระบุพิกัด Latitude และ Longitude ให้ถูกต้อง" };
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
     const rows = sheet.getDataRange().getValues();
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+    const targetLower = branch.toLowerCase();
 
     for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][0]).trim() === branch || i === 1) {
+      if (String(rows[i][0] || "").trim().toLowerCase() === targetLower) {
+        const before = { enabled: rows[i][1], lat: rows[i][2], lng: rows[i][3], radius: rows[i][4] };
         sheet.getRange(i + 1, 1, 1, 6).setValues([[branch, enabled, lat, lng, radius, nowStr]]);
         invalidateCache(["CACHE_SETTINGS"]);
+        appendAuditLog_(auth, "UPDATE_GEOFENCE", branch, before, { enabled: enabled, lat: lat, lng: lng, radius: radius }, "");
         return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
       }
     }
 
     sheet.appendRow([branch, enabled, lat, lng, radius, nowStr]);
     invalidateCache(["CACHE_SETTINGS"]);
+    appendAuditLog_(auth, "CREATE_GEOFENCE", branch, "", { enabled: enabled, lat: lat, lng: lng, radius: radius }, "");
     return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
@@ -2627,11 +2740,27 @@ function handleGetUserInfo(userId, branch) {
   if (!emp) {
     return { status: "unregistered", geofence: geofence };
   }
+  if (!isActiveEmployee_(emp)) {
+    return {
+      status: "inactive",
+      message: "บัญชีพนักงาน " + emp.empId + " ถูกระงับหรือพ้นสภาพการทำงานแล้ว กรุณาติดต่อฝ่ายบุคคล (HR)",
+      geofence: geofence
+    };
+  }
 
-  const stats = getEmployeeMonthlyStats(emp.empId);
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const stats = getEmployeeMonthlyStats(emp.empId, biz.yearMonth);
   const leaveBal = getAnnualLeaveBalance(emp);
+  const props = PropertiesService.getScriptProperties();
+  const wfhProp = props.getProperty("WFH_REQUIRE_APPROVAL");
+  const wfhRequireApproval = (wfhProp === null || wfhProp === "") ? true : String(wfhProp).toLowerCase() === "true";
+  const wfhApprovedToday = isEmployeeAdminRole_(emp.role) || hasApprovedWfhToday_(emp.empId, biz.businessDateIso);
+
   const result = {
     status: "success",
+    businessDate: biz.businessDateIso,
+    wfhRequireApproval: wfhRequireApproval,
+    wfhApprovedToday: wfhApprovedToday,
     emp: {
       empId: emp.empId,
       name: emp.name,
@@ -2669,123 +2798,207 @@ function handleGetUserInfo(userId, branch) {
 }
 
 function handleBindAccount(body) {
-  const userId = String(body.userId || "").trim();
-  const empIdInput = String(body.empId || "").trim().toUpperCase();
+  const userId = String((body && body.userId) || "").trim();
+  const empIdInput = String((body && body.empId) || "").trim().toUpperCase();
+  const pinInput = String((body && body.pin) !== undefined ? body.pin : "").trim();
 
   if (!userId || !empIdInput) {
-    return { status: "error", message: "ข้อมูลไม่ครบถ้วน กรุณาลองใหม่อีกครั้ง" };
+    return { status: "error", message: "กรุณากรอกรหัสพนักงานให้ครบถ้วน" };
+  }
+  if (!pinInput) {
+    return { status: "error", message: "กรุณากรอกรหัส PIN ประจำตัวเพื่อยืนยันการผูกบัญชี (ค่าเริ่มต้น 1234)" };
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  const rlKey = "BIND_" + sha256Hex_(empIdInput + ":" + userId).slice(0, 20);
+  const rl = checkRateLimit_(rlKey, 5, 600);
+  if (rl.blocked) return { status: "error", message: rl.message };
+
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
     const rows = sheet.getDataRange().getValues();
 
+    let targetRow = -1;
     for (let i = 1; i < rows.length; i++) {
-      const rowUserId = String(rows[i][0]).trim();
-      const rowEmpId = String(rows[i][1]).trim().toUpperCase();
-
+      const rowUserId = String(rows[i][0] || "").trim();
+      const rowEmpId = String(rows[i][1] || "").trim().toUpperCase();
+      if (rowUserId && rowUserId === userId && rowEmpId !== empIdInput) {
+        return { status: "error", message: "บัญชี LINE นี้ผูกอยู่กับรหัสพนักงาน " + rowEmpId + " แล้ว" };
+      }
       if (rowEmpId === empIdInput) {
-        if (rowUserId && rowUserId !== userId) {
-          return { status: "error", message: "รหัสพนักงานนี้ถูกผูกกับบัญชี LINE อื่นไปแล้ว" };
-        }
-        sheet.getRange(i + 1, 1).setValue(userId);
-        if (!String(rows[i][10] || "").trim()) {
-          sheet.getRange(i + 1, 11).setValue("Active");
-        }
-        invalidateCache(["CACHE_EMPLOYEES"]);
-        invalidateUserInfoCache_(userId);
-        return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
+        targetRow = i + 1;
       }
     }
 
-    return { status: "error", message: "ไม่พบรหัสพนักงาน " + empIdInput + " ในฐานข้อมูล" };
-  } finally {
-    lock.releaseLock();
-  }
+    if (targetRow === -1) {
+      recordFailedAttempt_(rlKey, 600);
+      return { status: "error", message: "ไม่พบรหัสพนักงานหรือรหัส PIN ไม่ถูกต้อง" };
+    }
+
+    const row = rows[targetRow - 1];
+    const rowUserId = String(row[0] || "").trim();
+    const rowStatus = String(row[10] || "Active").trim().toLowerCase();
+    if (rowStatus && rowStatus !== "active" && rowStatus !== "ทำงาน") {
+      return { status: "error", message: "รหัสพนักงานนี้ถูกระงับหรือพ้นสภาพการทำงานแล้ว" };
+    }
+    if (rowUserId && rowUserId !== userId) {
+      return { status: "error", message: "รหัสพนักงานนี้ถูกผูกกับบัญชี LINE อื่นไปแล้ว กรุณาติดต่อ HR เพื่อปลดการผูก" };
+    }
+
+    const rawStoredPin = row[5];
+    const storedPin = (rawStoredPin === undefined || rawStoredPin === null || String(rawStoredPin).trim() === "") ? "1234" : String(rawStoredPin).replace(/^'/, "").trim();
+    const pinCheck = verifySecret_(pinInput, storedPin);
+    if (!pinCheck.valid) {
+      recordFailedAttempt_(rlKey, 600);
+      return { status: "error", message: "ไม่พบรหัสพนักงานหรือรหัส PIN ไม่ถูกต้อง" };
+    }
+
+    clearRateLimit_(rlKey);
+    sheet.getRange(targetRow, 1).setValue(userId);
+    if (pinCheck.needsUpgrade) {
+      sheet.getRange(targetRow, 6).setValue("'" + hashSecret_(pinInput));
+    }
+    if (!String(row[10] || "").trim()) {
+      sheet.getRange(targetRow, 11).setValue("Active");
+    }
+    invalidateCache(["CACHE_EMPLOYEES"]);
+    invalidateUserInfoCache_(userId);
+    appendAuditLog_({ displayName: String(row[2] || empIdInput), role: "Employee" }, "BIND_LINE", empIdInput, "", { bound: true }, "");
+    return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
+  });
 }
 
-function handleSaveEmployee(body) {
-  const empId = String(body.empId || "").trim().toUpperCase();
-  const originalEmpId = String(body.originalEmpId || empId).trim().toUpperCase();
+function handleSaveEmployee(body, auth) {
+  const empId = String((body && body.empId) || "").trim().toUpperCase();
+  const originalEmpId = String((body && body.originalEmpId) || empId).trim().toUpperCase();
+  const hasName = body.name !== undefined;
   const name = String(body.name || "").trim();
   const hasNickname = body.nickname !== undefined;
   const nickname = String(body.nickname || "").trim();
-  const department = String(body.department || "General").trim();
+  const hasDept = body.department !== undefined;
+  const department = String(body.department || "").trim();
+  const hasRole = body.role !== undefined && String(body.role).trim() !== "";
   const role = String(body.role || "Employee").trim();
-  const pin = String(body.pin || "1234").trim();
-  const baseSalary = Number(body.baseSalary || 0);
+  const rawPin = body.pin !== undefined && body.pin !== null ? String(body.pin).trim() : "";
+  const hasSalary = body.baseSalary !== undefined && body.baseSalary !== null && body.baseSalary !== "";
+  const baseSalary = hasSalary ? Number(body.baseSalary) : 0;
   const hasAllowance = body.allowance !== undefined && body.allowance !== null && body.allowance !== "";
   const allowance = hasAllowance ? Number(body.allowance) : 0;
+  const hasStartDate = body.startDate !== undefined;
   const startDate = String(body.startDate || "").trim();
+  const hasStatus = (body.empStatus !== undefined && body.empStatus !== "") || (body.status !== undefined && body.status !== "");
   const empStatus = String(body.empStatus || body.status || "Active").trim();
 
-  if (!empId || !name) {
-    return { status: "error", message: "กรุณากรอกรหัสพนักงานและชื่อ-นามสกุลให้ครบถ้วน" };
+  if (!empId) {
+    return { status: "error", message: "กรุณากรอกรหัสพนักงานให้ครบถ้วน" };
+  }
+  if (rawPin && !/^\d{4,6}$/.test(rawPin)) {
+    return { status: "error", message: "รหัส PIN ต้องเป็นตัวเลข 4–6 หลักเท่านั้น" };
+  }
+  if (hasSalary && (isNaN(baseSalary) || baseSalary < 0)) {
+    return { status: "error", message: "เงินเดือนต้องเป็นตัวเลขที่ไม่ติดลบ" };
+  }
+  if (hasAllowance && (isNaN(allowance) || allowance < 0)) {
+    return { status: "error", message: "เบี้ยขยันต้องเป็นตัวเลขที่ไม่ติดลบ" };
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  const callerIsSuper = Boolean(auth && auth.roleTier === "SUPER_ADMIN");
+  if (hasRole && getRoleTier_(role) === "SUPER_ADMIN" && !callerIsSuper) {
+    return { status: "error", code: "FORBIDDEN", message: "เฉพาะ Super Admin เท่านั้นที่กำหนดสิทธิ์ Super Admin ได้" };
+  }
+
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
     const rows = sheet.getDataRange().getValues();
 
     let targetRowIndex = -1;
+    let collisionRowIndex = -1;
     for (let i = 1; i < rows.length; i++) {
-      const currentId = String(rows[i][1]).trim().toUpperCase();
-      if (currentId === originalEmpId || currentId === empId) {
+      const currentId = String(rows[i][1] || "").trim().toUpperCase();
+      if (!currentId) continue;
+      if (originalEmpId && currentId === originalEmpId) {
         targetRowIndex = i + 1;
-        break;
+      } else if (currentId === empId) {
+        collisionRowIndex = i + 1;
       }
+    }
+
+    // If not found by originalEmpId and body.isEdit isn't explicitly true, treat collision as update only if same empId and no rename
+    if (targetRowIndex === -1 && collisionRowIndex !== -1 && originalEmpId === empId && body.isNew !== true) {
+      targetRowIndex = collisionRowIndex;
+      collisionRowIndex = -1;
+    }
+
+    if (collisionRowIndex !== -1 && collisionRowIndex !== targetRowIndex) {
+      return { status: "error", message: "รหัสพนักงาน " + empId + " ซ้ำกับพนักงานที่มีอยู่แล้วในระบบ" };
     }
 
     const rules = getLeaveRules();
     if (targetRowIndex !== -1) {
       const existingRow = rows[targetRowIndex - 1];
+      const existingRole = String(existingRow[4] || "Employee").trim();
+      if (getRoleTier_(existingRole) === "SUPER_ADMIN" && !callerIsSuper) {
+        return { status: "error", code: "FORBIDDEN", message: "เฉพาะ Super Admin เท่านั้นที่แก้ไขข้อมูลบัญชี Super Admin ได้" };
+      }
+
       const existingUserId = String(existingRow[0] || "").trim();
+      const finalName = hasName && name ? name : String(existingRow[2] || "").trim();
+      if (!finalName) return { status: "error", message: "กรุณากรอกชื่อ-นามสกุลให้ครบถ้วน" };
       const finalNickname = hasNickname ? nickname : String(existingRow[3] || "").trim();
+      const finalRole = hasRole ? role : existingRole;
+      const existingPinRaw = String(existingRow[5] === undefined || existingRow[5] === null ? "" : existingRow[5]).replace(/^'/, "").trim();
+      const finalPin = rawPin ? ("'" + hashSecret_(rawPin)) : (existingPinRaw ? ("'" + existingPinRaw) : ("'" + hashSecret_("1234")));
+      const existingSalary = (existingRow[6] === "" || existingRow[6] === undefined || isNaN(Number(existingRow[6]))) ? 0 : Number(existingRow[6]);
+      const finalSalary = hasSalary ? baseSalary : existingSalary;
       const finalAllowance = hasAllowance ? allowance : Number(existingRow[7] || 0);
+      const finalDepartment = hasDept && department ? department : String(existingRow[8] || "General").trim();
       const existingStartDate = formatSheetDateISO(existingRow[9]);
-      const finalStartDate = startDate || existingStartDate;
-      const finalStatus = String(body.empStatus || existingRow[10] || "Active").trim();
+      const finalStartDate = hasStartDate ? startDate : existingStartDate;
+      const finalStatus = hasStatus ? empStatus : (String(existingRow[10] || "Active").trim() || "Active");
+
       const defaultAnnual = getAnnualQuotaByTenure(calculateEmployeeTenure(finalStartDate), rules.annualQuota);
       const balP = existingRow[11] !== "" && existingRow[11] !== undefined ? Number(existingRow[11]) : rules.personalQuota;
       const balS = existingRow[12] !== "" && existingRow[12] !== undefined ? Number(existingRow[12]) : rules.sickQuota;
-      const balA = existingRow[13] !== "" && existingRow[13] !== undefined ? Number(existingRow[13]) : defaultAnnual;
+      const balA = (existingRow[13] !== "" && existingRow[13] !== undefined && finalStartDate === existingStartDate)
+        ? Number(existingRow[13])
+        : defaultAnnual;
 
       sheet.getRange(targetRowIndex, 1, 1, 14).setValues([[
-        existingUserId,                      // Col A (0): Line_User_ID
-        empId,                               // Col B (1): EmpID
-        name,                                // Col C (2): Name
-        finalNickname,                       // Col D (3): Nickname
-        role,                                // Col E (4): Role
-        "'" + pin,                           // Col F (5): PIN
-        baseSalary,                          // Col G (6): Salary
-        finalAllowance,                      // Col H (7): Allowance
-        department,                          // Col I (8): Department
-        finalStartDate ? ("'" + finalStartDate) : "", // Col J (9): Start_Date
-        finalStatus,                         // Col K (10): Status
-        balP,                                // Col L (11): Personal_Leave_Bal
-        balS,                                // Col M (12): Sick_Leave_Bal
-        balA                                 // Col N (13): Annual_Leave_Bal
+        existingUserId,                                // Col A (0): Line_User_ID
+        empId,                                         // Col B (1): EmpID
+        sanitizeSheetCell_(finalName),                 // Col C (2): Name
+        sanitizeSheetCell_(finalNickname),             // Col D (3): Nickname
+        sanitizeSheetCell_(finalRole),                 // Col E (4): Role
+        finalPin,                                      // Col F (5): PIN (hashed or preserved)
+        finalSalary,                                   // Col G (6): Salary
+        finalAllowance,                                // Col H (7): Allowance
+        sanitizeSheetCell_(finalDepartment),           // Col I (8): Department
+        finalStartDate ? ("'" + finalStartDate) : "",  // Col J (9): Start_Date
+        finalStatus,                                   // Col K (10): Status
+        balP,                                          // Col L (11): Personal_Leave_Bal
+        balS,                                          // Col M (12): Sick_Leave_Bal
+        balA                                           // Col N (13): Annual_Leave_Bal
       ]]);
       invalidateCache(["CACHE_EMPLOYEES"]);
-      invalidateUserInfoCache_(rows[i][0]);
-      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(name, finalNickname) + ") เรียบร้อยแล้ว" };
+      invalidateUserInfoCache_(existingUserId);
+      appendAuditLog_(auth, "UPDATE_EMPLOYEE", empId, { name: existingRow[2], role: existingRole, salary: existingSalary, allowance: existingRow[7], status: existingRow[10] }, { name: finalName, role: finalRole, salary: finalSalary, allowance: finalAllowance, status: finalStatus, pinChanged: Boolean(rawPin) }, "");
+      return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(finalName, finalNickname) + ") เรียบร้อยแล้ว" };
     }
 
+    if (!name) {
+      return { status: "error", message: "กรุณากรอกชื่อ-นามสกุลให้ครบถ้วน" };
+    }
+    const newPinVal = rawPin || "1234";
     const newAnnualQuota = getAnnualQuotaByTenure(calculateEmployeeTenure(startDate), rules.annualQuota);
     sheet.appendRow([
       "",                                  // Col A (0): Line_User_ID
       empId,                               // Col B (1): EmpID
-      name,                                // Col C (2): Name
-      nickname,                            // Col D (3): Nickname
-      role,                                // Col E (4): Role
-      "'" + pin,                           // Col F (5): PIN
+      sanitizeSheetCell_(name),            // Col C (2): Name
+      sanitizeSheetCell_(nickname),        // Col D (3): Nickname
+      sanitizeSheetCell_(role),            // Col E (4): Role
+      "'" + hashSecret_(newPinVal),        // Col F (5): PIN (salted SHA-256)
       baseSalary,                          // Col G (6): Salary
-      0,                                   // Col H (7): Allowance (default 0)
-      department,                          // Col I (8): Department
+      allowance,                           // Col H (7): Allowance
+      sanitizeSheetCell_(department || "General"), // Col I (8): Department
       startDate ? ("'" + startDate) : "",  // Col J (9): Start_Date
       empStatus,                           // Col K (10): Status
       rules.personalQuota,                 // Col L (11): Personal_Leave_Bal
@@ -2793,10 +3006,9 @@ function handleSaveEmployee(body) {
       newAnnualQuota                       // Col N (13): Annual_Leave_Bal
     ]);
     invalidateCache(["CACHE_EMPLOYEES"]);
+    appendAuditLog_(auth, "CREATE_EMPLOYEE", empId, "", { name: name, role: role, department: department || "General", salary: baseSalary, allowance: allowance, status: empStatus }, "");
     return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + formatEmpDisplayName(name, nickname) + ") เรียบร้อยแล้ว" };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 function addMonthsToIso(isoDate, monthsToAdd) {
@@ -2910,7 +3122,7 @@ function getLeaveRules() {
   }
 }
 
-function handleSaveLeaveRules(body) {
+function handleSaveLeaveRules(body, auth) {
   if (body.annualMinAdvanceDays !== undefined) {
     PropertiesService.getScriptProperties().setProperty(
       "ANNUAL_LEAVE_MIN_ADVANCE_DAYS",
@@ -2929,6 +3141,7 @@ function handleSaveLeaveRules(body) {
   };
   PropertiesService.getScriptProperties().setProperty("LEAVE_RULES_JSON", JSON.stringify(rules));
   invalidateCache(["CACHE_SETTINGS"]);
+  appendAuditLog_(auth, "UPDATE_LEAVE_RULES", "LEAVE_RULES_JSON", "", rules, "");
   return {
     status: "success",
     message: "บันทึกเงื่อนไขสิทธิ์การลาและโควตาเรียบร้อยแล้ว",
@@ -3066,56 +3279,55 @@ function evaluateLeaveEligibility(emp, leaveRules) {
   };
 }
 
-function handleUnbindEmployee(body) {
+function handleUnbindEmployee(body, auth) {
   const empId = String(body.empId || "").trim().toUpperCase();
   if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงาน" };
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
     const rows = sheet.getDataRange().getValues();
 
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim().toUpperCase() === empId) {
-        const oldUid = rows[i][0];
+        if (getRoleTier_(rows[i][4]) === "SUPER_ADMIN" && (!auth || auth.roleTier !== "SUPER_ADMIN")) {
+          return { status: "error", code: "FORBIDDEN", message: "เฉพาะ Super Admin เท่านั้นที่ปลดการผูก LINE ของ Super Admin ได้" };
+        }
+        const oldUid = String(rows[i][0] || "").trim();
         sheet.getRange(i + 1, 1).setValue("");
         invalidateCache(["CACHE_EMPLOYEES"]);
         invalidateUserInfoCache_(oldUid);
+        appendAuditLog_(auth, "UNBIND_EMPLOYEE", empId, { hadLine: Boolean(oldUid) }, { hadLine: false }, String(body.reason || ""));
         return { status: "success", message: "รีเซ็ตการผูก LINE ของรหัส " + empId + " เรียบร้อยแล้ว" };
       }
     }
 
     return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
-function handleDeleteEmployee(body) {
+function handleDeleteEmployee(body, auth) {
   const empId = String(body.empId || "").trim().toUpperCase();
   if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงานที่ต้องการลบ" };
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
     const rows = sheet.getDataRange().getValues();
 
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim().toUpperCase() === empId) {
-        const oldUid = rows[i][0];
+        const oldUid = String(rows[i][0] || "").trim();
+        const oldName = String(rows[i][2] || "").trim();
+        const oldRole = String(rows[i][4] || "").trim();
         sheet.deleteRow(i + 1);
         invalidateCache(["CACHE_EMPLOYEES"]);
         invalidateUserInfoCache_(oldUid);
+        appendAuditLog_(auth, "DELETE_EMPLOYEE", empId, { name: oldName, role: oldRole }, "", String(body.reason || ""));
         return { status: "success", message: "ลบข้อมูลพนักงาน " + empId + " เรียบร้อยแล้ว" };
       }
     }
 
     return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 // ============================================================================
@@ -3394,35 +3606,67 @@ function buildSmartAttendanceFlexCard(type, timeStr, statsAfterRecord, missingCh
 
 function handleCheckin(body) {
   const emp = findEmployeeByUserId(body.userId);
-  if (!emp) {
-    return { status: "error", message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
   }
 
-  const type = String(body.type || "เข้างาน").trim();
+  const isTrustedInternal = body._internalTrusted === true;
+  const skipGps = isTrustedInternal && body.skipGpsRequired === true;
+  const fromWebhook = isTrustedInternal && body.fromWebhook === true;
+
+  const type = String(body.type || "เข้างาน").trim() === "ออกงาน" ? "ออกงาน" : "เข้างาน";
   let workType = normalizeWorkType_(body.workType || "Office");
   let branch = String(body.branch || "Office").trim();
   const token = body.token ? String(body.token).trim() : "";
-  let projStart = body.projStart ? String(body.projStart).trim() : "";
+  // Never trust client-supplied projStart; only derive from verified QR token
+  let projStart = "";
 
   const userLat = parseFloat(body.lat);
   const userLng = parseFloat(body.lng);
-  if (!body.skipGpsRequired && (isNaN(userLat) || isNaN(userLng))) {
+  if (!skipGps && (isNaN(userLat) || isNaN(userLng))) {
     return {
       status: "error",
       message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่ง (Location) ก่อนกด" + type
     };
   }
 
+  const idem = (!isTrustedInternal)
+    ? checkAndMarkIdempotency_("checkin:" + emp.empId + ":" + type, body.clientRequestId)
+    : { duplicate: false, key: "" };
+  if (idem.duplicate) return idem.response;
+
   let tokenInfo = null;
   if (token) {
     tokenInfo = getDynamicTokenInfo(token);
     if (!tokenInfo.valid) {
+      clearIdempotencyKey_(idem.key);
       return { status: "error", message: "รหัส QR Code หมดอายุแล้ว กรุณาสแกนใหม่อีกครั้งที่หน้าจอ" };
     }
     if (tokenInfo.workType === "On Location") {
       workType = "On Location";
       if (tokenInfo.projectName) branch = tokenInfo.projectName;
       if (tokenInfo.projStart) projStart = tokenInfo.projStart;
+    }
+  }
+
+  const now = new Date();
+  const biz = getBusinessDateAndYearMonth(now);
+  const dateStr = biz.businessDateSlash;
+  const businessDateIso = biz.businessDateIso;
+  const timeStr = biz.timeStr;
+
+  // Enforce WFH pre-approval rule for Check-in (exempt HR / Admin / Super Admin)
+  if (workType === "WFH" && type === "เข้างาน") {
+    const props = PropertiesService.getScriptProperties();
+    const wfhProp = props.getProperty("WFH_REQUIRE_APPROVAL");
+    const requireApproval = (wfhProp === null || wfhProp === "") ? true : String(wfhProp).toLowerCase() === "true";
+    if (requireApproval && !isEmployeeAdminRole_(emp.role) && !hasApprovedWfhToday_(emp.empId, businessDateIso)) {
+      clearIdempotencyKey_(idem.key);
+      return {
+        status: "error",
+        code: "WFH_NOT_APPROVED",
+        message: "คุณยังไม่มีคำขอ WFH ที่ได้รับอนุมัติสำหรับวันนี้ กรุณายื่นขออนุญาต WFH และรอหัวหน้าอนุมัติก่อนเช็กอินครับ"
+      };
     }
   }
 
@@ -3434,6 +3678,7 @@ function handleCheckin(body) {
     if (!isNaN(leaderLat) && !isNaN(leaderLng)) {
       distanceMeters = calculateDistanceMeters(userLat, userLng, leaderLat, leaderLng);
       if (distanceMeters > LOCATION_QR_MAX_RADIUS_METERS) {
+        clearIdempotencyKey_(idem.key);
         return {
           status: "error",
           message: "ไม่อนุญาตให้" + type + "นอกพื้นที่กองถ่าย! คุณอยู่ห่างจากเครื่องหัวหน้ากอง " + distanceMeters + " เมตร (กำหนดไม่เกิน " + LOCATION_QR_MAX_RADIUS_METERS + " เมตร)"
@@ -3445,6 +3690,7 @@ function handleCheckin(body) {
     if (geofence && geofence.enabled && geofence.lat && geofence.lng) {
       distanceMeters = calculateDistanceMeters(userLat, userLng, geofence.lat, geofence.lng);
       if (distanceMeters > geofence.radius) {
+        clearIdempotencyKey_(idem.key);
         return {
           status: "error",
           message: "ไม่อนุญาตให้" + type + "นอกพื้นที่! คุณอยู่ห่างจากจุดเช็กอิน " + distanceMeters + " เมตร (กำหนดไม่เกิน " + geofence.radius + " เมตร)"
@@ -3453,12 +3699,9 @@ function handleCheckin(body) {
     }
   }
 
-  const now = new Date();
-  const biz = getBusinessDateAndYearMonth(now);
-  const dateStr = biz.businessDateSlash;
-  const businessDateIso = biz.businessDateIso;
-  const timeStr = biz.timeStr;
   const gpsStr = (!isNaN(userLat) && !isNaN(userLng)) ? (userLat.toFixed(6) + "," + userLng.toFixed(6)) : "-";
+  const extraLocNote = body.locationNote ? (" | " + sanitizeSheetCell_(String(body.locationNote).trim().slice(0, 160))) : "";
+  const prevBizAtt = (type === "ออกงาน") ? getEmployeeBusinessDayAttendance_(emp.empId, businessDateIso) : { hasCheckIn: false };
 
   const upsertMode = (type === "ออกงาน") ? "CHECK_OUT" : "CHECK_IN";
   const upsertRes = upsertMonthlyLogEvent({
@@ -3471,41 +3714,35 @@ function handleCheckin(body) {
     branch: branch,
     timeStr: timeStr,
     projStart: projStart,
-    locationNote: gpsStr !== "-" ? ("GPS: " + gpsStr) : ""
+    locationNote: (gpsStr !== "-" ? ("GPS: " + gpsStr) : "") + extraLocNote
   });
 
   if (upsertRes.status === "duplicate") {
+    clearIdempotencyKey_(idem.key);
     return { status: "error", message: "วันนี้คุณได้บันทึก '" + type + "' ไปแล้วเมื่อเวลา " + upsertRes.existingTime + " น." };
   }
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  let hasCheckinToday = false;
-  try {
-    const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-    const rows = logSheet.getDataRange().getValues();
-    for (let i = rows.length - 1; i >= 1; i--) {
-      if (String(rows[i][3]).trim() === emp.empId && formatSheetDate(rows[i][1]) === dateStr) {
-        if (String(rows[i][5]).trim() === "เข้างาน") hasCheckinToday = true;
-      }
-    }
-    logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, emp.name, type, branch, gpsStr, workType]);
-  } finally {
-    lock.releaseLock();
+  if (upsertRes.status === "error") {
+    clearIdempotencyKey_(idem.key);
+    return upsertRes;
   }
 
-  const missingCheckin = (type === "ออกงาน" && !hasCheckinToday);
+  withScriptLock_(function () {
+    const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+    logSheet.appendRow([now, "'" + dateStr, "'" + timeStr, emp.empId, sanitizeSheetCell_(emp.name), type, sanitizeSheetCell_(branch), gpsStr, workType]);
+  });
+
+  const missingCheckin = (type === "ออกงาน" && !prevBizAtt.hasCheckIn);
   invalidateUserInfoCache_(emp.userId);
 
-  const updatedStats = getEmployeeMonthlyStats(emp.empId);
+  const updatedStats = getEmployeeMonthlyStats(emp.empId, biz.yearMonth);
   const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin, projStart);
   const smartFlexCard = buildSmartAttendanceFlexCard(type, timeStr, updatedStats, missingCheckin, projStart);
 
-  if (emp.userId && !body.fromWebhook) {
+  if (emp.userId && !fromWebhook) {
     sendLinePushMessage(emp.userId, [smartFlexCard]);
   }
 
-  return {
+  const responseObj = {
     status: "success",
     message: "บันทึก" + type + "สำเร็จ (" + emp.name + ")",
     smartMessage: smartMessage,
@@ -3513,21 +3750,29 @@ function handleCheckin(body) {
     stats: updatedStats,
     missingCheckin: missingCheckin,
     date: dateStr,
+    businessDate: businessDateIso,
     time: timeStr,
+    projStart: projStart,
     distance: distanceMeters
   };
+  saveIdempotencyResult_(idem.key, responseObj);
+  return responseObj;
 }
 
-function getEmployeeMonthlyStats(empId) {
-  const now = new Date();
-  const ym = Utilities.formatDate(now, TIMEZONE, "yyyy-MM");
+function getEmployeeMonthlyStats(empId, yearMonthOpt) {
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const ym = (yearMonthOpt && /^\d{4}-\d{2}$/.test(String(yearMonthOpt).trim()))
+    ? String(yearMonthOpt).trim()
+    : biz.yearMonth;
+  const cleanEmpUpper = String(empId || "").trim().toUpperCase();
   const sumSheet = getOrCreateSheet("Monthly_Summary", MONTHLY_SUMMARY_HEADERS);
   const sRows = sumSheet.getDataRange().getValues();
 
   let summaryStats = null;
   for (let i = 1; i < sRows.length; i++) {
-    if (String(sRows[i][0] || "").trim() === ym && String(sRows[i][1] || "").trim().toUpperCase() === String(empId || "").trim().toUpperCase()) {
+    if (String(sRows[i][0] || "").trim() === ym && String(sRows[i][1] || "").trim().toUpperCase() === cleanEmpUpper) {
       summaryStats = {
+        yearMonth: ym,
         totalDays: Number(sRows[i][2] || 0),
         earlyBirdCount: Number(sRows[i][3] || 0),
         lateCount: Number(sRows[i][4] || 0),
@@ -3542,30 +3787,38 @@ function getEmployeeMonthlyStats(empId) {
 
   if (!summaryStats) {
     summaryStats = recalculateMonthlySummary(empId, ym) || {
-      totalDays: 0, earlyBirdCount: 0, lateCount: 0, lateMinutes: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
+      yearMonth: ym, totalDays: 0, earlyBirdCount: 0, lateCount: 0, lateMinutes: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
     };
   }
 
-  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const lastLogRow = logSheet.getLastRow();
+  // Read recent logs from Logs_YYYY_MM (no 300-row tail truncation!)
   const empLogs = [];
-  if (lastLogRow > 1) {
-    const startRow = Math.max(2, lastLogRow - 299);
-    const numRows = lastLogRow - startRow + 1;
-    const rows = logSheet.getRange(startRow, 1, numRows, 9).getValues();
-    for (let i = rows.length - 1; i >= 0 && empLogs.length < 5; i--) {
-      if (String(rows[i][3]).trim() !== empId) continue;
-      empLogs.push({
-        date: formatSheetDate(rows[i][1]),
-        time: formatSheetTime(rows[i][2]),
-        type: String(rows[i][5]).trim(),
-        branch: String(rows[i][6] || "").trim(),
-        workType: String(rows[i][8] || "Office").trim()
-      });
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const mSheet = ss.getSheetByName("Logs_" + ym.replace("-", "_"));
+  if (mSheet && mSheet.getLastRow() > 1) {
+    const mRows = mSheet.getDataRange().getValues();
+    for (let i = mRows.length - 1; i >= 1 && empLogs.length < 10; i--) {
+      if (String(mRows[i][1] || "").trim().toUpperCase() !== cleanEmpUpper) continue;
+      const bDate = formatSheetDateISO(mRows[i][0]);
+      const parts = bDate.split("-");
+      const dispDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : bDate;
+      const wt = normalizeWorkType_(mRows[i][3] || "Office");
+      const proj = String(mRows[i][4] || "").trim();
+      const cIn = formatSheetTime(mRows[i][5]);
+      const cOut = formatSheetTime(mRows[i][6]);
+      if (cOut && empLogs.length < 5) {
+        empLogs.push({ date: dispDate, businessDate: bDate, time: cOut, type: "ออกงาน", branch: proj, workType: wt });
+      }
+      if (cIn && empLogs.length < 5) {
+        empLogs.push({ date: dispDate, businessDate: bDate, time: cIn, type: "เข้างาน", branch: proj, workType: wt });
+      }
+      if (!cIn && !cOut && String(mRows[i][7] || "").trim() === "Leave" && empLogs.length < 5) {
+        empLogs.push({ date: dispDate, businessDate: bDate, time: "-", type: "ลางาน", branch: proj, workType: "Leave" });
+      }
     }
   }
 
-  summaryStats.recentLogs = empLogs;
+  summaryStats.recentLogs = empLogs.slice(0, 5);
   return summaryStats;
 }
 
@@ -3585,23 +3838,40 @@ function handleGetCorrections(userId) {
 
   const emp = findEmployeeByUserId(uid);
   if (!emp) return { status: "unregistered" };
+  if (!isActiveEmployee_(emp)) return { status: "inactive", message: "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" };
 
-  const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+  const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
   const rows = sheet.getDataRange().getValues();
   const list = [];
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const empUpper = String(emp.empId || "").trim().toUpperCase();
+  let wfhApprovedToday = false;
 
   for (let i = rows.length - 1; i >= 1; i--) {
-    if (String(rows[i][1]).trim() !== emp.empId) continue;
+    if (String(rows[i][1]).trim().toUpperCase() !== empUpper) continue;
+    const reqType = String(rows[i][3]).trim();
+    const tDate = formatSheetDateISO(rows[i][4]);
+    const wType = String(rows[i][6] || "Office").trim();
+    const st = String(rows[i][8] || "Pending").trim();
+    if (tDate === biz.businessDateIso && (reqType.indexOf("WFH") !== -1 || wType.toUpperCase() === "WFH") && (st === "Approved" || st === "อนุมัติ")) {
+      wfhApprovedToday = true;
+    }
     list.push({
       reqId: String(rows[i][0]).trim(),
-      reqType: String(rows[i][3]).trim(),
-      targetDate: formatSheetDateISO(rows[i][4]),
+      reqType: reqType,
+      targetDate: tDate,
       targetTime: formatSheetTime(rows[i][5]),
-      workType: String(rows[i][6] || "Office").trim(),
+      workType: wType,
       reason: String(rows[i][7] || "").trim(),
-      status: String(rows[i][8] || "Pending").trim()
+      status: st,
+      createdAt: String(rows[i][9] || "").trim(),
+      approvedBy: String(rows[i][10] || "").trim()
     });
   }
+
+  const props = PropertiesService.getScriptProperties();
+  const wfhProp = props.getProperty("WFH_REQUIRE_APPROVAL");
+  const wfhRequireApproval = (wfhProp === null || wfhProp === "") ? true : String(wfhProp).toLowerCase() === "true";
 
   const result = {
     status: "success",
@@ -3610,8 +3880,13 @@ function handleGetCorrections(userId) {
       name: emp.name,
       nickname: emp.nickname || "",
       displayName: emp.displayName || emp.name,
+      role: emp.role,
       department: emp.department || "General"
     },
+    businessDate: biz.businessDateIso,
+    wfhRequireApproval: wfhRequireApproval,
+    wfhApprovedToday: wfhApprovedToday || isEmployeeAdminRole_(emp.role),
+    todayAttendance: getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso),
     corrections: list
   };
 
@@ -3895,28 +4170,37 @@ function updateUnifiedRequestStatus(reqId, newStatus, approvedBy) {
 }
 
 function handleSubmitUnifiedRequest(body) {
-  const emp = findEmployeeByUserId(body.userId) || findEmployeeByEmpId(body.empId);
+  const emp = findEmployeeByUserId(body.userId);
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "กรุณาลงทะเบียนพนักงานก่อนส่งคำร้อง" };
+  }
+
+  const idem = checkAndMarkIdempotency_("submitRequest:" + emp.empId, body.clientRequestId);
+  if (idem.duplicate) return idem.response;
+
   const reqType = String(body.type || body.reqType || "คำขอทั่วไป").trim();
   const detail = String(body.detail || body.reason || "-").trim();
-  const empId = emp ? emp.empId : String(body.empId || "-").trim();
-  const empName = emp ? emp.name : String(body.empName || body.name || "-").trim();
-  const userId = emp ? emp.userId : String(body.userId || "").trim();
+  const empId = emp.empId;
+  const empName = emp.name;
+  const userId = emp.userId;
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
   let reqId = "";
-  try {
+  const lockRes = withScriptLock_(function () {
     reqId = generateUniqueRequestId("REQ", empId);
-    upsertUnifiedRequestRow(reqId, userId, empId, empName, reqType, detail, "Pending");
-  } finally {
-    lock.releaseLock();
+    upsertUnifiedRequestRow(reqId, userId, empId, sanitizeSheetCell_(empName), sanitizeSheetCell_(reqType), sanitizeSheetCell_(detail), "Pending", true);
+    return { ok: true };
+  });
+  if (lockRes && lockRes.status === "error") {
+    clearIdempotencyKey_(idem.key);
+    return lockRes;
   }
 
   const flexCard = buildCorrectionApprovalFlexCard({
     reqId: reqId,
     empId: empId,
     name: empName,
-    department: (emp && emp.department) ? emp.department : "Production",
+    nickname: emp.nickname || "",
+    department: emp.department || "Production",
     reqType: reqType,
     targetDate: Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd"),
     targetTime: Utilities.formatDate(new Date(), TIMEZONE, "HH:mm"),
@@ -3928,13 +4212,15 @@ function handleSubmitUnifiedRequest(body) {
   const adminIds = getAdminLineUserIds();
   const notifiedAdmins = sendLineMulticastMessage(adminIds, [flexCard]);
 
-  return {
+  const responseObj = {
     status: "success",
     reqId: reqId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
     message: "บันทึกคำขอ #" + reqId + " และส่งให้ Admin อนุมัติแล้ว"
   };
+  saveIdempotencyResult_(idem.key, responseObj);
+  return responseObj;
 }
 
 /**
@@ -3956,6 +4242,9 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
     { label: "เวลา", value: (reqInfo.targetTime || "-") + " น." },
     { label: "เหตุผล", value: reqInfo.reason || "-" }
   ];
+  if (reqInfo.rejectReason) {
+    detailRows.push({ label: "เหตุผลที่ไม่อนุมัติ", value: reqInfo.rejectReason });
+  }
 
   return buildStandardApprovalFlexBubble(
     titleText,
@@ -3968,7 +4257,12 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
 
 function handleSubmitCorrection(body) {
   const emp = findEmployeeByUserId(body.userId);
-  if (!emp) return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนส่งคำร้อง" };
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "กรุณาลงทะเบียนพนักงานก่อนส่งคำร้อง" };
+  }
+
+  const idem = checkAndMarkIdempotency_("submitCorrection:" + emp.empId, body.clientRequestId);
+  if (idem.duplicate) return idem.response;
 
   const reqType = String(body.reqType || "ขอแก้ไขเวลา").trim();
   const targetDate = String(body.targetDate || "").trim();
@@ -3976,24 +4270,31 @@ function handleSubmitCorrection(body) {
   const workType = String(body.workType || "Office").trim();
   const reason = String(body.reason || "").trim();
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+    clearIdempotencyKey_(idem.key);
+    return { status: "error", message: "กรุณาระบุวันที่ให้ถูกต้อง (YYYY-MM-DD)" };
+  }
+
   let reqId = "";
-  try {
-    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+  const lockRes = withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
     reqId = generateUniqueRequestId("CR", emp.empId);
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
-    sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
+    sheet.appendRow([reqId, emp.empId, sanitizeSheetCell_(emp.name), sanitizeSheetCell_(reqType), "'" + targetDate, "'" + targetTime, workType, sanitizeSheetCell_(reason), "Pending", nowStr, ""]);
     const detailText = targetDate + " เวลา " + targetTime + " น. (" + workType + ") — " + (reason || "-");
-    upsertUnifiedRequestRow(reqId, emp.userId, emp.empId, emp.name, reqType, detailText, "Pending", true);
-  } finally {
-    lock.releaseLock();
+    upsertUnifiedRequestRow(reqId, emp.userId, emp.empId, sanitizeSheetCell_(emp.name), sanitizeSheetCell_(reqType), sanitizeSheetCell_(detailText), "Pending", true);
+    return { ok: true };
+  });
+  if (lockRes && lockRes.status === "error") {
+    clearIdempotencyKey_(idem.key);
+    return lockRes;
   }
 
   const flexCard = buildCorrectionApprovalFlexCard({
     reqId: reqId,
     empId: emp.empId,
     name: emp.name,
+    nickname: emp.nickname || "",
     department: emp.department || "Production",
     reqType: reqType,
     targetDate: targetDate,
@@ -4007,13 +4308,15 @@ function handleSubmitCorrection(body) {
   const notifiedAdmins = sendLineMulticastMessage(adminIds, [flexCard]);
   invalidateUserInfoCache_(emp.userId);
 
-  return {
+  const responseObj = {
     status: "success",
     reqId: reqId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
     message: "ส่งคำร้อง " + reqType + " (#" + reqId + ") ให้ Admin ตรวจสอบเรียบร้อยแล้ว"
   };
+  saveIdempotencyResult_(idem.key, responseObj);
+  return responseObj;
 }
 
 function handleUpdateCorrectionStatus(body) {
@@ -4314,6 +4617,7 @@ function handleGetLeaves(userId) {
 
   const emp = findEmployeeByUserId(uid);
   if (!emp) return { status: "unregistered" };
+  if (!isActiveEmployee_(emp)) return { status: "inactive", message: "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" };
 
   const rules = getLeaveRules();
   const eligInfo = evaluateLeaveEligibility(emp, rules);
@@ -4336,8 +4640,8 @@ function handleGetLeaves(userId) {
   const myLeaves = [];
 
   for (let i = rows.length - 1; i >= 1; i--) {
-    const rowEmpId = String(rows[i][1]).trim();
-    if (rowEmpId !== emp.empId) continue;
+    const rowEmpId = String(rows[i][1]).trim().toUpperCase();
+    if (rowEmpId !== String(emp.empId || "").trim().toUpperCase()) continue;
 
     const leaveId = String(rows[i][0]).trim();
     const leaveType = String(rows[i][3]).trim();
@@ -4345,6 +4649,7 @@ function handleGetLeaves(userId) {
     const endDate = formatSheetDateISO(rows[i][5]);
     const status = String(rows[i][6] || "Pending").trim();
     const reason = String(rows[i][7] || "").trim();
+    const approvedBy = String(rows[i][8] || "").trim();
 
     if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
       const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
@@ -4359,7 +4664,8 @@ function handleGetLeaves(userId) {
       startDate: startDate,
       endDate: endDate,
       status: status,
-      reason: reason
+      reason: reason,
+      approvedBy: approvedBy
     });
   }
 
@@ -4399,22 +4705,31 @@ function handleGetLeaves(userId) {
 
 function handleSubmitLeave(body) {
   const emp = findEmployeeByUserId(body.userId);
-  if (!emp) return { status: "error", message: "กรุณาลงทะเบียนพนักงานก่อนยื่นใบลา" };
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "กรุณาลงทะเบียนพนักงานก่อนยื่นใบลา" };
+  }
+
+  const idem = checkAndMarkIdempotency_("submitLeave:" + emp.empId, body.clientRequestId);
+  if (idem.duplicate) return idem.response;
 
   const leaveType = String(body.leaveType || "ลาป่วย").trim();
   const startDate = String(body.startDate || "").trim();
   const endDate = String(body.endDate || "").trim();
   let reason = String(body.reason || "").trim();
-  const days = Number(body.days) || countWorkingDays(startDate, endDate);
+  const isHalfDay = Boolean(body.isHalfDay) || reason.indexOf("ครึ่งวัน") !== -1;
 
-  if (!startDate || !endDate) {
-    return { status: "error", message: "กรุณาระบุวันที่ลาให้ครบถ้วน" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
+    clearIdempotencyKey_(idem.key);
+    return { status: "error", message: "กรุณาระบุช่วงวันที่ลาให้ถูกต้อง" };
   }
+  const computedWorkDays = countWorkingDays(startDate, endDate);
+  const days = isHalfDay ? 0.5 : (computedWorkDays > 0 ? computedWorkDays : 1);
 
   const rules = getLeaveRules();
   const eligInfo = evaluateLeaveEligibility(emp, rules);
   const typeElig = eligInfo.eligibility[leaveType];
   if (typeElig && !typeElig.eligible) {
+    clearIdempotencyKey_(idem.key);
     return { status: "error", message: "ไม่สามารถยื่น" + leaveType + "ได้: " + typeElig.reason };
   }
 
@@ -4425,9 +4740,11 @@ function handleSubmitLeave(body) {
     if (!advCheck.valid) {
       const hasSpecialException = Boolean(body.specialException) || reason.indexOf("[ข้อยกเว้น:") !== -1;
       if (!hasSpecialException) {
+        clearIdempotencyKey_(idem.key);
         return { status: "error", requiresException: true, message: advCheck.message };
       }
       if (!reason || reason.replace(/^\[.*?\]\s*/, "").trim().length < 2) {
+        clearIdempotencyKey_(idem.key);
         return { status: "error", requiresException: true, message: "กรุณาระบุเหตุผลประกอบการขอยกเว้นกรณีพิเศษ" };
       }
       exceptionTag = "[ข้อยกเว้น: แจ้งล่วงหน้า < " + minAdv + " วัน]";
@@ -4437,12 +4754,10 @@ function handleSubmitLeave(body) {
     }
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
   let leaveId = "";
   let remainingBalance = "-";
-  try {
-    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+  const lockRes = withScriptLock_(function () {
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
     const rows = leaveSheet.getDataRange().getValues();
     const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
     const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
@@ -4453,11 +4768,11 @@ function handleSubmitLeave(body) {
     };
 
     for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][1]).trim() === emp.empId) {
+      if (String(rows[i][1]).trim().toUpperCase() === String(emp.empId).trim().toUpperCase()) {
         const st = String(rows[i][6]).trim();
         const exStart = formatSheetDateISO(rows[i][4]);
         const exEnd = formatSheetDateISO(rows[i][5]);
-        if (st === "Pending" || st === "Approved" || st === "อนุมัติ") {
+        if (st === "Pending" || st === "รออนุมัติ" || st === "Approved" || st === "อนุมัติ") {
           if (startDate <= exEnd && endDate >= exStart) {
             return { status: "error", message: "คุณมีรายการลาในช่วงวันที่ " + exStart + " ถึง " + exEnd + " อยู่แล้ว (ป้องกันการยื่นลาซ้ำซ้อน)" };
           }
@@ -4477,17 +4792,22 @@ function handleSubmitLeave(body) {
     }
 
     leaveId = generateUniqueRequestId("LV", emp.empId);
-    leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
+    leaveSheet.appendRow([leaveId, emp.empId, sanitizeSheetCell_(emp.name), leaveType, "'" + startDate, "'" + endDate, "Pending", sanitizeSheetCell_(reason), ""]);
     const detailText = formatThaiFullDate(startDate, endDate) + " (" + days + " วัน) — " + (reason || "-");
     upsertUnifiedRequestRow(leaveId, emp.userId, emp.empId, emp.name, leaveType, detailText, "Pending", true);
-  } finally {
-    lock.releaseLock();
+    return { status: "ok" };
+  });
+
+  if (lockRes && lockRes.status === "error") {
+    clearIdempotencyKey_(idem.key);
+    return lockRes;
   }
 
   const leavePayload = {
     leaveId: leaveId,
     empId: emp.empId,
     name: emp.name,
+    nickname: emp.nickname || "",
     department: emp.department || "Production",
     leaveType: leaveType,
     startDate: startDate,
@@ -4503,13 +4823,15 @@ function handleSubmitLeave(body) {
   const flexCard = buildLeaveRequestFlexCard(leavePayload);
   invalidateUserInfoCache_(emp.userId);
 
-  return {
+  const responseObj = {
     status: "success",
     leaveId: leaveId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
     message: "ส่งคำขอ" + leaveType + " (#" + leaveId + ") เรียบร้อยแล้ว รอหัวหน้าอนุมัติ"
   };
+  saveIdempotencyResult_(idem.key, responseObj);
+  return responseObj;
 }
 
 function handleUpdateLeaveStatus(body) {
@@ -4738,14 +5060,18 @@ function handleUpdateLeaveStatus(body) {
 // 5. ระบบ HR Admin Dashboard & สลิปเงินเดือน e-Slip (Section 10 & 11)
 // ============================================================================
 
-function handleGetAdminData() {
-  return getCachedSheetData("CACHE_ADMIN_DATA", function () {
+function handleGetAdminData(auth) {
+  const callerTier = (auth && auth.roleTier) ? auth.roleTier : "HR";
+  const baseData = getCachedSheetData("CACHE_ADMIN_DATA", function () {
     const cachedEmps = getCachedEmployeesList_();
     const employees = [];
     const empMap = {};
     for (let i = 0; i < cachedEmps.length; i++) {
       const e = cachedEmps[i];
       if (!e.empId) continue;
+      const storedPin = String(e.pin || "").replace(/^'/, "").trim();
+      const isHashed = storedPin.indexOf("sha256$") === 0;
+      const hasCustomPin = isHashed || (storedPin !== "" && storedPin !== "1234");
       employees.push({
         bound: Boolean(e.userId),
         userId: e.userId || "",
@@ -4754,8 +5080,9 @@ function handleGetAdminData() {
         nickname: e.nickname || "",
         displayName: e.displayName || e.name,
         role: e.role || "Employee",
-        pin: e.pin || "1234",
-        baseSalary: Number(e.baseSalary || 18000),
+        hasCustomPin: hasCustomPin,
+        pinIsHashed: isHashed,
+        baseSalary: Number(e.baseSalary || 0),
         allowance: Number(e.allowance || 0),
         department: e.department || "General",
         startDate: e.startDate || "",
@@ -4782,7 +5109,7 @@ function handleGetAdminData() {
     const lastLogRow = logSheet.getLastRow();
     const logs = [];
     if (lastLogRow > 1) {
-      const startLogRow = Math.max(2, lastLogRow - 299);
+      const startLogRow = Math.max(2, lastLogRow - 199);
       const numLogRows = lastLogRow - startLogRow + 1;
       const logRows = logSheet.getRange(startLogRow, 1, numLogRows, 9).getValues();
       for (let i = logRows.length - 1; i >= 0; i--) {
@@ -4794,7 +5121,7 @@ function handleGetAdminData() {
           type: String(logRows[i][5]).trim(),
           branch: String(logRows[i][6] || "").trim(),
           gps: String(logRows[i][7] || "").trim(),
-          workType: String(logRows[i][8] || "Office").trim()
+          workType: normalizeWorkType_(logRows[i][8] || "Office")
         });
       }
     }
@@ -4811,7 +5138,8 @@ function handleGetAdminData() {
         startDate: formatSheetDateISO(leaveRows[i][4]),
         endDate: formatSheetDateISO(leaveRows[i][5]),
         status: String(leaveRows[i][6] || "Pending").trim(),
-        reason: String(leaveRows[i][7] || "").trim()
+        reason: String(leaveRows[i][7] || "").trim(),
+        approvedBy: String(leaveRows[i][8] || "").trim()
       });
     }
 
@@ -4828,9 +5156,15 @@ function handleGetAdminData() {
         targetTime: formatSheetTime(corrRows[i][5]),
         workType: String(corrRows[i][6] || "Office").trim(),
         reason: String(corrRows[i][7] || "").trim(),
-        status: String(corrRows[i][8] || "Pending").trim()
+        status: String(corrRows[i][8] || "Pending").trim(),
+        createdAt: String(corrRows[i][9] || "").trim(),
+        approvedBy: String(corrRows[i][10] || "").trim()
       });
     }
+
+    const props = PropertiesService.getScriptProperties();
+    const wfhProp = props.getProperty("WFH_REQUIRE_APPROVAL");
+    const wfhRequireApproval = (wfhProp === null || wfhProp === "") ? true : String(wfhProp).toLowerCase() === "true";
 
     return {
       status: "success",
@@ -4838,6 +5172,11 @@ function handleGetAdminData() {
       todayIso: Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd"),
       geofence: getBranchGeofence("Office"),
       lineTokenConfigured: Boolean(getLineAccessToken()),
+      wfhRequireApproval: wfhRequireApproval,
+      strictLiffToken: String(props.getProperty("STRICT_LIFF_TOKEN") || "false").toLowerCase() === "true",
+      webhookSecretConfigured: Boolean(String(props.getProperty("WEBHOOK_SECRET") || "").trim()),
+      kioskApiKeyConfigured: Boolean(String(props.getProperty("KIOSK_API_KEY") || "").trim()),
+      appBaseUrl: getAppBaseUrl(),
       employees: employees,
       logs: logs,
       leaves: leaves,
@@ -4847,6 +5186,17 @@ function handleGetAdminData() {
       projects: getProjectsList_({}, empMap)
     };
   }, 30);
+
+  // Apply per-caller RBAC field redaction without mutating cached copy
+  const out = Object.assign({}, baseData, { roleTier: callerTier });
+  out.employees = (baseData.employees || []).map(function (e) {
+    const copy = Object.assign({}, e);
+    if (callerTier !== "SUPER_ADMIN") {
+      if (getRoleTier_(copy.role) === "SUPER_ADMIN") copy.userId = "";
+    }
+    return copy;
+  });
+  return out;
 }
 
 // ============================================================================
@@ -4895,26 +5245,25 @@ function handleGetHolidays() {
   };
 }
 
-function handleSaveHoliday(body) {
+function handleSaveHoliday(body, auth) {
   const dateIso = String(body.date || "").trim();
   const name = String(body.name || "").trim();
   const type = String(body.type || "วันหยุดนักขัตฤกษ์").trim();
 
-  if (!dateIso || !name) {
-    return { status: "error", message: "กรุณาระบุวันที่และชื่อวันหยุดให้ครบถ้วน" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !name) {
+    return { status: "error", message: "กรุณาระบุวันที่ (YYYY-MM-DD) และชื่อวันหยุดให้ครบถ้วน" };
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
     const rows = sheet.getDataRange().getValues();
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
 
     for (let i = 1; i < rows.length; i++) {
       if (formatSheetDateISO(rows[i][1]) === dateIso) {
-        sheet.getRange(i + 1, 3, 1, 3).setValues([[name, type, nowStr]]);
+        sheet.getRange(i + 1, 3, 1, 3).setValues([[sanitizeSheetCell_(name), sanitizeSheetCell_(type), nowStr]]);
         invalidateCache(["CACHE_HOLIDAYS"]);
+        appendAuditLog_(auth, "UPDATE_HOLIDAY", dateIso, { name: rows[i][2] }, { name: name, type: type }, "");
         return {
           status: "success",
           message: "อัปเดตวันหยุดวันที่ " + dateIso + " (" + name + ") เรียบร้อยแล้ว"
@@ -4923,29 +5272,26 @@ function handleSaveHoliday(body) {
     }
 
     const holidayId = "HOL-" + dateIso.replace(/-/g, "");
-    sheet.appendRow([holidayId, "'" + dateIso, name, type, nowStr]);
+    sheet.appendRow([holidayId, "'" + dateIso, sanitizeSheetCell_(name), sanitizeSheetCell_(type), nowStr]);
     invalidateCache(["CACHE_HOLIDAYS"]);
+    appendAuditLog_(auth, "CREATE_HOLIDAY", dateIso, "", { name: name, type: type }, "");
 
     return {
       status: "success",
       holidayId: holidayId,
       message: "เพิ่มวันหยุด " + name + " (" + dateIso + ") เรียบร้อยแล้ว"
     };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
-function handleDeleteHoliday(body) {
+function handleDeleteHoliday(body, auth) {
   const holidayId = String(body.holidayId || "").trim();
   const dateIso = String(body.date || "").trim();
   if (!holidayId && !dateIso) {
     return { status: "error", message: "กรุณาระบุรหัสหรือวันที่ของวันหยุดที่ต้องการลบ" };
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
     const rows = sheet.getDataRange().getValues();
     for (let i = rows.length - 1; i >= 1; i--) {
@@ -4954,16 +5300,15 @@ function handleDeleteHoliday(body) {
       if ((holidayId && rId === holidayId) || (dateIso && rDate === dateIso)) {
         sheet.deleteRow(i + 1);
         invalidateCache(["CACHE_HOLIDAYS"]);
+        appendAuditLog_(auth, "DELETE_HOLIDAY", rDate || rId, { name: rows[i][2] }, "", "");
         return { status: "success", message: "ลบวันหยุดเรียบร้อยแล้ว" };
       }
     }
     return { status: "error", message: "ไม่พบข้อมูลวันหยุดที่ต้องการลบ" };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
-function handleSeedThaiHolidays(body) {
+function handleSeedThaiHolidays(body, auth) {
   const targetYear = parseInt((body && body.year) || new Date().getFullYear(), 10);
   const presets = [
     { md: "01-01", name: "วันขึ้นปีใหม่" },
@@ -4983,9 +5328,7 @@ function handleSeedThaiHolidays(body) {
     { md: "12-31", name: "วันสิ้นปี" }
   ];
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
     const existingMap = getHolidayDateMap();
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
@@ -5000,48 +5343,70 @@ function handleSeedThaiHolidays(body) {
       }
     });
 
-    if (added > 0) invalidateCache(["CACHE_HOLIDAYS"]);
+    if (added > 0) {
+      invalidateCache(["CACHE_HOLIDAYS"]);
+      appendAuditLog_(auth, "SEED_HOLIDAYS", String(targetYear), "", { addedCount: added }, "");
+    }
 
     return {
       status: "success",
       addedCount: added,
       message: "เพิ่มวันหยุดนักขัตฤกษ์ไทย ประจำปี " + (targetYear + 543) + " จำนวน " + added + " วันเรียบร้อยแล้ว"
     };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 function handleVerifyPin(body) {
-  const emp = findEmployeeByUserId(body.userId);
-  if (!emp) return { status: "error", message: "ไม่พบข้อมูลพนักงานที่ผูกกับบัญชี LINE นี้" };
+  const userId = String((body && body.userId) || "").trim();
+  const emp = findEmployeeByUserId(userId);
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "ไม่พบข้อมูลพนักงานที่ผูกกับบัญชี LINE นี้" };
+  }
 
-  const inputPin = String(body.pin || "").trim();
-  if (inputPin !== emp.pin) {
+  const rlKey = "PIN_VERIFY_" + sha256Hex_(userId).slice(0, 20);
+  const rl = checkRateLimit_(rlKey, 5, 600);
+  if (rl.blocked) return { status: "error", message: rl.message };
+
+  const inputPin = String((body && body.pin) !== undefined ? body.pin : "").trim();
+  const check = verifySecret_(inputPin, emp.pin);
+  if (!check.valid) {
+    recordFailedAttempt_(rlKey, 600);
     return { status: "error", message: "รหัส PIN ไม่ถูกต้อง กรุณาลองอีกครั้ง" };
+  }
+  clearRateLimit_(rlKey);
+
+  // Zero-downtime auto-upgrade plaintext PIN to salted SHA-256
+  if (check.needsUpgrade) {
+    withScriptLock_(function () {
+      const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+      const rows = sheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][1] || "").trim().toUpperCase() === String(emp.empId || "").trim().toUpperCase()) {
+          sheet.getRange(i + 1, 6).setValue("'" + hashSecret_(inputPin));
+          invalidateCache(["CACHE_EMPLOYEES"]);
+          break;
+        }
+      }
+    });
   }
 
   const stats = getEmployeeMonthlyStats(emp.empId);
-  const leaveData = handleGetLeaves(body.userId);
-  const approvedLeaves = (leaveData.leaves || []).filter(function(l) { return l.status === "Approved" || l.status === "อนุมัติ"; }).length;
-
-  const baseSalary = emp.baseSalary > 0 ? emp.baseSalary : 18000;
-  const allowance = emp.allowance > 0 ? emp.allowance : (stats.totalDays * 100);
-  const sso = Math.min(750, Math.round(baseSalary * 0.05));
-  const tax = 0;
-  const netPay = baseSalary + allowance - sso - tax;
-
   const now = new Date();
-  const periodStr = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
+  const currentYear = String(now.getFullYear());
+  const leaveData = handleGetLeaves(userId);
+  const approvedLeaves = (leaveData.leaves || []).filter(function(l) {
+    return (l.status === "Approved" || l.status === "อนุมัติ") && String(l.startDate || "").slice(0, 4) === currentYear;
+  }).length;
 
+  const baseSalary = Number(emp.baseSalary || 0);
+  const allowance = Number(emp.allowance || 0);
+  const sso = Math.min(875, Math.round(Math.min(Math.max(0, baseSalary), 17500) * 0.05));
+  const tax = 0;
+  const netPay = Math.max(0, baseSalary + allowance - sso - tax);
+  const periodStr = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
   const empDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
-  const adminIds = getAdminLineUserIds();
-  adminIds.forEach(function(uid) {
-    sendLinePushMessage(uid, [{
-      type: "text",
-      text: "💳 แจ้งเตือนการเปิดดูสลิปเงินเดือน (e-Slip)\nพนักงาน: " + empDisplay + " [" + emp.empId + "]\nงวดประจำเดือน: " + periodStr
-    }]);
-  });
+
+  appendAuditLog_({ displayName: empDisplay, role: emp.role || "Employee" }, "VIEW_ESLIP", emp.empId, "", { period: periodStr }, "");
 
   return {
     status: "success",
@@ -5051,14 +5416,22 @@ function handleVerifyPin(body) {
       nickname: emp.nickname || "",
       displayName: empDisplay,
       role: emp.role,
+      department: emp.department || "",
       period: periodStr,
       workDays: stats.totalDays,
+      lateMinutes: stats.lateMinutes || 0,
       leaveCount: approvedLeaves,
       baseSalary: baseSalary,
       allowance: allowance,
+      otBonus: 0,
+      otherIncome: 0,
+      lateDeduction: 0,
+      absentDeduction: 0,
       sso: sso,
       tax: tax,
-      netPay: netPay
+      otherDeduction: 0,
+      netPay: netPay,
+      isDraftEstimate: true
     }
   };
 }
@@ -5156,7 +5529,7 @@ function handleGetProjects(params) {
   };
 }
 
-function handleSaveProject(body) {
+function handleSaveProject(body, auth) {
   const inputId = String((body && body.projectId) || "").trim().toUpperCase();
   const projectDate = String((body && body.projectDate) || "").trim();
   const projectName = String((body && body.projectName) || "").trim();
@@ -5182,10 +5555,12 @@ function handleSaveProject(body) {
   if (!empMap[leaderEmpId]) {
     return { status: "error", message: "ไม่พบรหัสพนักงานหัวหน้ากอง (" + leaderEmpId + ") ในระบบ" };
   }
+  const leaderEmp = findEmployeeByEmpId(leaderEmpId);
+  if (leaderEmp && !isActiveEmployee_(leaderEmp)) {
+    return { status: "error", message: "ไม่สามารถมอบหมายพนักงานที่ลาออกหรือถูกระงับ (" + leaderEmpId + ") เป็นหัวหน้ากองได้" };
+  }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
     const rows = sheet.getDataRange().getValues();
     let targetRow = -1;
@@ -5203,8 +5578,8 @@ function handleSaveProject(body) {
       }
     }
 
-    const finalId = inputId || ("PRJ-" + ("000" + (maxNum + 1)).slice(-3));
-    const rowValues = [finalId, "'" + projectDate, projectName, "'" + callTime, leaderEmpId, status];
+    const finalId = inputId || ("PRJ-" + String(maxNum + 1).padStart(3, "0"));
+    const rowValues = [finalId, "'" + projectDate, sanitizeSheetCell_(projectName), "'" + callTime, leaderEmpId, status];
 
     if (targetRow !== -1) {
       sheet.getRange(targetRow, 1, 1, 6).setValues([rowValues]);
@@ -5212,6 +5587,7 @@ function handleSaveProject(body) {
       sheet.appendRow(rowValues);
     }
     invalidateCache(["CACHE_PROJECTS", "CACHE_ADMIN_DATA"]);
+    appendAuditLog_(auth, targetRow !== -1 ? "UPDATE_PROJECT" : "CREATE_PROJECT", finalId, "", { projectDate: projectDate, projectName: projectName, callTime: callTime, leaderEmpId: leaderEmpId, status: status }, "");
 
     return {
       status: "success",
@@ -5226,26 +5602,23 @@ function handleSaveProject(body) {
         status: status
       }
     };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
-function handleCancelProject(body) {
+function handleCancelProject(body, auth) {
   const projectId = String((body && body.projectId) || "").trim().toUpperCase();
   if (!projectId) {
     return { status: "error", message: "ไม่พบรหัสโปรเจกต์" };
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
     const rows = sheet.getDataRange().getValues();
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][0] || "").trim().toUpperCase() === projectId) {
         sheet.getRange(i + 1, 6).setValue("Cancelled");
         invalidateCache(["CACHE_PROJECTS", "CACHE_ADMIN_DATA"]);
+        appendAuditLog_(auth, "CANCEL_PROJECT", projectId, { status: rows[i][5] }, { status: "Cancelled" }, String((body && body.reason) || ""));
         return {
           status: "success",
           message: "ยกเลิกตารางออกกอง " + projectId + " เรียบร้อยแล้ว"
@@ -5253,9 +5626,7 @@ function handleCancelProject(body) {
       }
     }
     return { status: "error", message: "ไม่พบโปรเจกต์ " + projectId };
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 function isEmpAuthorizedForProject_(emp, project) {
@@ -5319,8 +5690,9 @@ function findOrRegisterAdhocProject_(businessDateIso, projectName, callTime, emp
       }
     }
 
-    const newId = "PRJ-" + ("000" + (maxNum + 1)).slice(-3);
-    sheet.appendRow([newId, "'" + businessDateIso, cleanName, "'" + cleanTime, empIdUpper, "Active"]);
+    const newId = "PRJ-" + String(maxNum + 1).padStart(3, "0");
+    sheet.appendRow([newId, "'" + businessDateIso, sanitizeSheetCell_(cleanName), "'" + cleanTime, empIdUpper, "Active"]);
+    SpreadsheetApp.flush();
     invalidateCache(["CACHE_PROJECTS", "CACHE_ADMIN_DATA"]);
     return {
       projectId: newId,
@@ -5472,10 +5844,11 @@ function getEmployeeBusinessDayAttendance_(empId, businessDateIso) {
 
 function handleGetMyActiveProjects(userId) {
   const emp = findEmployeeByUserId(userId);
-  if (!emp) {
+  if (!emp || !isActiveEmployee_(emp)) {
     return {
       status: "error",
-      message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนผูกบัญชี LINE ก่อน",
+      code: emp ? "INACTIVE_EMPLOYEE" : "UNREGISTERED",
+      message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนผูกบัญชี LINE ก่อน",
       projects: []
     };
   }
@@ -5519,8 +5892,8 @@ function handleGenerateLocationQR(params) {
     return { status: "error", message: "ไม่พบข้อมูลผู้ใช้ LINE (userId)" };
   }
   const emp = findEmployeeByUserId(userId);
-  if (!emp) {
-    return { status: "error", message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
   }
   if (isNaN(lat) || isNaN(lng)) {
     return { status: "error", message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่งก่อนสร้าง QR Code กองถ่าย" };
@@ -5563,10 +5936,8 @@ function handleGenerateLocationQR(params) {
   const createdBy = emp.empId + " - " + leaderDisplay + " [" + qrMode + "]";
   const token = p.clientToken ? String(p.clientToken).trim() : ("LOC-" + Utilities.getUuid().slice(0, 8).toUpperCase());
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
   let expireIso = "";
-  try {
+  const lockRes = withScriptLock_(function () {
     const sheet = getOrCreateSheet("QR_Tokens", QR_TOKENS_HEADERS);
     const now = new Date();
     const expireTime = new Date(now.getTime() + LOCATION_QR_TOKEN_TTL_SECONDS * 1000);
@@ -5583,18 +5954,17 @@ function handleGenerateLocationQR(params) {
     sheet.appendRow([
       token,
       expireIso,
-      targetProject.projectName,
+      sanitizeSheetCell_(targetProject.projectName),
       "On Location",
-      targetProject.projectName,
+      sanitizeSheetCell_(targetProject.projectName),
       "'" + targetProject.callTime,
-      createdBy,
+      sanitizeSheetCell_(createdBy),
       gpsStr
     ]);
-  } finally {
-    lock.releaseLock();
-  }
+    return { ok: true };
+  });
+  if (lockRes && lockRes.status === "error") return lockRes;
 
-  // แจ้งเตือนหลังบ้าน (Admin LINE OA) เฉพาะครั้งแรกต่อคน/โหมด/โปรเจกต์ในวันนี้
   notifyAdminsLocationQROpened_({
     businessDate: biz.businessDateIso,
     projectId: targetProject.projectId,
@@ -5635,12 +6005,15 @@ function handleLeaderSelfCheckin(body) {
     return { status: "error", message: "ไม่พบข้อมูลผู้ใช้ LINE (userId)" };
   }
   const emp = findEmployeeByUserId(userId);
-  if (!emp) {
-    return { status: "error", message: "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: emp ? "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" : "ไม่พบข้อมูลพนักงาน กรุณาลงทะเบียนก่อน" };
   }
   if (isNaN(lat) || isNaN(lng)) {
     return { status: "error", message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่งก่อนลงเวลา" };
   }
+
+  const idem = checkAndMarkIdempotency_("leaderSelfCheckin:" + emp.empId, b.clientRequestId);
+  if (idem.duplicate) return idem.response;
 
   const now = new Date();
   const biz = getBusinessDateAndYearMonth(now);
@@ -5655,6 +6028,7 @@ function handleLeaderSelfCheckin(body) {
       }
     }
     if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
+      clearIdempotencyKey_(idem.key);
       return {
         status: "error",
         message: "คุณไม่มีสิทธิ์ลงเวลาในฐานะหัวหน้ากองสำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
@@ -5662,6 +6036,7 @@ function handleLeaderSelfCheckin(body) {
     }
   } else {
     if (!isEmpCanCreateCustomQR_(emp) || !customProjectName) {
+      clearIdempotencyKey_(idem.key);
       return { status: "error", message: "กรุณาระบุชื่อโปรเจกต์ออกกองก่อนลงเวลา" };
     }
     targetProject = findOrRegisterAdhocProject_(biz.businessDateIso, customProjectName, customCallTime, emp);
@@ -5691,34 +6066,35 @@ function handleLeaderSelfCheckin(body) {
   });
 
   if (upsertRes.status === "duplicate") {
+    clearIdempotencyKey_(idem.key);
     return {
       status: "error",
       message: "คุณได้บันทึก '" + logType + "' ของวันที่ " + biz.businessDateIso + " ไปแล้วเมื่อเวลา " + upsertRes.existingTime + " น."
     };
   }
+  if (upsertRes.status === "error") {
+    clearIdempotencyKey_(idem.key);
+    return upsertRes;
+  }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  withScriptLock_(function () {
     const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
     logSheet.appendRow([
       now,
       "'" + biz.businessDateSlash,
       "'" + biz.timeStr,
       emp.empId,
-      emp.name,
+      sanitizeSheetCell_(emp.name),
       logType,
-      targetProject.projectName,
+      sanitizeSheetCell_(targetProject.projectName),
       lat.toFixed(6) + "," + lng.toFixed(6),
       "On Location"
     ]);
-  } finally {
-    lock.releaseLock();
-  }
+  });
 
   const missingCheckin = (upsertMode === "CHECK_OUT" && !curAtt.hasCheckIn);
   invalidateUserInfoCache_(emp.userId);
-  const updatedStats = getEmployeeMonthlyStats(emp.empId);
+  const updatedStats = getEmployeeMonthlyStats(emp.empId, biz.yearMonth);
   const smartFlexCard = buildSmartAttendanceFlexCard(logType, biz.timeStr, updatedStats, missingCheckin, targetProject.callTime);
   if (emp.userId) {
     sendLinePushMessage(emp.userId, [smartFlexCard]);
@@ -5726,7 +6102,7 @@ function handleLeaderSelfCheckin(body) {
 
   const updatedAtt = getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso);
 
-  return {
+  const responseObj = {
     status: "success",
     mode: upsertMode,
     type: logType,
@@ -5736,6 +6112,8 @@ function handleLeaderSelfCheckin(body) {
     todayAttendance: updatedAtt,
     message: (upsertMode === "CHECK_OUT" ? "เช็กเอาต์เลิกกอง" : "เช็กอินเข้ากอง") + "สำเร็จ (" + biz.timeStr.slice(0, 5) + " น.)"
   };
+  saveIdempotencyResult_(idem.key, responseObj);
+  return responseObj;
 }
 
 // ============================================================================
@@ -5754,9 +6132,15 @@ function handleAdminLogin(body) {
     };
   }
 
-  const sheet = getOrCreateSheet("Admin_Users", ADMIN_USERS_HEADERS);
-  const rows = sheet.getDataRange().getValues();
-  if (rows.length <= 1) {
+  const rlKey = "ADMIN_LOGIN_" + sha256Hex_(inputUser).slice(0, 20);
+  const rl = checkRateLimit_(rlKey, 5, 600);
+  if (rl.blocked) {
+    appendAuditLog_({ displayName: inputUser, role: "Guest" }, "ADMIN_LOGIN_BLOCKED", inputUser, "", "", "Rate limited");
+    return { success: false, status: "error", message: rl.message };
+  }
+
+  const adminUsers = getCachedAdminUsers_();
+  if (adminUsers.length === 0) {
     return {
       success: false,
       status: "error",
@@ -5764,22 +6148,13 @@ function handleAdminLogin(body) {
     };
   }
 
-  for (let i = 1; i < rows.length; i++) {
-    const rowUser = String(rows[i][0] || "").trim().toLowerCase();
-    const rowPass = String(rows[i][1] !== undefined ? rows[i][1] : "");
-    const rowDisplayName = String(rows[i][2] || rows[i][0] || "Executive").trim();
-    const rowRole = String(rows[i][3] || "Admin").trim();
-    const rowStatus = String(rows[i][4] || "").trim();
-
-    if (rowUser && rowUser === inputUser) {
-      if (rowStatus !== "Active") {
-        return {
-          success: false,
-          status: "error",
-          message: "บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ"
-        };
-      }
-      if (rowPass !== inputPass) {
+  for (let i = 0; i < adminUsers.length; i++) {
+    const u = adminUsers[i];
+    if (u.usernameLower === inputUser) {
+      const check = verifySecret_(inputPass, u.password);
+      if (u.status !== "Active" || !check.valid) {
+        recordFailedAttempt_(rlKey, 600);
+        appendAuditLog_({ displayName: inputUser, role: "Guest" }, "ADMIN_LOGIN_FAILED", u.username, "", "", u.status !== "Active" ? "Disabled account" : "Invalid password");
         return {
           success: false,
           status: "error",
@@ -5787,11 +6162,31 @@ function handleAdminLogin(body) {
         };
       }
 
+      clearRateLimit_(rlKey);
+
+      // Zero-downtime auto-upgrade plaintext password to salted SHA-256
+      if (check.needsUpgrade) {
+        withScriptLock_(function () {
+          const sheet = getOrCreateSheet("Admin_Users", ADMIN_USERS_HEADERS);
+          const rows = sheet.getDataRange().getValues();
+          for (let r = 1; r < rows.length; r++) {
+            if (String(rows[r][0] || "").trim().toLowerCase() === inputUser) {
+              sheet.getRange(r + 1, 2).setValue("'" + hashSecret_(inputPass));
+              invalidateCache(["CACHE_ADMIN_USERS"]);
+              break;
+            }
+          }
+        });
+      }
+
+      const safeRole = u.role || "Admin";
+      const roleTier = getRoleTier_(safeRole) === "SUPER_ADMIN" ? "SUPER_ADMIN" : "HR";
       const token = Utilities.getUuid();
       const userObj = {
-        username: String(rows[i][0] || "").trim(),
-        displayName: rowDisplayName,
-        role: rowRole,
+        username: u.username,
+        displayName: u.displayName || u.username,
+        role: safeRole,
+        roleTier: roleTier,
         isExecutive: true
       };
       CacheService.getScriptCache().put(
@@ -5799,6 +6194,7 @@ function handleAdminLogin(body) {
         JSON.stringify(userObj),
         EXEC_TOKEN_TTL
       );
+      appendAuditLog_(userObj, "ADMIN_LOGIN_SUCCESS", u.username, "", { roleTier: roleTier }, check.needsUpgrade ? "Password upgraded to SHA-256" : "");
 
       return {
         success: true,
@@ -5809,6 +6205,8 @@ function handleAdminLogin(body) {
     }
   }
 
+  recordFailedAttempt_(rlKey, 600);
+  appendAuditLog_({ displayName: inputUser, role: "Guest" }, "ADMIN_LOGIN_FAILED", inputUser, "", "", "Unknown user");
   return {
     success: false,
     status: "error",
@@ -5841,6 +6239,24 @@ function handleVerifyAdminToken(params) {
 
   try {
     const userObj = JSON.parse(cached);
+    const adminUsers = getCachedAdminUsers_();
+    const matched = adminUsers.find(function (u) {
+      return u.usernameLower === String(userObj.username || "").trim().toLowerCase();
+    });
+    if (!matched || matched.status !== "Active") {
+      CacheService.getScriptCache().remove(EXEC_TOKEN_PREFIX + token);
+      return {
+        success: false,
+        status: "error",
+        valid: false,
+        authError: true,
+        message: "บัญชีนี้ถูกปิดใช้งานหรือไม่มีสิทธิ์แล้ว กรุณาเข้าสู่ระบบใหม่"
+      };
+    }
+    const safeRole = matched.role || "Admin";
+    userObj.role = safeRole;
+    userObj.displayName = matched.displayName || matched.username;
+    userObj.roleTier = getRoleTier_(safeRole) === "SUPER_ADMIN" ? "SUPER_ADMIN" : "HR";
     return {
       success: true,
       status: "success",
@@ -5872,42 +6288,92 @@ function handleAdminLogout(params) {
   };
 }
 
-function verifyAdminAuth(params) {
+function verifyAdminAuth(params, requiredTier) {
   const p = params || {};
+  const needTier = String(requiredTier || "HR").trim().toUpperCase();
 
-  // (a) Executive token in CacheService
+  // (a) Executive token in CacheService (always re-check Active status & role from cached Admin_Users)
   const adminToken = String(p.adminToken || "").trim();
   if (adminToken) {
     const cached = CacheService.getScriptCache().get(EXEC_TOKEN_PREFIX + adminToken);
     if (cached) {
       try {
         const execUser = JSON.parse(cached);
-        return {
-          authorized: true,
-          isExecutive: true,
-          user: execUser,
-          displayName: String(execUser.displayName || execUser.username || "Executive").trim(),
-          role: String(execUser.role || "Super Admin").trim()
-        };
-      } catch (e) {}
+        const adminUsers = getCachedAdminUsers_();
+        const matched = adminUsers.find(function (u) {
+          return u.usernameLower === String(execUser.username || "").trim().toLowerCase();
+        });
+        if (!matched || matched.status !== "Active") {
+          CacheService.getScriptCache().remove(EXEC_TOKEN_PREFIX + adminToken);
+        } else {
+          const safeRole = matched.role || "Admin";
+          const tier = getRoleTier_(safeRole) === "SUPER_ADMIN" ? "SUPER_ADMIN" : "HR";
+          if (needTier === "SUPER_ADMIN" && tier !== "SUPER_ADMIN") {
+            return {
+              authorized: false,
+              success: false,
+              status: "error",
+              code: "FORBIDDEN",
+              message: "ฟังก์ชันนี้สงวนไว้สำหรับ Super Admin เท่านั้น"
+            };
+          }
+          return {
+            authorized: true,
+            isExecutive: true,
+            user: {
+              username: matched.username,
+              displayName: matched.displayName,
+              role: safeRole,
+              roleTier: tier,
+              isExecutive: true
+            },
+            displayName: String(matched.displayName || matched.username || "Executive").trim(),
+            role: safeRole,
+            roleTier: tier
+          };
+        }
+      } catch (e) {
+        logSystemError_("verifyAdminAuth.exec", e);
+      }
     }
   }
 
-  // (b) Active Admin / Super Admin LINE user in Employees sheet (Col E = Role, Col K = Status)
-  const lineUserId = String(p.userId || p.lineUserId || "").trim();
-  if (lineUserId) {
+  // (b) Active Admin / HR / Super Admin LINE user in Employees sheet (verify LIFF ID token if present/strict)
+  const rawLineUserId = String(p.userId || p.lineUserId || "").trim();
+  if (rawLineUserId || p.idToken) {
+    const tokCheck = verifyLiffIdToken_(p);
+    if (!tokCheck.valid) {
+      return {
+        authorized: false,
+        success: false,
+        status: "error",
+        code: tokCheck.code || "UNAUTHORIZED",
+        authError: true,
+        message: tokCheck.message || "ไม่สามารถยืนยันตัวตนได้"
+      };
+    }
+    const lineUserId = tokCheck.sub || rawLineUserId;
     const emp = findEmployeeByUserId(lineUserId);
-    if (emp) {
-      const empStatus = String(emp.status || "Active").trim();
+    if (emp && isActiveEmployee_(emp)) {
       const empRole = String(emp.role || "").trim();
-      const isAdminRole = empRole === "Admin" || empRole === "Super Admin";
-      if (empStatus === "Active" && isAdminRole) {
+      const tier = getRoleTier_(empRole);
+      if (tier === "SUPER_ADMIN" || tier === "HR") {
+        if (needTier === "SUPER_ADMIN" && tier !== "SUPER_ADMIN") {
+          return {
+            authorized: false,
+            success: false,
+            status: "error",
+            code: "FORBIDDEN",
+            message: "ฟังก์ชันนี้สงวนไว้สำหรับ Super Admin เท่านั้น"
+          };
+        }
         return {
           authorized: true,
           isExecutive: false,
           user: emp,
           displayName: emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
-          role: empRole
+          role: empRole,
+          roleTier: tier
         };
       }
     }
@@ -6022,8 +6488,8 @@ function handleCancelRequest(body) {
   }
 
   const emp = findEmployeeByUserId(userId);
-  if (!emp) {
-    return { status: "error", message: "ไม่พบข้อมูลพนักงานในระบบ" };
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงานที่ใช้งานอยู่ในระบบ" };
   }
 
   const upperId = reqId.toUpperCase();
@@ -6038,9 +6504,8 @@ function handleCancelRequest(body) {
     targets.push("Leaves", "Corrections", "Requests");
   }
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
+  let cancelledSummary = null;
+  const res = withScriptLock_(function () {
     const cancelNote = "Cancelled by Employee";
     const empIdUpper = String(emp.empId || "").trim().toUpperCase();
 
@@ -6063,8 +6528,8 @@ function handleCancelRequest(body) {
             sheet.getRange(i + 1, 7).setValue("Cancelled");
             sheet.getRange(i + 1, 9).setValue(cancelNote);
             updateUnifiedRequestStatus(reqId, "Cancelled", cancelNote);
-            try { syncEmployeeLeaveBalances(emp.empId); } catch (e) {}
             invalidateUserInfoCache_(emp.userId);
+            cancelledSummary = "คำขอลา " + String(rows[i][3] || "") + " (" + formatSheetDateISO(rows[i][4]) + ")";
             return {
               status: "success",
               reqId: reqId,
@@ -6090,6 +6555,7 @@ function handleCancelRequest(body) {
             sheet.getRange(i + 1, 11).setValue(cancelNote);
             updateUnifiedRequestStatus(reqId, "Cancelled", cancelNote);
             invalidateUserInfoCache_(emp.userId);
+            cancelledSummary = String(rows[i][3] || "คำร้องแก้ไขเวลา") + " (" + formatSheetDateISO(rows[i][4]) + ")";
             return {
               status: "success",
               reqId: reqId,
@@ -6115,6 +6581,7 @@ function handleCancelRequest(body) {
             sheet.getRange(i + 1, 7).setValue("Cancelled");
             sheet.getRange(i + 1, 8).setValue(cancelNote);
             invalidateUserInfoCache_(emp.userId);
+            cancelledSummary = String(rows[i][4] || "คำขอทั่วไป");
             return {
               status: "success",
               reqId: reqId,
@@ -6127,9 +6594,23 @@ function handleCancelRequest(body) {
     }
 
     return { status: "error", message: "ไม่พบคำร้องหมายเลข " + reqId };
-  } finally {
-    lock.releaseLock();
+  });
+
+  if (res && res.status === "success" && cancelledSummary) {
+    try {
+      const adminIds = getAdminLineUserIds();
+      if (adminIds.length > 0 && getLineAccessToken()) {
+        const empDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
+        sendLineMulticastMessage(adminIds, [{
+          type: "text",
+          text: "ℹ️ พนักงานยกเลิกคำขอที่รออนุมัติ\nเลขที่: #" + reqId + "\nพนักงาน: " + empDisplay + " [" + emp.empId + "]\nรายการ: " + cancelledSummary
+        }]);
+      }
+    } catch (e) {
+      logSystemError_("handleCancelRequest.notify", e);
+    }
   }
+  return res;
 }
 
 // ============================================================================
@@ -6199,6 +6680,7 @@ const CORE_SHEET_DESCRIPTIONS_ = {
   "Employees": "ทะเบียนพนักงานทั้งหมด (ห้ามลบ — แกนหลักของระบบ)",
   "Admin_Users": "บัญชีผู้บริหารสำหรับ Executive Login (ห้ามลบ)",
   "Projects": "ตารางออกกองถ่าย On Location (ห้ามลบ)",
+  "Payroll_Monthly": "ตารางเงินเดือนและสลิป e-Slip รายเดือน (ห้ามลบ)",
   "Logs": "ประวัติลงเวลาดิบทุกเหตุการณ์ สำหรับ Dashboard & รายงาน (ห้ามลบ)",
   "Monthly_Summary": "สรุปสถิติรายเดือนต่อพนักงาน (ห้ามลบ)",
   "Leaves": "คำร้องขอลาหยุดทั้งหมด (ห้ามลบ)",
@@ -6206,7 +6688,9 @@ const CORE_SHEET_DESCRIPTIONS_ = {
   "Requests": "ตารางรวมสถานะคำร้องสำหรับ LINE OA Postback (ห้ามลบ)",
   "Holidays": "วันหยุดนักขัตฤกษ์และวันหยุดบริษัท (ห้ามลบ)",
   "Settings": "ตั้งค่า Geofence, เงื่อนไขวันลา และค่าคอนฟิกระบบ (ห้ามลบ)",
-  "QR_Tokens": "รหัส Dynamic QR ชั่วคราว (ห้ามลบ — ระบบเขียน/ลบอัตโนมัติ)"
+  "QR_Tokens": "รหัส Dynamic QR ชั่วคราว (ห้ามลบ — ระบบเขียน/ลบอัตโนมัติ)",
+  "Audit_Log": "บันทึกประวัติการแก้ไขข้อมูลสำคัญและการตั้งค่าระบบ (ห้ามลบ)",
+  "System_Errors": "บันทึกข้อผิดพลาดของระบบหลังบ้าน (ห้ามลบ)"
 };
 
 function isProtectedSheetName_(name) {
@@ -6268,17 +6752,18 @@ function handleAuditSheets() {
   };
 }
 
-function handleCleanupSheets(body) {
+function handleCleanupSheets(body, auth) {
   const b = body || {};
   const deleteTabs = Array.isArray(b.deleteTabs) ? b.deleteTabs : [];
   const organize = b.organize !== false;
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
+  let deleted = [];
+  let skipped = [];
+  let reordered = [];
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const deleted = [];
-    const skipped = [];
 
     deleteTabs.forEach(function (tabName) {
       const name = String(tabName || "").trim();
@@ -6294,22 +6779,7 @@ function handleCleanupSheets(body) {
       }
     });
 
-    const reordered = [];
     if (organize) {
-      const preferredOrder = [
-        "Employees",
-        "Admin_Users",
-        "Projects",
-        "Leaves",
-        "Corrections",
-        "Requests",
-        "Monthly_Summary",
-        "Logs",
-        "Holidays",
-        "Settings",
-        "QR_Tokens"
-      ];
-      // Add monthly Logs_YYYY_MM tabs right after Projects (newest first)
       const allSheets = ss.getSheets();
       const monthlyTabs = allSheets
         .map(function (s) { return s.getName(); })
@@ -6319,7 +6789,8 @@ function handleCleanupSheets(body) {
       const finalOrder = [
         "Employees",
         "Admin_Users",
-        "Projects"
+        "Projects",
+        "Payroll_Monthly"
       ].concat(monthlyTabs).concat([
         "Monthly_Summary",
         "Logs",
@@ -6328,13 +6799,16 @@ function handleCleanupSheets(body) {
         "Requests",
         "Holidays",
         "Settings",
-        "QR_Tokens"
+        "QR_Tokens",
+        "Audit_Log",
+        "System_Errors"
       ]);
 
       const tabColors = {
         "Employees": "#F4B400",
         "Admin_Users": "#EA4335",
         "Projects": "#4285F4",
+        "Payroll_Monthly": "#16A34A",
         "Monthly_Summary": "#34A853",
         "Logs": "#0F9D58",
         "Leaves": "#AB47BC",
@@ -6342,7 +6816,9 @@ function handleCleanupSheets(body) {
         "Requests": "#8E24AA",
         "Holidays": "#00ACC1",
         "Settings": "#607D8B",
-        "QR_Tokens": "#9E9E9E"
+        "QR_Tokens": "#9E9E9E",
+        "Audit_Log": "#475569",
+        "System_Errors": "#DC2626"
       };
 
       let pos = 1;
@@ -6368,17 +6844,628 @@ function handleCleanupSheets(body) {
         pos++;
       });
     }
-
-    return {
-      status: "success",
-      deleted: deleted,
-      skipped: skipped,
-      reordered: reordered,
-      audit: handleAuditSheets()
-    };
+    SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
+
+  if (deleted.length > 0 || reordered.length > 0) {
+    appendAuditLog_(auth, "CLEANUP_SHEETS", "Spreadsheet", "", { deleted: deleted, reorderedCount: reordered.length }, "");
+  }
+
+  return {
+    status: "success",
+    deleted: deleted,
+    skipped: skipped,
+    reordered: reordered,
+    audit: handleAuditSheets()
+  };
+}
+
+// ============================================================================
+// Enterprise Security, 3-Tier RBAC, Audit Log & Admin Users Helpers
+// ============================================================================
+
+function sanitizeSheetCell_(val) {
+  if (typeof val !== "string") return val;
+  if (/^[=+\-@\t\r]/.test(val)) return "'" + val;
+  return val;
+}
+
+function timingSafeEqualStr_(a, b) {
+  const s1 = String(a || "");
+  const s2 = String(b || "");
+  if (s1.length !== s2.length) return false;
+  let diff = 0;
+  for (let i = 0; i < s1.length; i++) {
+    diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function sha256Hex_(text) {
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(text || ""),
+    Utilities.Charset.UTF_8
+  );
+  return digest.map(function (b) {
+    return ("0" + ((b + 256) % 256).toString(16)).slice(-2);
+  }).join("");
+}
+
+function hashSecret_(plainText) {
+  const raw = String(plainText === undefined || plainText === null ? "" : plainText);
+  if (!raw) return "";
+  if (raw.indexOf("sha256$") === 0 && raw.split("$").length === 3) return raw;
+  const salt = Utilities.getUuid().replace(/-/g, "").slice(0, 16);
+  const hex = sha256Hex_(salt + ":" + raw);
+  return "sha256$" + salt + "$" + hex;
+}
+
+function verifySecret_(plainText, stored) {
+  const input = String(plainText === undefined || plainText === null ? "" : plainText);
+  const st = String(stored === undefined || stored === null ? "" : stored).replace(/^'/, "").trim();
+  if (!input || !st) return { valid: false, needsUpgrade: false };
+  if (st.indexOf("sha256$") === 0) {
+    const parts = st.split("$");
+    if (parts.length !== 3) return { valid: false, needsUpgrade: false };
+    const hex = sha256Hex_(parts[1] + ":" + input);
+    return { valid: timingSafeEqualStr_(hex, parts[2]), needsUpgrade: false };
+  }
+  return { valid: timingSafeEqualStr_(input, st), needsUpgrade: true };
+}
+
+function withScriptLock_(fn, timeoutMs) {
+  const lock = LockService.getScriptLock();
+  const ok = lock.tryLock(typeof timeoutMs === "number" ? timeoutMs : 10000);
+  if (!ok) {
+    return { status: "error", code: "LOCK_TIMEOUT", message: "ระบบกำลังประมวลผลคำขอจำนวนมาก กรุณาลองใหม่อีกครั้ง" };
+  }
+  try {
+    const res = fn();
+    try { SpreadsheetApp.flush(); } catch (e) {}
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkRateLimit_(bucketKey, maxAttempts, windowSec) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const raw = cache.get("RL_" + bucketKey);
+    if (!raw) return { blocked: false, count: 0 };
+    const count = parseInt(raw, 10) || 0;
+    if (count >= maxAttempts) {
+      return {
+        blocked: true,
+        count: count,
+        message: "ทำรายการผิดพลาดเกินกำหนด กรุณารอ " + Math.ceil((windowSec || 600) / 60) + " นาทีแล้วลองใหม่อีกครั้ง"
+      };
+    }
+    return { blocked: false, count: count };
+  } catch (e) {
+    return { blocked: false, count: 0 };
+  }
+}
+
+function recordFailedAttempt_(bucketKey, windowSec) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const k = "RL_" + bucketKey;
+    const count = (parseInt(cache.get(k) || "0", 10) || 0) + 1;
+    cache.put(k, String(count), windowSec || 600);
+    return count;
+  } catch (e) {
+    return 1;
+  }
+}
+
+function clearRateLimit_(bucketKey) {
+  try {
+    CacheService.getScriptCache().remove("RL_" + bucketKey);
+  } catch (e) {}
+}
+
+function checkAndMarkIdempotency_(scope, clientRequestId) {
+  const reqId = String(clientRequestId || "").trim();
+  if (!reqId) return { duplicate: false, key: "" };
+  const safeKey = "IDEMP_" + sha256Hex_(String(scope || "GLOBAL") + ":" + reqId).slice(0, 32);
+  try {
+    const cache = CacheService.getScriptCache();
+    const existing = cache.get(safeKey);
+    if (existing !== null) {
+      try {
+        return { duplicate: true, key: safeKey, response: JSON.parse(existing) };
+      } catch (e) {
+        return { duplicate: true, key: safeKey, response: { status: "error", message: "คำขอนี้กำลังถูกประมวลผล กรุณารอสักครู่" } };
+      }
+    }
+    cache.put(safeKey, JSON.stringify({ status: "pending" }), 30);
+    return { duplicate: false, key: safeKey };
+  } catch (e) {
+    return { duplicate: false, key: "" };
+  }
+}
+
+function saveIdempotencyResult_(key, resultObj) {
+  if (!key) return;
+  try {
+    const jsonStr = JSON.stringify(resultObj);
+    if (Utilities.newBlob(jsonStr).getBytes().length < 90000) {
+      CacheService.getScriptCache().put(key, jsonStr, 180);
+    }
+  } catch (e) {}
+}
+
+function clearIdempotencyKey_(key) {
+  if (!key) return;
+  try { CacheService.getScriptCache().remove(key); } catch (e) {}
+}
+
+function getLiffUrl_(page) {
+  const liffId = String(PropertiesService.getScriptProperties().getProperty("LIFF_ID") || "2013099942-yViZrXCF").trim();
+  const base = "https://liff.line.me/" + liffId;
+  return page ? (base + "?page=" + encodeURIComponent(page)) : base;
+}
+
+function getLineLoginChannelId_() {
+  const prop = String(PropertiesService.getScriptProperties().getProperty("LINE_LOGIN_CHANNEL_ID") || "").trim();
+  if (prop) return prop;
+  const liffId = String(PropertiesService.getScriptProperties().getProperty("LIFF_ID") || "2013099942-yViZrXCF").trim();
+  return liffId.split("-")[0] || "2013099942";
+}
+
+function verifyLiffIdToken_(params) {
+  const p = params || {};
+  const idToken = String(p.idToken || "").trim();
+  const claimedUid = String(p.userId || p.lineUserId || "").trim();
+  const strict = String(PropertiesService.getScriptProperties().getProperty("STRICT_LIFF_TOKEN") || "false").toLowerCase() === "true";
+
+  if (!idToken) {
+    if (strict) {
+      return { valid: false, status: "error", authError: true, code: "LIFF_TOKEN_REQUIRED", message: "กรุณาเปิดแอปผ่าน LINE เพื่อยืนยันตัวตน (ไม่พบ ID Token)" };
+    }
+    return { valid: true, verified: false, sub: "" };
+  }
+
+  const cacheKey = "LIFF_TOK_" + sha256Hex_(idToken).slice(0, 32);
+  try {
+    const cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && parsed.sub) {
+        if (claimedUid && parsed.sub !== claimedUid) {
+          return { valid: false, status: "error", authError: true, code: "LIFF_UID_MISMATCH", message: "ข้อมูลยืนยันตัวตน LINE ไม่ตรงกัน" };
+        }
+        return { valid: true, verified: true, sub: parsed.sub };
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const res = UrlFetchApp.fetch("https://api.line.me/oauth2/v2.1/verify", {
+      method: "post",
+      payload: {
+        id_token: idToken,
+        client_id: getLineLoginChannelId_()
+      },
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) {
+      return { valid: false, status: "error", authError: true, code: "LIFF_TOKEN_INVALID", message: "เซสชัน LINE หมดอายุหรือไม่ถูกต้อง กรุณาปิดแล้วเปิดแอปใหม่อีกครั้ง" };
+    }
+    const data = JSON.parse(res.getContentText() || "{}");
+    const sub = String(data.sub || "").trim();
+    if (!sub) {
+      return { valid: false, status: "error", authError: true, code: "LIFF_TOKEN_INVALID", message: "ไม่สามารถยืนยันตัวตน LINE ได้" };
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expSec = Number(data.exp || 0);
+    const ttl = expSec > nowSec ? Math.min(300, Math.max(10, expSec - nowSec)) : 300;
+    try {
+      CacheService.getScriptCache().put(cacheKey, JSON.stringify({ sub: sub, exp: expSec }), ttl);
+    } catch (e) {}
+    if (claimedUid && sub !== claimedUid) {
+      return { valid: false, status: "error", authError: true, code: "LIFF_UID_MISMATCH", message: "ข้อมูลยืนยันตัวตน LINE ไม่ตรงกัน" };
+    }
+    return { valid: true, verified: true, sub: sub };
+  } catch (err) {
+    logSystemError_("verifyLiffIdToken_", err);
+    return { valid: false, status: "error", authError: true, code: "LIFF_VERIFY_ERROR", message: "ไม่สามารถตรวจสอบตัวตนกับ LINE ได้ชั่วคราว กรุณาลองใหม่" };
+  }
+}
+
+function getRoleTier_(roleStr) {
+  const r = String(roleStr || "").trim().toLowerCase();
+  if (r === "super admin" || r === "superadmin" || r === "super_admin" || r === "owner") return "SUPER_ADMIN";
+  if (r === "admin" || r === "hr" || r === "hr admin" || r === "hr_admin") return "HR";
+  if (r === "project leader" || r === "leader") return "LEADER";
+  return "EMPLOYEE";
+}
+
+function isEmployeeAdminRole_(roleStr) {
+  const tier = getRoleTier_(roleStr);
+  return tier === "SUPER_ADMIN" || tier === "HR";
+}
+
+function isActiveEmployee_(emp) {
+  if (!emp) return false;
+  const st = String(emp.status || "Active").trim().toLowerCase();
+  return st === "" || st === "active" || st === "ทำงาน";
+}
+
+function getCachedAdminUsers_() {
+  return getCachedSheetData("CACHE_ADMIN_USERS", function () {
+    const sheet = getOrCreateSheet("Admin_Users", ADMIN_USERS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const username = String(rows[i][0] || "").trim();
+      if (!username) continue;
+      list.push({
+        rowIndex: i + 1,
+        username: username,
+        usernameLower: username.toLowerCase(),
+        password: String(rows[i][1] !== undefined && rows[i][1] !== null ? rows[i][1] : "").replace(/^'/, ""),
+        displayName: String(rows[i][2] || username).trim(),
+        role: String(rows[i][3] || "Admin").trim(),
+        status: String(rows[i][4] || "Active").trim()
+      });
+    }
+    return list;
+  }, 180);
+}
+
+function logSystemError_(context, err) {
+  const msg = err && err.message ? String(err.message) : String(err || "Unknown error");
+  const stack = err && err.stack ? String(err.stack).slice(0, 1000) : "";
+  Logger.log("[ERROR] " + context + ": " + msg);
+  try {
+    const sheet = getOrCreateSheet("System_Errors", SYSTEM_ERRORS_HEADERS);
+    const ts = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd HH:mm:ss");
+    sheet.appendRow(["'" + ts, sanitizeSheetCell_(String(context || "").slice(0, 120)), sanitizeSheetCell_(msg.slice(0, 500)), sanitizeSheetCell_(stack)]);
+    if (sheet.getLastRow() > 1005) {
+      sheet.deleteRows(2, sheet.getLastRow() - 501);
+    }
+  } catch (e) {
+    Logger.log("logSystemError_ secondary error: " + e);
+  }
+}
+
+function appendAuditLog_(authOrActor, action, target, beforeVal, afterVal, reason) {
+  try {
+    const sheet = getOrCreateSheet("Audit_Log", AUDIT_LOG_HEADERS);
+    const ts = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd HH:mm:ss");
+    let actor = "System";
+    let actorRole = "System";
+    if (authOrActor && typeof authOrActor === "object") {
+      actor = String(authOrActor.displayName || authOrActor.actor || authOrActor.username || "System").trim();
+      actorRole = String(authOrActor.role || authOrActor.roleTier || "System").trim();
+    } else if (typeof authOrActor === "string" && authOrActor.trim()) {
+      actor = authOrActor.trim();
+    }
+    const fmt = function (v) {
+      if (v === undefined || v === null || v === "") return "";
+      const s = typeof v === "string" ? v : JSON.stringify(v);
+      return sanitizeSheetCell_(s.slice(0, 800));
+    };
+    sheet.appendRow([
+      "'" + ts,
+      sanitizeSheetCell_(actor),
+      sanitizeSheetCell_(actorRole),
+      sanitizeSheetCell_(String(action || "").trim()),
+      sanitizeSheetCell_(String(target || "").trim()),
+      fmt(beforeVal),
+      fmt(afterVal),
+      sanitizeSheetCell_(String(reason || "").trim().slice(0, 500))
+    ]);
+  } catch (e) {
+    Logger.log("appendAuditLog_ error: " + e);
+  }
+}
+
+function hasApprovedWfhToday_(empId, businessDateIso) {
+  const targetEmp = String(empId || "").trim().toUpperCase();
+  const targetDate = String(businessDateIso || "").trim();
+  if (!targetEmp || !targetDate) return false;
+  try {
+    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (String(rows[i][1] || "").trim().toUpperCase() !== targetEmp) continue;
+      const rDate = formatSheetDateISO(rows[i][4]);
+      if (rDate !== targetDate) continue;
+      const reqType = String(rows[i][3] || "").trim();
+      const workType = String(rows[i][6] || "").trim();
+      const status = String(rows[i][8] || "").trim();
+      const isWfhReq = reqType.indexOf("WFH") !== -1 || workType.toUpperCase() === "WFH";
+      if (isWfhReq && (status === "Approved" || status === "อนุมัติ")) {
+        return true;
+      }
+    }
+  } catch (e) {
+    logSystemError_("hasApprovedWfhToday_", e);
+  }
+  return false;
+}
+
+function handleChangeEmployeePin(body) {
+  const userId = String((body && body.userId) || "").trim();
+  const currentPin = String((body && body.currentPin) !== undefined ? body.currentPin : "").trim();
+  const newPin = String((body && body.newPin) !== undefined ? body.newPin : "").trim();
+  if (!userId) return { status: "error", message: "ไม่พบบัญชีผู้ใช้" };
+  if (!/^\d{4,6}$/.test(newPin)) {
+    return { status: "error", message: "รหัส PIN ใหม่ต้องเป็นตัวเลข 4–6 หลักเท่านั้น" };
+  }
+  const rlKey = "PIN_CHG_" + sha256Hex_(userId).slice(0, 20);
+  const rl = checkRateLimit_(rlKey, 5, 600);
+  if (rl.blocked) return { status: "error", message: rl.message };
+
+  return withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || "").trim() === userId) {
+        const empStatus = String(rows[i][10] || "Active").trim().toLowerCase();
+        if (empStatus && empStatus !== "active" && empStatus !== "ทำงาน") {
+          return { status: "error", message: "บัญชีนี้ถูกระงับการใช้งานแล้ว" };
+        }
+        const rawStored = rows[i][5];
+        const storedPin = (rawStored === undefined || rawStored === null || String(rawStored).trim() === "") ? "1234" : String(rawStored).replace(/^'/, "").trim();
+        const check = verifySecret_(currentPin, storedPin);
+        if (!check.valid) {
+          recordFailedAttempt_(rlKey, 600);
+          return { status: "error", message: "รหัส PIN ปัจจุบันไม่ถูกต้อง" };
+        }
+        clearRateLimit_(rlKey);
+        sheet.getRange(i + 1, 6).setValue("'" + hashSecret_(newPin));
+        invalidateCache(["CACHE_EMPLOYEES"]);
+        invalidateUserInfoCache_(userId);
+        appendAuditLog_({ displayName: String(rows[i][2] || rows[i][1]), role: "Employee" }, "CHANGE_PIN", String(rows[i][1]), "", "", "Self-service PIN change");
+        return { status: "success", message: "เปลี่ยนรหัส PIN เรียบร้อยแล้ว" };
+      }
+    }
+    return { status: "error", message: "ไม่พบข้อมูลพนักงาน" };
+  });
+}
+
+function handleResetEmployeePin(body, auth) {
+  const empId = String((body && body.empId) || "").trim().toUpperCase();
+  const newPin = String((body && body.newPin) || "1234").trim();
+  if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงาน" };
+  if (!/^\d{4,6}$/.test(newPin)) {
+    return { status: "error", message: "รหัส PIN ต้องเป็นตัวเลข 4–6 หลักเท่านั้น" };
+  }
+  return withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1] || "").trim().toUpperCase() === empId) {
+        const targetRole = String(rows[i][4] || "Employee").trim();
+        if (getRoleTier_(targetRole) === "SUPER_ADMIN" && (!auth || auth.roleTier !== "SUPER_ADMIN")) {
+          return { status: "error", code: "FORBIDDEN", message: "เฉพาะ Super Admin เท่านั้นที่รีเซ็ต PIN ของ Super Admin ได้" };
+        }
+        sheet.getRange(i + 1, 6).setValue("'" + hashSecret_(newPin));
+        invalidateCache(["CACHE_EMPLOYEES"]);
+        invalidateUserInfoCache_(String(rows[i][0] || "").trim());
+        appendAuditLog_(auth, "RESET_PIN", empId, "", "", String((body && body.reason) || "Admin reset PIN"));
+        return { status: "success", message: "รีเซ็ต PIN ของ " + empId + " เรียบร้อยแล้ว" };
+      }
+    }
+    return { status: "error", message: "ไม่พบรหัสพนักงาน " + empId };
+  });
+}
+
+function handleGetAdminUsers() {
+  const list = getCachedAdminUsers_().map(function (u) {
+    return {
+      username: u.username,
+      displayName: u.displayName,
+      role: u.role,
+      status: u.status,
+      isHashed: String(u.password || "").indexOf("sha256$") === 0
+    };
+  });
+  return { status: "success", adminUsers: list };
+}
+
+function handleSaveAdminUser(body, auth) {
+  const username = String((body && body.username) || "").trim();
+  const originalUsername = String((body && body.originalUsername) || username).trim().toLowerCase();
+  const password = String((body && body.password) !== undefined ? body.password : "");
+  const displayName = String((body && body.displayName) || username).trim();
+  const role = String((body && body.role) || "Admin").trim();
+  const status = String((body && body.status) || "Active").trim() === "Disabled" ? "Disabled" : "Active";
+
+  if (!username || !/^[A-Za-z0-9._@-]{3,40}$/.test(username)) {
+    return { status: "error", message: "ชื่อผู้ใช้ต้องยาว 3–40 ตัวอักษร (ภาษาอังกฤษ/ตัวเลข/._@-)" };
+  }
+  if (!displayName) {
+    return { status: "error", message: "กรุณาระบุชื่อที่แสดง (Display Name)" };
+  }
+  const safeRole = getRoleTier_(role) === "SUPER_ADMIN" ? "Super Admin" : "Admin";
+
+  return withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Admin_Users", ADMIN_USERS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    let targetRow = -1;
+    let activeSuperAdmins = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const u = String(rows[i][0] || "").trim().toLowerCase();
+      if (!u) continue;
+      const rTier = getRoleTier_(rows[i][3]);
+      const rSt = String(rows[i][4] || "Active").trim();
+      if (rTier === "SUPER_ADMIN" && rSt === "Active") activeSuperAdmins++;
+      if (u === originalUsername) targetRow = i + 1;
+      else if (u === username.toLowerCase()) {
+        return { status: "error", message: "ชื่อผู้ใช้ " + username + " ถูกใช้งานแล้ว" };
+      }
+    }
+
+    if (targetRow !== -1) {
+      const exRow = rows[targetRow - 1];
+      const wasActiveSuper = getRoleTier_(exRow[3]) === "SUPER_ADMIN" && String(exRow[4] || "Active").trim() === "Active";
+      const willBeActiveSuper = safeRole === "Super Admin" && status === "Active";
+      if (wasActiveSuper && !willBeActiveSuper && activeSuperAdmins <= 1) {
+        return { status: "error", message: "ไม่สามารถปิดใช้งานหรือลดสิทธิ์ Super Admin คนสุดท้ายได้" };
+      }
+      const existingPassRaw = String(exRow[1] === undefined || exRow[1] === null ? "" : exRow[1]).replace(/^'/, "");
+      const nextPass = password ? ("'" + hashSecret_(password)) : ("'" + existingPassRaw);
+      sheet.getRange(targetRow, 1, 1, 5).setValues([[
+        sanitizeSheetCell_(username),
+        nextPass,
+        sanitizeSheetCell_(displayName),
+        safeRole,
+        status
+      ]]);
+      invalidateCache(["CACHE_ADMIN_USERS"]);
+      appendAuditLog_(auth, "UPDATE_ADMIN_USER", username, { role: exRow[3], status: exRow[4] }, { role: safeRole, status: status, passwordChanged: Boolean(password) }, "");
+      return { status: "success", message: "อัปเดตบัญชีผู้บริหาร " + username + " เรียบร้อยแล้ว" };
+    }
+
+    if (password.length < 6) {
+      return { status: "error", message: "รหัสผ่านสำหรับบัญชีใหม่ต้องยาวอย่างน้อย 6 ตัวอักษร" };
+    }
+    sheet.appendRow([
+      sanitizeSheetCell_(username),
+      "'" + hashSecret_(password),
+      sanitizeSheetCell_(displayName),
+      safeRole,
+      status
+    ]);
+    invalidateCache(["CACHE_ADMIN_USERS"]);
+    appendAuditLog_(auth, "CREATE_ADMIN_USER", username, "", { role: safeRole, status: status }, "");
+    return { status: "success", message: "เพิ่มบัญชีผู้บริหาร " + username + " เรียบร้อยแล้ว" };
+  });
+}
+
+function handleDeleteAdminUser(body, auth) {
+  const targetUser = String((body && body.username) || "").trim().toLowerCase();
+  if (!targetUser) return { status: "error", message: "กรุณาระบุชื่อผู้ใช้ที่ต้องการลบ" };
+  return withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Admin_Users", ADMIN_USERS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    let targetRow = -1;
+    let activeSuperAdmins = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const u = String(rows[i][0] || "").trim().toLowerCase();
+      if (!u) continue;
+      if (getRoleTier_(rows[i][3]) === "SUPER_ADMIN" && String(rows[i][4] || "Active").trim() === "Active") activeSuperAdmins++;
+      if (u === targetUser) targetRow = i + 1;
+    }
+    if (targetRow === -1) return { status: "error", message: "ไม่พบบัญชีผู้ใช้ " + targetUser };
+    const ex = rows[targetRow - 1];
+    if (getRoleTier_(ex[3]) === "SUPER_ADMIN" && String(ex[4] || "Active").trim() === "Active" && activeSuperAdmins <= 1) {
+      return { status: "error", message: "ไม่สามารถลบบัญชี Super Admin คนสุดท้ายได้" };
+    }
+    sheet.deleteRow(targetRow);
+    invalidateCache(["CACHE_ADMIN_USERS"]);
+    appendAuditLog_(auth, "DELETE_ADMIN_USER", String(ex[0]), { role: ex[3], status: ex[4] }, "", String((body && body.reason) || ""));
+    return { status: "success", message: "ลบบัญชีผู้บริหาร " + ex[0] + " เรียบร้อยแล้ว" };
+  });
+}
+
+function handleSaveSystemSettings(body, auth) {
+  const props = PropertiesService.getScriptProperties();
+  const changes = {};
+  if (body.wfhRequireApproval !== undefined) {
+    const val = (body.wfhRequireApproval === true || String(body.wfhRequireApproval).toLowerCase() === "true") ? "true" : "false";
+    props.setProperty("WFH_REQUIRE_APPROVAL", val);
+    changes.WFH_REQUIRE_APPROVAL = val;
+  }
+  if (body.strictLiffToken !== undefined) {
+    const val = (body.strictLiffToken === true || String(body.strictLiffToken).toLowerCase() === "true") ? "true" : "false";
+    props.setProperty("STRICT_LIFF_TOKEN", val);
+    changes.STRICT_LIFF_TOKEN = val;
+  }
+  if (body.webhookSecret !== undefined && String(body.webhookSecret).trim() !== "") {
+    const ws = String(body.webhookSecret).trim();
+    if (ws === "__CLEAR__") {
+      props.deleteProperty("WEBHOOK_SECRET");
+      changes.WEBHOOK_SECRET = "CLEARED";
+    } else if (ws.length >= 8) {
+      props.setProperty("WEBHOOK_SECRET", ws);
+      changes.WEBHOOK_SECRET = "UPDATED";
+    } else {
+      return { status: "error", message: "WEBHOOK_SECRET ต้องยาวอย่างน้อย 8 ตัวอักษร" };
+    }
+  }
+  if (body.kioskApiKey !== undefined && String(body.kioskApiKey).trim() !== "") {
+    const kk = String(body.kioskApiKey).trim();
+    if (kk === "__CLEAR__") {
+      props.deleteProperty("KIOSK_API_KEY");
+      changes.KIOSK_API_KEY = "CLEARED";
+    } else if (kk.length >= 8) {
+      props.setProperty("KIOSK_API_KEY", kk);
+      changes.KIOSK_API_KEY = "UPDATED";
+    } else {
+      return { status: "error", message: "KIOSK_API_KEY ต้องยาวอย่างน้อย 8 ตัวอักษร" };
+    }
+  }
+  if (body.appBaseUrl !== undefined && String(body.appBaseUrl).trim()) {
+    props.setProperty("APP_BASE_URL", String(body.appBaseUrl).trim());
+    changes.APP_BASE_URL = String(body.appBaseUrl).trim();
+  }
+  invalidateCache(["CACHE_SETTINGS", "CACHE_ADMIN_DATA"]);
+  appendAuditLog_(auth, "UPDATE_SYSTEM_SETTINGS", "ScriptProperties", "", changes, "");
+  return {
+    status: "success",
+    message: "บันทึกการตั้งค่าระบบเรียบร้อยแล้ว",
+    changes: changes
+  };
+}
+
+function handleRequestCancelApprovedLeave_(body) {
+  const userId = String((body && body.userId) || "").trim();
+  const leaveId = String((body && body.leaveId) || "").trim();
+  if (!userId || !leaveId) {
+    return { status: "error", message: "ข้อมูลไม่ครบถ้วน (ต้องระบุ userId และ leaveId)" };
+  }
+  const emp = findEmployeeByUserId(userId);
+  if (!emp || !isActiveEmployee_(emp)) {
+    return { status: "error", message: "ไม่พบข้อมูลพนักงานที่ใช้งานอยู่" };
+  }
+  let cancelNotifyPayload = null;
+  const res = withScriptLock_(function () {
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+    const rows = leaveSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || "").trim() === leaveId) {
+        const rowEmpId = String(rows[i][1] || "").trim().toUpperCase();
+        if (rowEmpId !== String(emp.empId || "").trim().toUpperCase()) {
+          return { status: "error", message: "คุณไม่มีสิทธิ์ขอยกเลิกใบลาของพนักงานท่านอื่น" };
+        }
+        const curStatus = String(rows[i][6] || "").trim();
+        if (curStatus !== "Approved" && curStatus !== "อนุมัติ") {
+          return { status: "error", message: "สามารถขอยกเลิกได้เฉพาะใบลาที่อนุมัติแล้วเท่านั้น (สถานะปัจจุบัน: " + curStatus + ")" };
+        }
+        leaveSheet.getRange(i + 1, 7).setValue("CancelRequested");
+        updateUnifiedRequestStatus(leaveId, "CancelRequested");
+        invalidateUserInfoCache_(emp.userId);
+        cancelNotifyPayload = {
+          leaveId: leaveId,
+          empId: emp.empId,
+          name: String(rows[i][2] || emp.name).trim(),
+          nickname: emp.nickname || "",
+          department: emp.department || "Production",
+          leaveType: String(rows[i][3] || "").trim(),
+          startDate: formatSheetDateISO(rows[i][4]),
+          endDate: formatSheetDateISO(rows[i][5])
+        };
+        return {
+          status: "success",
+          message: "ส่งคำขอยกเลิกใบลา #" + leaveId + " ให้หัวหน้าอนุมัติทาง LINE เรียบร้อยแล้ว"
+        };
+      }
+    }
+    return { status: "error", message: "ไม่พบรหัสใบลา " + leaveId };
+  });
+  if (cancelNotifyPayload) {
+    notifyAdminsCancelLeaveRequest(cancelNotifyPayload);
+  }
+  return res;
 }
 
 function jsonResponse(obj) {

@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
   <style>
     .pin-dot {
       width: 16px;
@@ -142,19 +142,21 @@
 
       <div>
         <h2 id="pin-heading" class="ms-heading text-base font-bold text-brand-ink m-0">ยืนยันรหัสผ่านส่วนบุคคล (PIN)</h2>
-        <p class="text-xs text-brand-muted mt-1.5 m-0">ระบุรหัส PIN 4 หลักที่ลงทะเบียนไว้เพื่อเปิดดูสลิปเงินเดือน (ติดต่อ HR หากลืมรหัส)</p>
+        <p class="text-xs text-brand-muted mt-1.5 m-0">ระบุรหัส PIN 4–6 หลัก แล้วกดปุ่มปลดล็อก (ติดต่อ HR หากลืมรหัส)</p>
       </div>
 
       <form id="pin-form" novalidate class="space-y-5">
-        <label for="pin-input" class="sr-only">รหัส PIN 4 หลัก</label>
+        <label for="pin-input" class="sr-only">รหัส PIN 4 ถึง 6 หลัก</label>
         <input id="pin-input" type="password" readonly inputmode="none" autocomplete="off" maxlength="6" class="sr-only" aria-describedby="pin-error">
 
-        <!-- 4-dot visual PIN indicator -->
-        <div id="pin-dots" class="flex items-center justify-center gap-4 py-2" aria-live="polite" aria-label="สถานะการกรอกรหัส PIN">
+        <!-- Dynamic 4–6 dot visual PIN indicator -->
+        <div id="pin-dots" class="flex items-center justify-center gap-3 py-2" aria-live="polite" aria-label="สถานะการกรอกรหัส PIN">
           <span class="pin-dot" data-dot="0"></span>
           <span class="pin-dot" data-dot="1"></span>
           <span class="pin-dot" data-dot="2"></span>
           <span class="pin-dot" data-dot="3"></span>
+          <span class="pin-dot hidden" data-dot="4"></span>
+          <span class="pin-dot hidden" data-dot="5"></span>
         </div>
 
         <p id="pin-error" class="ms-field-error hidden text-center" role="alert"></p>
@@ -320,6 +322,10 @@
           </button>
         </div>
 
+        <button type="button" id="btn-open-change-pin" class="ms-btn ms-btn-ghost ms-btn-sm ms-btn-block text-brand-sub hover:bg-brand-soft">
+          เปลี่ยนรหัส PIN ดูสลิปเงินเดือน
+        </button>
+
         <div id="liff-print-hint" class="hidden rounded-xl bg-brand-surface border border-brand-divider p-3 text-xs text-brand-sub space-y-2">
           <p class="m-0">เบราว์เซอร์ภายในแอป LINE บนมือถือไม่รองรับคำสั่งพิมพ์โดยตรง กรุณาเปิดในเบราว์เซอร์ภายนอกเพื่อบันทึกเป็น PDF ขนาด A4</p>
           <button type="button" id="btn-open-external" class="ms-btn ms-btn-ghost ms-btn-sm text-brand-ink hover:bg-brand-soft px-2">
@@ -331,6 +337,35 @@
     </section>
 
   </main>
+
+  <!-- Change PIN Modal -->
+  <div id="change-pin-modal" class="ms-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="chg-pin-title">
+    <div class="ms-modal max-w-sm">
+      <div class="ms-modal-header flex items-center justify-between gap-2">
+        <h3 id="chg-pin-title" class="ms-modal-title m-0">เปลี่ยนรหัส PIN</h3>
+        <button type="button" id="btn-close-chg-pin" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="change-pin-form" class="space-y-3 mt-2" novalidate>
+        <div class="ms-field">
+          <label for="chg-pin-current" class="ms-label text-xs">รหัส PIN ปัจจุบัน</label>
+          <input type="password" id="chg-pin-current" inputmode="numeric" maxlength="6" autocomplete="current-password" class="ms-input text-center tracking-widest" placeholder="••••" required>
+        </div>
+        <div class="ms-field">
+          <label for="chg-pin-new" class="ms-label text-xs">รหัส PIN ใหม่ (ตัวเลข 4–6 หลัก)</label>
+          <input type="password" id="chg-pin-new" inputmode="numeric" maxlength="6" autocomplete="new-password" class="ms-input text-center tracking-widest" placeholder="4–6 หลัก" required>
+        </div>
+        <div class="ms-field">
+          <label for="chg-pin-confirm" class="ms-label text-xs">ยืนยันรหัส PIN ใหม่</label>
+          <input type="password" id="chg-pin-confirm" inputmode="numeric" maxlength="6" autocomplete="new-password" class="ms-input text-center tracking-widest" placeholder="กรอกซ้ำอีกครั้ง" required>
+        </div>
+        <p id="chg-pin-error" class="ms-field-error hidden text-center" role="alert"></p>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" id="btn-cancel-chg-pin" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-chg-pin" class="ms-btn ms-btn-primary">บันทึกรหัสใหม่</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <footer class="ms-container pb-4 pt-1 text-center text-xs text-brand-muted no-print">
     MESATI Smart HR &bull; สลิปเงินเดือนดิจิทัล (e-Slip)
@@ -351,8 +386,10 @@
       let isSendingLine = false;
       let isAmountHidden = false;
       let pinValue = '';
-      const PIN_AUTO_SUBMIT_LENGTH = 4;
+      const PIN_MIN_LENGTH = 4;
       const PIN_MAX_LENGTH = 6;
+      const AUTO_LOCK_MS = 5 * 60 * 1000;
+      let autoLockTimer = null;
 
       const el = {
         backBtn: document.getElementById('header-back-btn'),
@@ -389,9 +426,29 @@
         btnSendLine: document.getElementById('btn-send-line'),
         btnPrint: document.getElementById('btn-print-slip'),
         btnLock: document.getElementById('btn-lock-slip'),
+        btnOpenChangePin: document.getElementById('btn-open-change-pin'),
+        chgPinModal: document.getElementById('change-pin-modal'),
+        chgPinForm: document.getElementById('change-pin-form'),
+        chgPinCurrent: document.getElementById('chg-pin-current'),
+        chgPinNew: document.getElementById('chg-pin-new'),
+        chgPinConfirm: document.getElementById('chg-pin-confirm'),
+        chgPinError: document.getElementById('chg-pin-error'),
+        btnSubmitChgPin: document.getElementById('btn-submit-chg-pin'),
+        btnCloseChgPin: document.getElementById('btn-close-chg-pin'),
+        btnCancelChgPin: document.getElementById('btn-cancel-chg-pin'),
         liffPrintHint: document.getElementById('liff-print-hint'),
         btnOpenExternal: document.getElementById('btn-open-external')
       };
+
+      function resetAutoLockTimer() {
+        if (autoLockTimer) clearTimeout(autoLockTimer);
+        if (!el.slipSection.classList.contains('hidden')) {
+          autoLockTimer = setTimeout(function () {
+            lockSlip();
+            MesatiUI.showToast('ล็อกหน้าจออัตโนมัติเพื่อความปลอดภัย (ไม่มีการใช้งาน 5 นาที)', 'info', 4000);
+          }, AUTO_LOCK_MS);
+        }
+      }
 
       function mountStaticIcons() {
         el.backBtn.innerHTML = MesatiUI.icon('arrow-left', 'w-5 h-5') + '<span class="sr-only">กลับหน้าหลัก</span>';
@@ -408,7 +465,7 @@
       function enablePinControls() {
         const keys = el.pinKeypad.querySelectorAll('button');
         keys.forEach(function (k) { k.disabled = false; });
-        el.btnVerify.disabled = false;
+        el.btnVerify.disabled = pinValue.length < PIN_MIN_LENGTH;
         el.btnVerify.innerHTML = MesatiUI.icon('lock', 'w-4 h-4') + '<span>ปลดล็อกดูสลิปเงินเดือน</span>';
       }
 
@@ -438,9 +495,15 @@
         el.pinInput.value = pinValue;
         const dots = el.pinDots.querySelectorAll('.pin-dot');
         dots.forEach(function (dot, idx) {
+          if (idx >= 4) {
+            dot.classList.toggle('hidden', pinValue.length <= idx);
+          }
           dot.classList.toggle('is-filled', idx < pinValue.length);
           dot.classList.remove('is-error');
         });
+        if (isSessionReady && !isVerifying) {
+          el.btnVerify.disabled = pinValue.length < PIN_MIN_LENGTH;
+        }
       }
 
       function appendPin(digit) {
@@ -449,14 +512,6 @@
         setPinError('');
         pinValue += String(digit);
         syncPinDots();
-
-        if (pinValue.length === PIN_AUTO_SUBMIT_LENGTH) {
-          setTimeout(function () {
-            if (pinValue.length === PIN_AUTO_SUBMIT_LENGTH && !isVerifying) {
-              verifyPinAndLoadSlip();
-            }
-          }, 120);
-        }
       }
 
       function backspacePin() {
@@ -516,9 +571,9 @@
         const now = new Date();
         const defaultPeriod = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
         const base = Number(slip.baseSalary || 0);
-        const allow = Number(slip.allowance || 0);
+        const allow = Number(slip.allowance || 0) + Number(slip.otBonus || 0) + Number(slip.otherIncome || 0);
         const ssoVal = Number(slip.sso || 0);
-        const taxVal = Number(slip.tax || 0);
+        const taxVal = Number(slip.tax || 0) + Number(slip.lateDeduction || 0) + Number(slip.absentDeduction || 0) + Number(slip.otherDeduction || 0);
         const totalEarn = base + allow;
         const totalDeduct = ssoVal + taxVal;
         const net = slip.netPay !== undefined && slip.netPay !== null ? Number(slip.netPay) : (totalEarn - totalDeduct);
@@ -529,7 +584,7 @@
         el.period.textContent = slip.period || defaultPeriod;
         el.workDays.textContent = slip.workDays ?? 0;
         el.leaveDays.textContent = slip.leaveCount ?? 0;
-        el.payStatus.textContent = slip.paymentStatus || 'โอนเข้าบัญชี';
+        el.payStatus.textContent = slip.paymentStatus || (slip.isDraftEstimate ? 'ประมาณการ (ยังไม่เผยแพร่)' : 'เผยแพร่แล้ว');
 
         el.baseSalary.textContent = formatAmount(base, false);
         el.allowance.textContent = formatAmount(allow, false);
@@ -562,8 +617,8 @@
         if (!isSessionReady || isVerifying) return;
 
         const pin = pinValue.trim();
-        if (!pin) {
-          setPinError('กรุณากรอกรหัส PIN 4 หลัก');
+        if (pin.length < PIN_MIN_LENGTH) {
+          setPinError('กรุณากรอกรหัส PIN อย่างน้อย 4 หลัก');
           MesatiUI.haptic('error');
           triggerPinShake();
           return;
@@ -589,6 +644,7 @@
 
             el.pinSection.classList.add('hidden');
             el.slipSection.classList.remove('hidden');
+            resetAutoLockTimer();
 
             if (window.liff && liff.isInClient()) {
               el.liffPrintHint.classList.remove('hidden');
@@ -599,8 +655,7 @@
             setPinError(data.message || 'รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
             triggerPinShake();
             pinValue = '';
-            el.pinInput.value = '';
-            el.pinDots.querySelectorAll('.pin-dot').forEach(function (d) { d.classList.remove('is-filled'); });
+            syncPinDots();
           }
         } catch (err) {
           MesatiUI.haptic('error');
@@ -608,6 +663,7 @@
         } finally {
           isVerifying = false;
           MesatiUI.setButtonLoading(el.btnVerify, false);
+          if (isSessionReady) el.btnVerify.disabled = pinValue.length < PIN_MIN_LENGTH;
         }
       }
 
@@ -624,27 +680,27 @@
 
         const s = currentSlipData;
         const baseSalary = Number(s.baseSalary || 0);
-        const allowance = Number(s.allowance || 0);
+        const allowance = Number(s.allowance || 0) + Number(s.otBonus || 0) + Number(s.otherIncome || 0);
         const sso = Number(s.sso || 0);
-        const tax = Number(s.tax || 0);
+        const tax = Number(s.tax || 0) + Number(s.lateDeduction || 0) + Number(s.absentDeduction || 0) + Number(s.otherDeduction || 0);
         const netPay = s.netPay !== undefined && s.netPay !== null
           ? Number(s.netPay)
-          : (baseSalary + allowance - sso - tax);
+          : Math.max(0, baseSalary + allowance - sso - tax);
 
         const flexMsg = {
           type: 'flex',
-          altText: '💳 สลิปเงินเดือนดิจิทัล (' + (s.period || '-') + ') - ' + (s.name || ''),
+          altText: '💳 สลิปเงินเดือนดิจิทัล (' + (s.period || '-') + ') - ' + (s.displayName || s.name || ''),
           contents: {
             type: 'bubble',
             header: {
               type: 'box',
               layout: 'vertical',
-              backgroundColor: '#1E1B4B',
+              backgroundColor: '#222222',
               paddingAll: '16px',
               contents: [
-                { type: 'text', text: 'DIGITAL PAYSLIP • e-Slip', color: '#818CF8', size: 'xxs', weight: 'bold' },
-                { type: 'text', text: (s.name || '-') + ' (' + (s.empId || '-') + ')', color: '#FFFFFF', size: 'md', weight: 'bold', margin: 'xs' },
-                { type: 'text', text: 'งวดประจำเดือน ' + (s.period || '-'), color: '#CBD5E1', size: 'xs', margin: 'xxs' }
+                { type: 'text', text: 'MESATI DIGITAL PAYSLIP • e-Slip', color: '#F4B400', size: 'xxs', weight: 'bold' },
+                { type: 'text', text: (s.displayName || s.name || '-') + ' (' + (s.empId || '-') + ')', color: '#FFFFFF', size: 'md', weight: 'bold', margin: 'xs', wrap: true },
+                { type: 'text', text: 'งวดประจำเดือน ' + (s.period || '-'), color: '#E5E7EB', size: 'xs', margin: 'xxs' }
               ]
             },
             body: {
@@ -658,15 +714,15 @@
                   layout: 'horizontal',
                   contents: [
                     { type: 'text', text: 'เงินเดือนพื้นฐาน', size: 'xs', color: '#64748B', flex: 3 },
-                    { type: 'text', text: formatFlexCurrency(baseSalary), size: 'xs', color: '#0F172A', weight: 'bold', align: 'end', flex: 2 }
+                    { type: 'text', text: formatFlexCurrency(baseSalary), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
                   ]
                 },
                 {
                   type: 'box',
                   layout: 'horizontal',
                   contents: [
-                    { type: 'text', text: 'เบี้ยขยัน / OT', size: 'xs', color: '#64748B', flex: 3 },
-                    { type: 'text', text: formatFlexCurrency(allowance), size: 'xs', color: '#0F172A', weight: 'bold', align: 'end', flex: 2 }
+                    { type: 'text', text: 'รายได้อื่น / เบี้ยขยัน / OT', size: 'xs', color: '#64748B', flex: 3 },
+                    { type: 'text', text: formatFlexCurrency(allowance), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
                   ]
                 },
                 {
@@ -681,7 +737,7 @@
                   type: 'box',
                   layout: 'horizontal',
                   contents: [
-                    { type: 'text', text: 'ภาษีหัก ณ ที่จ่าย', size: 'xs', color: '#E11D48', flex: 3 },
+                    { type: 'text', text: 'ภาษี / รายการหักอื่น', size: 'xs', color: '#E11D48', flex: 3 },
                     { type: 'text', text: '-' + formatFlexCurrency(tax), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
                   ]
                 },
@@ -691,8 +747,8 @@
                   layout: 'horizontal',
                   margin: 'md',
                   contents: [
-                    { type: 'text', text: 'รายรับสุทธิ (Net Pay)', size: 'sm', color: '#059669', weight: 'bold', flex: 3 },
-                    { type: 'text', text: formatFlexCurrency(netPay), size: 'sm', color: '#059669', weight: 'bold', align: 'end', flex: 2 }
+                    { type: 'text', text: 'รายรับสุทธิ (Net Pay)', size: 'sm', color: '#047857', weight: 'bold', flex: 3 },
+                    { type: 'text', text: formatFlexCurrency(netPay), size: 'sm', color: '#047857', weight: 'bold', align: 'end', flex: 2 }
                   ]
                 }
               ]
@@ -714,6 +770,7 @@
       }
 
       function lockSlip() {
+        if (autoLockTimer) { clearTimeout(autoLockTimer); autoLockTimer = null; }
         clearPin();
         currentSlipData = null;
         currentSlips = [];
@@ -721,6 +778,67 @@
         updatePrivacyToggleUi();
         el.slipSection.classList.add('hidden');
         el.pinSection.classList.remove('hidden');
+      }
+
+      function openChangePinModal() {
+        el.chgPinCurrent.value = '';
+        el.chgPinNew.value = '';
+        el.chgPinConfirm.value = '';
+        el.chgPinError.classList.add('hidden');
+        el.chgPinError.textContent = '';
+        el.chgPinModal.classList.remove('hidden');
+        el.chgPinCurrent.focus();
+      }
+
+      function closeChangePinModal() {
+        el.chgPinModal.classList.add('hidden');
+      }
+
+      async function handleChangePinSubmit(e) {
+        e.preventDefault();
+        const cur = el.chgPinCurrent.value.trim();
+        const nw = el.chgPinNew.value.trim();
+        const cf = el.chgPinConfirm.value.trim();
+        el.chgPinError.classList.add('hidden');
+        if (!cur) {
+          el.chgPinError.textContent = 'กรุณากรอกรหัส PIN ปัจจุบัน';
+          el.chgPinError.classList.remove('hidden');
+          return;
+        }
+        if (!/^\d{4,6}$/.test(nw)) {
+          el.chgPinError.textContent = 'รหัส PIN ใหม่ต้องเป็นตัวเลข 4–6 หลักเท่านั้น';
+          el.chgPinError.classList.remove('hidden');
+          return;
+        }
+        if (nw !== cf) {
+          el.chgPinError.textContent = 'รหัส PIN ใหม่และการยืนยันไม่ตรงกัน';
+          el.chgPinError.classList.remove('hidden');
+          return;
+        }
+        MesatiUI.setButtonLoading(el.btnSubmitChgPin, true, 'กำลังบันทึก...');
+        try {
+          const data = await MesatiSession.apiPost({
+            action: 'changeEmployeePin',
+            userId: currentUserId,
+            currentPin: cur,
+            newPin: nw
+          });
+          if (data && data.status === 'success') {
+            MesatiUI.haptic('success');
+            MesatiUI.showToast(data.message || 'เปลี่ยนรหัส PIN เรียบร้อยแล้ว', 'success');
+            closeChangePinModal();
+          } else {
+            MesatiUI.haptic('error');
+            el.chgPinError.textContent = (data && data.message) || 'ไม่สามารถเปลี่ยนรหัส PIN ได้';
+            el.chgPinError.classList.remove('hidden');
+          }
+        } catch (err) {
+          MesatiUI.haptic('error');
+          el.chgPinError.textContent = (err && err.message) || 'เกิดข้อผิดพลาดในการเชื่อมต่อ';
+          el.chgPinError.classList.remove('hidden');
+        } finally {
+          MesatiUI.setButtonLoading(el.btnSubmitChgPin, false);
+        }
       }
 
       function handlePrint() {
@@ -741,7 +859,14 @@
       }
 
       function handleDesktopKeydown(e) {
-        if (el.pinSection.classList.contains('hidden')) return;
+        if (el.chgPinModal && !el.chgPinModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') closeChangePinModal();
+          return;
+        }
+        if (el.pinSection.classList.contains('hidden')) {
+          resetAutoLockTimer();
+          return;
+        }
         if (!isSessionReady || isVerifying) return;
         if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -780,10 +905,14 @@
         });
 
         document.addEventListener('keydown', handleDesktopKeydown);
+        ['pointerdown', 'touchstart'].forEach(function (evName) {
+          document.addEventListener(evName, resetAutoLockTimer, { passive: true });
+        });
 
         el.periodSelect.addEventListener('change', function () {
           const idx = Number(el.periodSelect.value);
           if (currentSlips[idx]) renderSlipData(currentSlips[idx]);
+          resetAutoLockTimer();
         });
 
         el.btnPrivacy.addEventListener('click', function () {
@@ -791,14 +920,18 @@
           isAmountHidden = !isAmountHidden;
           updatePrivacyToggleUi();
           if (currentSlipData) renderSlipData(currentSlipData);
+          resetAutoLockTimer();
         });
 
         el.btnSendLine.addEventListener('click', sendSlipToLineChat);
         el.btnPrint.addEventListener('click', handlePrint);
         el.btnLock.addEventListener('click', lockSlip);
         el.btnOpenExternal.addEventListener('click', openInExternalBrowser);
+        el.btnOpenChangePin.addEventListener('click', openChangePinModal);
+        el.btnCloseChgPin.addEventListener('click', closeChangePinModal);
+        el.btnCancelChgPin.addEventListener('click', closeChangePinModal);
+        el.chgPinForm.addEventListener('submit', handleChangePinSubmit);
 
-        // Pre-LIFF Instant Hydration from shared mesati_session_cache
         function applySlipHeader_(emp) {
           if (!emp) return;
           currentEmp = emp;
@@ -833,7 +966,7 @@
           currentUserId = liffUid;
 
           const userInfoRes = await (speculativeUserInfoPromise || MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache }));
-          if (!userInfoRes || userInfoRes.status === 'unregistered' || !userInfoRes.emp) {
+          if (!userInfoRes || userInfoRes.status === 'unregistered' || userInfoRes.status === 'inactive' || !userInfoRes.emp) {
             MesatiSession.clearSessionCache();
             window.location.replace('index.html');
             return;

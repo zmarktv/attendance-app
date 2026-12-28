@@ -137,6 +137,32 @@
     throw lastError;
   }
 
+  function getLiffIdToken_() {
+    try {
+      if (global.liff && typeof global.liff.isLoggedIn === 'function' && global.liff.isLoggedIn() && typeof global.liff.getIDToken === 'function') {
+        return global.liff.getIDToken() || '';
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function genRequestUuid_() {
+    try {
+      if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+        return global.crypto.randomUUID();
+      }
+    } catch (_) {}
+    return 'req-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  const IDEMPOTENT_WRITE_ACTIONS_ = {
+    checkin: true,
+    leaderSelfCheckin: true,
+    submitLeave: true,
+    submitCorrection: true,
+    submitRequest: true
+  };
+
   async function apiGet(params, options) {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
@@ -149,13 +175,19 @@
     const delayMs = typeof opts.delayMs === 'number' ? opts.delayMs : 1500;
 
     const search = new URLSearchParams();
-    if (params && typeof params === 'object') {
-      Object.keys(params).forEach(function (key) {
-        const val = params[key];
-        if (val !== undefined && val !== null && val !== '') {
-          search.append(key, String(val));
-        }
-      });
+    const pObj = params && typeof params === 'object' ? params : {};
+    Object.keys(pObj).forEach(function (key) {
+      const val = pObj[key];
+      if (val !== undefined && val !== null && val !== '') {
+        search.append(key, String(val));
+      }
+    });
+
+    if (!pObj.adminToken && !pObj.idToken && (pObj.userId || pObj.lineUserId)) {
+      const idTok = getLiffIdToken_();
+      if (idTok && (apiUrl.length + search.toString().length + idTok.length) < 1900) {
+        search.append('idToken', idTok);
+      }
     }
 
     const qs = search.toString();
@@ -185,12 +217,21 @@
     const retries = typeof opts.retries === 'number' ? opts.retries : 2;
     const delayMs = typeof opts.delayMs === 'number' ? opts.delayMs : 1500;
 
+    const body = Object.assign({}, payload || {});
+    if (!body.adminToken && !body.idToken && body.action !== 'adminLogin' && body.action !== 'adminLogout') {
+      const idTok = getLiffIdToken_();
+      if (idTok) body.idToken = idTok;
+    }
+    if (body.action && IDEMPOTENT_WRITE_ACTIONS_[body.action] && !body.clientRequestId) {
+      body.clientRequestId = genRequestUuid_();
+    }
+
     // Deliberately omit Content-Type: application/json so GAS Web App avoids CORS preflight
     return fetchWithRetry(
       apiUrl,
       {
         method: 'POST',
-        body: JSON.stringify(payload || {}),
+        body: JSON.stringify(body),
         timeoutMs: timeoutMs,
         onRetry: opts.onRetry,
         silentRetry: opts.silentRetry
@@ -202,6 +243,10 @@
 
   function getDevFallbackUserId() {
     try {
+      const host = String((global.location && global.location.hostname) || '').toLowerCase();
+      if (host !== 'localhost' && host !== '127.0.0.1') {
+        return null;
+      }
       const qs = new URLSearchParams(global.location.search || '');
       const fromUrl = qs.get('devUserId');
       if (fromUrl) return fromUrl;
@@ -338,7 +383,7 @@
     const status = data && data.status ? data.status : (data && data.emp ? 'registered' : 'unregistered');
     const emp = data && data.emp ? data.emp : null;
 
-    if (requireRegistered && (status === 'unregistered' || !emp)) {
+    if (requireRegistered && status !== 'inactive' && (status === 'unregistered' || !emp)) {
       global.location.replace(redirectUrl);
       return {
         userId: userId,
@@ -365,6 +410,8 @@
   }
 
   const SESSION_CACHE_KEY = 'mesati_session_cache';
+  const SESSION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+  const PAGE_CACHE_TTL_MS = 30 * 60 * 1000;         // 30 minutes
 
   function getSessionCache() {
     try {
@@ -372,6 +419,10 @@
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || !parsed.userId || !parsed.emp) return null;
+      if (parsed.updatedAt && (Date.now() - Number(parsed.updatedAt)) > SESSION_CACHE_TTL_MS) {
+        global.localStorage.removeItem(SESSION_CACHE_KEY);
+        return null;
+      }
       return parsed;
     } catch (_) {
       return null;
@@ -405,7 +456,7 @@
       const params = { action: 'getUserInfo', userId: uid };
       if (branch) params.branch = branch;
       const data = await apiGet(params, { silentRetry: true });
-      if (!data || data.status === 'unregistered' || !data.emp) {
+      if (!data || data.status === 'unregistered' || data.status === 'inactive' || !data.emp) {
         clearSessionCache();
         return null;
       }
@@ -414,6 +465,8 @@
         userId: uid,
         pictureUrl: (prev && prev.userId === uid && prev.pictureUrl) ? prev.pictureUrl : '',
         emp: data.emp,
+        wfhRequireApproval: data.wfhRequireApproval,
+        wfhApprovedToday: data.wfhApprovedToday,
         leaveBalance: data.leaveBalance || (prev && prev.leaveBalance) || null,
         stats: data.stats || null,
         geofence: data.geofence || null
@@ -432,6 +485,10 @@
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.updatedAt && (Date.now() - Number(parsed.updatedAt)) > PAGE_CACHE_TTL_MS) {
+        global.localStorage.removeItem('mesati_page_' + ns + '_' + uid);
+        return null;
+      }
       return parsed.data !== undefined ? parsed.data : parsed;
     } catch (_) {
       return null;

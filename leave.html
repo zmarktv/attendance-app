@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -195,6 +195,7 @@
       let currentQuota = null;
       let currentEligibility = {};
       let currentTenure = null;
+      let companyHolidayMap = {};
       let annualAdvanceRule = {
         minAdvanceDays: (window.APP_CONFIG && window.APP_CONFIG.ANNUAL_LEAVE_MIN_ADVANCE_DAYS) || 21,
         minAllowedDateIso: ''
@@ -395,11 +396,18 @@
             return 0;
           }
           const dow = start.getDay();
+          const sIso = el.startDate.value;
+          const holidayName = companyHolidayMap[sIso];
           if (dow === 0 || dow === 6) {
             days = 0;
             el.daysBadge.className = 'ms-badge ms-badge-warning tabular-nums';
             el.daysBadge.textContent = '0 วันทำการ';
             warnings.push('วันที่เลือกตรงกับวันเสาร์-อาทิตย์ (0 วันทำการ) กรุณาเลือกวันทำงานปกติ');
+          } else if (holidayName) {
+            days = 0;
+            el.daysBadge.className = 'ms-badge ms-badge-warning tabular-nums';
+            el.daysBadge.textContent = '0 วันทำการ';
+            warnings.push('วันที่เลือกตรงกับวันหยุดบริษัท (' + holidayName + ') ไม่นับเป็นวันลา');
           } else {
             days = 0.5;
             el.daysBadge.className = 'ms-badge ms-badge-success tabular-nums';
@@ -417,20 +425,31 @@
           }
           const safeEnd = parseLocalIso(el.endDate.value) || start;
           let workDays = 0;
+          let skippedHolidays = [];
           const cur = new Date(start.getTime());
           while (cur <= safeEnd) {
             const dow = cur.getDay();
-            if (dow !== 0 && dow !== 6) workDays++;
+            const curIso = MesatiUI.getLocalIsoDate(cur);
+            if (dow !== 0 && dow !== 6) {
+              if (companyHolidayMap[curIso]) {
+                skippedHolidays.push(companyHolidayMap[curIso]);
+              } else {
+                workDays++;
+              }
+            }
             cur.setDate(cur.getDate() + 1);
           }
           days = workDays;
           if (workDays === 0) {
             el.daysBadge.className = 'ms-badge ms-badge-warning tabular-nums';
             el.daysBadge.textContent = '0 วันทำการ';
-            warnings.push('ช่วงวันที่เลือกตรงกับวันเสาร์-อาทิตย์ทั้งหมด (0 วันทำการ) ระบบไม่นับวันหยุดสุดสัปดาห์เป็นวันลา');
+            warnings.push('ช่วงวันที่เลือกตรงกับวันหยุดสุดสัปดาห์หรือวันหยุดบริษัททั้งหมด (0 วันทำการ)');
           } else {
             el.daysBadge.className = 'ms-badge ms-badge-success tabular-nums';
             el.daysBadge.textContent = workDays + ' วันทำการ';
+            if (skippedHolidays.length > 0) {
+              warnings.push('ระบบไม่นับวันหยุดบริษัท ' + skippedHolidays.length + ' วัน (' + skippedHolidays.join(', ') + ')');
+            }
           }
         }
 
@@ -538,6 +557,7 @@
           const startDisplay = MesatiUI.formatThaiDate(item.startDate);
           const endDisplay = MesatiUI.formatThaiDate(item.endDate);
           const dateRange = item.startDate === item.endDate ? startDisplay : (startDisplay + ' – ' + endDisplay);
+          const metaNote = item.approvedBy ? ('ดำเนินการโดย: ' + item.approvedBy) : '';
 
           return (
             '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex flex-col gap-2.5" data-req-card="' + MesatiUI.escapeHtml(item.leaveId || '') + '">' +
@@ -549,6 +569,8 @@
                   '</div>' +
                   '<p class="text-xs text-brand-sub mt-1 m-0">' + MesatiUI.escapeHtml(dateRange) + '</p>' +
                   (item.reason ? '<p class="text-xs text-brand-muted mt-1 m-0 break-words">' + MesatiUI.escapeHtml(item.reason) + '</p>' : '') +
+                  (item.rejectReason ? '<p class="text-xs text-rose-700 font-medium mt-1 m-0 break-words">เหตุผลไม่อนุมัติ: ' + MesatiUI.escapeHtml(item.rejectReason) + '</p>' : '') +
+                  (metaNote ? '<p class="text-[11px] text-brand-muted mt-1 m-0">' + MesatiUI.escapeHtml(metaNote) + '</p>' : '') +
                 '</div>' +
                 '<div class="shrink-0" data-req-badge>' + badgeHtml + '</div>' +
               '</div>' +
@@ -575,8 +597,9 @@
 
         try {
           const data = await MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId });
-          if (data.status === 'unregistered') {
-            MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
+          if (data.status === 'unregistered' || data.status === 'inactive') {
+            MesatiSession.clearSessionCache();
+            MesatiUI.showToast(data.message || 'กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
             setTimeout(function () { window.location.replace('index.html'); }, 1500);
             return;
           }
@@ -604,9 +627,13 @@
           currentEligibility = data.eligibility || {};
           renderQuotaCards(data.quota || {}, data.baseQuota || null, currentEligibility);
           updateLeaveEligibilityUI();
-          renderLeaveHistory(data.leaves || []);
+          const leavesArr = Array.isArray(data.leaves) ? data.leaves : [];
+          MesatiSession.setPageCache('leaves', currentUserId, leavesArr);
+          renderLeaveHistory(leavesArr);
         } catch (err) {
-          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+          if (showLoadingState || !MesatiSession.getPageCache('leaves', currentUserId)) {
+            renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+          }
         }
       }
 
@@ -627,7 +654,7 @@
         MesatiUI.setButtonLoading(triggerBtn, true, 'กำลังบันทึกข้อมูล...');
         try {
           const payload = isApproved
-            ? { action: 'updateLeaveStatus', leaveId: leaveId, status: 'CancelRequested' }
+            ? { action: 'updateLeaveStatus', userId: currentUserId, leaveId: leaveId, status: 'CancelRequested' }
             : { action: 'cancelRequest', userId: currentUserId, reqId: leaveId };
           const data = await MesatiSession.apiPost(payload);
 
@@ -640,6 +667,12 @@
                 const actionsSlot = card.querySelector('[data-req-actions]');
                 if (badgeSlot) badgeSlot.innerHTML = '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>';
                 if (actionsSlot) actionsSlot.remove();
+              }
+              const cached = MesatiSession.getPageCache('leaves', currentUserId);
+              if (Array.isArray(cached)) {
+                MesatiSession.setPageCache('leaves', currentUserId, cached.map(function (it) {
+                  return it && it.leaveId === leaveId ? Object.assign({}, it, { status: 'Cancelled' }) : it;
+                }));
               }
             }
             MesatiUI.showToast(
@@ -659,91 +692,6 @@
           MesatiUI.haptic('error');
           MesatiUI.showToast('ไม่สามารถเชื่อมต่อเพื่อยกเลิกใบลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
           MesatiUI.setButtonLoading(triggerBtn, false);
-        }
-      }
-
-      async function sendLeaveFlexToChat(leaveInfo) {
-        if (!window.liff || !liff.isInClient()) return;
-
-        const baseUrl = (window.APP_CONFIG && window.APP_CONFIG.APP_BASE_URL) || 'https://zmarktv.github.io/attendance-app';
-        const approveUrl = baseUrl + '/admin.html?quickAction=approve&leaveId=' + encodeURIComponent(leaveInfo.leaveId);
-        const rejectUrl = baseUrl + '/admin.html?quickAction=reject&leaveId=' + encodeURIComponent(leaveInfo.leaveId);
-
-        const flexMsg = {
-          type: 'flex',
-          altText: '📝 คำขออนุมัติ' + leaveInfo.leaveType + ' จาก ' + leaveInfo.name + ' (' + leaveInfo.empId + ')',
-          contents: {
-            type: 'bubble',
-            header: {
-              type: 'box',
-              layout: 'vertical',
-              backgroundColor: '#0F172A',
-              paddingAll: '16px',
-              contents: [
-                { type: 'text', text: 'MESATI LEAVE REQUEST • คำขอลา', color: '#34D399', size: 'xxs', weight: 'bold' },
-                { type: 'text', text: leaveInfo.leaveType + ' (' + leaveInfo.days + ' วัน - ' + leaveInfo.duration + ')', color: '#FFFFFF', size: 'md', weight: 'bold', margin: 'xs' }
-              ]
-            },
-            body: {
-              type: 'box',
-              layout: 'vertical',
-              spacing: 'sm',
-              paddingAll: '16px',
-              contents: [
-                {
-                  type: 'box',
-                  layout: 'baseline',
-                  contents: [
-                    { type: 'text', text: 'พนักงาน', color: '#94A3B8', size: 'xs', flex: 2 },
-                    { type: 'text', text: leaveInfo.name + ' (' + leaveInfo.empId + ')', color: '#1E293B', size: 'xs', weight: 'bold', flex: 5, wrap: true }
-                  ]
-                },
-                {
-                  type: 'box',
-                  layout: 'baseline',
-                  contents: [
-                    { type: 'text', text: 'วันที่ลา', color: '#94A3B8', size: 'xs', flex: 2 },
-                    { type: 'text', text: leaveInfo.startDate + ' ถึง ' + leaveInfo.endDate, color: '#1E293B', size: 'xs', weight: 'bold', flex: 5, wrap: true }
-                  ]
-                },
-                {
-                  type: 'box',
-                  layout: 'baseline',
-                  contents: [
-                    { type: 'text', text: 'เหตุผล', color: '#94A3B8', size: 'xs', flex: 2 },
-                    { type: 'text', text: leaveInfo.reason || '-', color: '#475569', size: 'xs', flex: 5, wrap: true }
-                  ]
-                }
-              ]
-            },
-            footer: {
-              type: 'box',
-              layout: 'horizontal',
-              spacing: 'sm',
-              paddingAll: '12px',
-              contents: [
-                {
-                  type: 'button',
-                  style: 'primary',
-                  color: '#10B981',
-                  height: 'sm',
-                  action: { type: 'uri', label: '✅ อนุมัติทันที', uri: approveUrl }
-                },
-                {
-                  type: 'button',
-                  style: 'secondary',
-                  height: 'sm',
-                  action: { type: 'uri', label: '❌ ไม่อนุมัติ', uri: rejectUrl }
-                }
-              ]
-            }
-          }
-        };
-
-        try {
-          await liff.sendMessages([flexMsg]);
-        } catch (err) {
-          console.warn('liff.sendMessages notice:', err && err.message);
         }
       }
 
@@ -783,7 +731,7 @@
           firstInvalid = firstInvalid || el.endDate;
         }
         if (startDate && days <= 0) {
-          setFieldError(el.startDate, el.startDateError, 'ช่วงวันที่เลือกเป็นวันเสาร์-อาทิตย์ทั้งหมด (0 วันทำการ) กรุณาเลือกวันทำงาน');
+          setFieldError(el.startDate, el.startDateError, 'ช่วงวันที่เลือกเป็นวันหยุดทั้งหมด (0 วันทำการ) กรุณาเลือกวันทำงาน');
           firstInvalid = firstInvalid || el.startDate;
         }
         if (!reasonInput) {
@@ -825,7 +773,6 @@
             el.reason.value = '';
             if (el.specialExceptionCheckbox) el.specialExceptionCheckbox.checked = false;
             clearFieldError(el.reason, el.reasonError);
-            // Optimistic UI prepend + local cache update immediately (don't block on liff.sendMessages)
             const prevLeaves = MesatiSession.getPageCache('leaves', currentUserId) || [];
             const nextLeaves = [{
               leaveId: data.leaveId || '',
@@ -838,21 +785,9 @@
             MesatiSession.setPageCache('leaves', currentUserId, nextLeaves);
             renderLeaveHistory(nextLeaves);
 
-            // Fire LINE chat card + background refresh asynchronously
-            if (window.liff && liff.isInClient() && data.flexMessage) {
-              liff.sendMessages([data.flexMessage]).catch(function () {});
-            } else {
-              sendLeaveFlexToChat({
-                leaveId: data.leaveId || 'LV-NEW',
-                empId: currentEmp.empId,
-                name: currentEmp.name,
-                leaveType: leaveType,
-                duration: duration,
-                startDate: startDate,
-                endDate: endDate,
-                days: days,
-                reason: fullReason
-              }).catch(function () {});
+            // Only send employee-safe receipt card (never Admin Approve/Reject card)
+            if (window.liff && liff.isInClient() && data.employeeFlexMessage) {
+              liff.sendMessages([data.employeeFlexMessage]).catch(function () {});
             }
             loadLeaveData(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
@@ -933,7 +868,20 @@
           }
         });
 
-        // Pre-LIFF Instant Hydration from shared mesati_session_cache + local leave history cache
+        // Pre-fetch holidays in parallel so working-day count excludes company holidays
+        const holidaysPromise = MesatiSession.apiGet({ action: 'getHolidays' }, { silentRetry: true })
+          .then(function (hRes) {
+            if (hRes && Array.isArray(hRes.holidays)) {
+              const map = {};
+              hRes.holidays.forEach(function (h) {
+                if (h && h.date) map[String(h.date).trim()] = String(h.name || 'วันหยุดบริษัท').trim();
+              });
+              companyHolidayMap = map;
+              calculateDays();
+            }
+          })
+          .catch(function () {});
+
         function applyEmpHeader_(emp) {
           if (!emp) return;
           currentEmp = emp;
@@ -961,7 +909,6 @@
           isSessionReady = true;
           setSubmitReadyState();
           hydratedFromCache = true;
-          // Fire getLeaves immediately in parallel with liff.init() (eliminates LIFF waterfall + redundant getUserInfo)
           speculativeLeavesPromise = MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId }, { silentRetry: true }).catch(function () { return null; });
         }
 
@@ -979,10 +926,11 @@
           currentUserId = liffUid;
 
           const leavesRes = await (speculativeLeavesPromise || MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId }, { silentRetry: hydratedFromCache }));
+          void holidaysPromise;
 
-          if (!leavesRes || leavesRes.status === 'unregistered') {
+          if (!leavesRes || leavesRes.status === 'unregistered' || leavesRes.status === 'inactive') {
             MesatiSession.clearSessionCache();
-            MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
+            MesatiUI.showToast((leavesRes && leavesRes.message) || 'กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
             setTimeout(function () { window.location.replace('index.html'); }, 1200);
             return;
           }

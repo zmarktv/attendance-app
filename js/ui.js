@@ -137,6 +137,7 @@
   // before positive substrings (อนุมัติ, เข้างาน).
   const STATUS_RULES = [
     { match: ['rejected', 'ไม่อนุมัติ', 'ปฏิเสธ'], variant: 'danger' },
+    { match: ['cancelrequested', 'ขอยกเลิก', 'รออนุมัติยกเลิก'], variant: 'warning' },
     { match: ['pending', 'รออนุมัติ', 'รอตรวจสอบ'], variant: 'warning' },
     { match: ['cancelled', 'canceled', 'ยกเลิก', 'ยกเลิกแล้ว'], variant: 'neutral' },
     { match: ['missing in', 'ลืมเช็กอิน', 'ขาดเช็กอิน'], variant: 'danger' },

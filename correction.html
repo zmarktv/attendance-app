@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -297,6 +297,8 @@
                     'วันที่ ' + MesatiUI.escapeHtml(dateLabel) + ' &bull; เวลา <strong>' + MesatiUI.escapeHtml(item.targetTime || '-') + '</strong> (' + MesatiUI.escapeHtml(workTypeLabel) + ')' +
                   '</p>' +
                   '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason || '-') + '</p>' +
+                  (item.rejectReason ? '<p class="text-xs text-rose-700 font-medium mt-1 m-0 break-words">เหตุผลไม่อนุมัติ: ' + MesatiUI.escapeHtml(item.rejectReason) + '</p>' : '') +
+                  (item.approvedBy ? '<p class="text-[11px] text-brand-muted mt-1 m-0">ดำเนินการโดย: ' + MesatiUI.escapeHtml(item.approvedBy) + '</p>' : '') +
                 '</div>' +
                 '<div class="shrink-0" data-req-badge>' + badgeHtml + '</div>' +
               '</div>' +
@@ -339,6 +341,12 @@
               if (badgeSlot) badgeSlot.innerHTML = '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>';
               if (actionsSlot) actionsSlot.remove();
             }
+            const cached = MesatiSession.getPageCache('corr', currentUserId);
+            if (Array.isArray(cached)) {
+              MesatiSession.setPageCache('corr', currentUserId, cached.map(function (it) {
+                return it && it.reqId === reqId ? Object.assign({}, it, { status: 'Cancelled' }) : it;
+              }));
+            }
             MesatiUI.showToast(data.message || 'ยกเลิกคำขอเรียบร้อยแล้ว', 'success');
             MesatiSession.refreshSessionCache(currentUserId);
           } else {
@@ -358,8 +366,8 @@
         if (showSkeleton) renderHistorySkeleton();
         try {
           const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId }, { silentRetry: !showSkeleton });
-          if (data.status === 'unregistered') {
-            MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนส่งคำร้อง', 'warning', 3000);
+          if (data.status === 'unregistered' || data.status === 'inactive') {
+            MesatiUI.showToast(data.message || 'กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนส่งคำร้อง', 'warning', 3000);
             setTimeout(function () { window.location.replace('index.html'); }, 1500);
             return;
           }
@@ -374,7 +382,7 @@
           MesatiSession.setPageCache('corr', currentUserId, corrList);
           renderCorrectionHistory(corrList);
         } catch (err) {
-          if (showSkeleton) {
+          if (showSkeleton || !MesatiSession.getPageCache('corr', currentUserId)) {
             renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
           }
         }
@@ -409,11 +417,23 @@
         if (!timeIn) {
           setFieldError(el.corrTime, el.corrTimeError, 'กรุณาระบุเวลาจริง');
           firstInvalid = firstInvalid || el.corrTime;
+        } else if (targetDate === todayStr && reqType !== TYPE_BOTH) {
+          const nowObj = new Date();
+          const nowHm = String(nowObj.getHours()).padStart(2, '0') + ':' + String(nowObj.getMinutes()).padStart(2, '0');
+          if (timeIn > nowHm) {
+            setFieldError(el.corrTime, el.corrTimeError, 'ไม่สามารถระบุเวลาในอนาคตของวันนี้ได้');
+            firstInvalid = firstInvalid || el.corrTime;
+          }
         }
 
-        if (reqType === TYPE_BOTH && !timeOut) {
-          setFieldError(el.corrTimeOut, el.corrTimeOutError, 'กรุณาระบุเวลาออกงานจริง');
-          firstInvalid = firstInvalid || el.corrTimeOut;
+        if (reqType === TYPE_BOTH) {
+          if (!timeOut) {
+            setFieldError(el.corrTimeOut, el.corrTimeOutError, 'กรุณาระบุเวลาออกงานจริง');
+            firstInvalid = firstInvalid || el.corrTimeOut;
+          } else if (timeIn && timeOut <= timeIn) {
+            setFieldError(el.corrTimeOut, el.corrTimeOutError, 'เวลาออกงานต้องมากกว่าเวลาเข้างาน');
+            firstInvalid = firstInvalid || el.corrTimeOut;
+          }
         }
 
         if (!reason) {
@@ -451,7 +471,6 @@
             MesatiUI.showToast(data.message || 'ส่งคำร้องแก้ไขเวลาเรียบร้อยแล้ว', 'success');
             el.corrReason.value = '';
             clearFieldError(el.corrReason, el.corrReasonError);
-            // Optimistic UI prepend + local cache update immediately (don't block on liff.sendMessages)
             const prevList = MesatiSession.getPageCache('corr', currentUserId) || [];
             const nextList = [{
               reqId: data.reqId || '',
@@ -465,12 +484,8 @@
             MesatiSession.setPageCache('corr', currentUserId, nextList);
             renderCorrectionHistory(nextList);
 
-            if (window.liff && liff.isInClient()) {
-              const msgPayload = data.flexMessage ? [data.flexMessage] : [{
-                type: 'text',
-                text: '🛠️ [คำร้องแก้ไขเวลา #' + (data.reqId || '') + ']\nประเภท: ' + reqType + '\nวันที่: ' + targetDate + ' เวลา: ' + targetTime + '\nเหตุผล: ' + reason
-              }];
-              liff.sendMessages(msgPayload).catch(function () {});
+            if (window.liff && liff.isInClient() && data.employeeFlexMessage) {
+              liff.sendMessages([data.employeeFlexMessage]).catch(function () {});
             }
             loadCorrections(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);

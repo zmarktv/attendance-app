@@ -14,12 +14,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
   <style>
     .kiosk-shell {
       min-height: 100dvh;
@@ -180,7 +180,10 @@
   </footer>
 
   <script>
-    const BRANCH = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_BRANCH) ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office';
+    const BRANCH = (new URLSearchParams(window.location.search || '').get('branch') || '').trim()
+      || ((window.APP_CONFIG && window.APP_CONFIG.DEFAULT_BRANCH) ? window.APP_CONFIG.DEFAULT_BRANCH : 'Office');
+    const _branchLabelEl = document.getElementById('branch-label');
+    if (_branchLabelEl && BRANCH !== 'Office') _branchLabelEl.textContent = BRANCH;
     const REFRESH_SECONDS = (window.APP_CONFIG && Number(window.APP_CONFIG.QR_REFRESH_INTERVAL) > 0)
       ? Number(window.APP_CONFIG.QR_REFRESH_INTERVAL)
       : 30;
@@ -338,13 +341,18 @@
 
       try {
         const mode = getCurrentCheckMode();
-        const data = await MesatiSession.apiGet(
-          { action: 'getToken', branch: BRANCH, mode: mode.type },
-          { timeoutMs: 12000, retries: 1 }
-        );
+        const urlParams = new URLSearchParams(window.location.search || '');
+        const kioskKey = urlParams.get('kioskKey') || (window.sessionStorage && sessionStorage.getItem('mesati_kiosk_key')) || '';
+        if (urlParams.get('kioskKey') && window.sessionStorage) {
+          try { sessionStorage.setItem('mesati_kiosk_key', urlParams.get('kioskKey')); } catch (_) {}
+        }
+        const activeLiffId = (window.MesatiSession && MesatiSession.getLiffId()) || LIFF_ID;
+        const reqParams = { action: 'getToken', branch: BRANCH, mode: mode.type };
+        if (kioskKey) reqParams.kioskKey = kioskKey;
+        const data = await MesatiSession.apiGet(reqParams, { timeoutMs: 12000, retries: 1 });
 
         if (data && data.status === 'success' && data.token) {
-          const scanUrl = 'https://liff.line.me/' + LIFF_ID +
+          const scanUrl = 'https://liff.line.me/' + activeLiffId +
             '?token=' + encodeURIComponent(data.token) +
             '&branch=' + encodeURIComponent(BRANCH) +
             '&workType=Office' +
@@ -443,6 +451,10 @@
       }
     });
 
+    window.addEventListener('online', function () {
+      if (hasError && !isFetching) refreshQR();
+    });
+
     // --- Start Kiosk ---
     hydrateIcons();
     initQrInstance();
@@ -451,10 +463,19 @@
     requestWakeLock();
     refreshQR();
 
+    let errorRetryTicks = 0;
     setInterval(updateClockAndMode, 1000);
     setInterval(function () {
-      // Pause countdown during fetch or error to prevent negative retry storm
-      if (isFetching || hasError) return;
+      if (isFetching) return;
+      if (hasError) {
+        errorRetryTicks++;
+        if (errorRetryTicks >= 10) {
+          errorRetryTicks = 0;
+          refreshQR();
+        }
+        return;
+      }
+      errorRetryTicks = 0;
       timeLeft--;
       if (timeLeft <= 0) {
         timeLeft = 0;

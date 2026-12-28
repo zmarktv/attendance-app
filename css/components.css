@@ -1187,6 +1187,7 @@ input[type="datetime-local"].ms-input::-webkit-date-and-time-value {
 }
 
 .ms-modal-backdrop.hidden,
+.ms-sheet-handle.hidden,
 .ms-field.hidden,
 .ms-btn.hidden,
 .ms-badge.hidden:not(.sm\:inline-flex) {

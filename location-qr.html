@@ -16,12 +16,12 @@
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
-  <link rel="stylesheet" href="css/components.css?v=20261228b">
-  <script src="js/config.js?v=20261228b"></script>
-  <script src="js/ui.js?v=20261228b"></script>
-  <script src="js/liff-session.js?v=20261228b"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
+  <link rel="stylesheet" href="css/components.css?v=20261228c">
+  <script src="js/config.js?v=20261228c"></script>
+  <script src="js/ui.js?v=20261228c"></script>
+  <script src="js/liff-session.js?v=20261228c"></script>
   <style>
     .loc-shell {
       min-height: 100dvh;
@@ -645,18 +645,32 @@
           '&projStart=' + encodeURIComponent(data.callTime);
 
         document.getElementById('qr-skeleton').classList.add('hidden');
-        document.getElementById('qrcode').classList.remove('hidden');
+        const qrEl = document.getElementById('qrcode');
+        qrEl.classList.remove('hidden', 'opacity-20', 'blur-sm');
+        const errBanner = document.getElementById('qr-refresh-error');
+        if (errBanner) errBanner.remove();
         qrObj.clear();
         qrObj.makeCode(scanUrl);
+        timeLeft = REFRESH_SECONDS;
 
         if (showToastOnUpdate) {
           MesatiUI.showToast('อัปเดต QR ' + currentMode + ' กองถ่ายเรียบร้อยแล้ว', 'success', 2200);
         }
       } catch (err) {
         console.error('Location QR error:', err);
+        const qrEl = document.getElementById('qrcode');
+        if (qrEl) qrEl.classList.add('opacity-20', 'blur-sm');
+        const card = document.getElementById('qr-present-card');
+        if (card && !document.getElementById('qr-refresh-error')) {
+          const msgDiv = document.createElement('div');
+          msgDiv.id = 'qr-refresh-error';
+          msgDiv.className = 'mt-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium text-center';
+          msgDiv.textContent = 'อัปเดต QR ไม่สำเร็จ (QR เดิมหมดอายุแล้ว) ระบบจะลองใหม่ใน 10 วินาที';
+          qrEl && qrEl.parentNode ? qrEl.parentNode.appendChild(msgDiv) : card.appendChild(msgDiv);
+        }
+        timeLeft = 10;
         MesatiUI.showToast(err.message || 'ไม่สามารถอัปเดต QR ได้', 'error');
       } finally {
-        timeLeft = REFRESH_SECONDS;
         isFetching = false;
         updateCountdownUI();
       }
@@ -816,9 +830,14 @@
             selEl.innerHTML = optsHtml;
             selEl.onchange = function () {
               if (selEl.value === '__CUSTOM__') {
+                selectedProject = null;
+                document.getElementById('qr-present-card').classList.add('hidden');
+                const errBanner = document.getElementById('qr-refresh-error');
+                if (errBanner) errBanner.remove();
                 if (customForm) customForm.classList.remove('hidden');
                 const nameEl = document.getElementById('custom-project-name');
                 if (nameEl) nameEl.focus();
+                renderLeaderSelfButton();
                 return;
               }
               if (customForm) customForm.classList.add('hidden');
@@ -913,7 +932,9 @@
     try {
       applyTheme(localStorage.getItem(STORAGE_KEYS.theme) || 'light');
       const curHour = new Date().getHours();
-      const smartDefaultMode = (curHour >= 15 || curHour < 3) ? 'ออกงาน' : 'เข้างาน';
+      const smartDefaultMode = (typeof window.getAutoQrModeByTime === 'function')
+        ? window.getAutoQrModeByTime(new Date()).type
+        : ((curHour >= 13 && curHour >= 13 && new Date().getMinutes() >= 1) || curHour > 13 || curHour < 3 ? 'ออกงาน' : 'เข้างาน');
       setScanMode(smartDefaultMode, false);
     } catch (_) {
       applyTheme('light');
