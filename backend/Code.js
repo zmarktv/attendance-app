@@ -2415,6 +2415,54 @@ function findEmployeeByEmpId(empId) {
   return null;
 }
 
+function getAnnualLeaveBalance(emp) {
+  const rules = getLeaveRules();
+  const eligInfo = evaluateLeaveEligibility(emp, rules);
+  const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
+  const baseQuota = {
+    "ลากิจ": Number(rules.personalQuota),
+    "ลาป่วย": Number(rules.sickQuota),
+    "ลาพักร้อน": annualBase
+  };
+
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  const currentYear = todayIso.slice(0, 4);
+  const quota = Object.assign({}, baseQuota);
+
+  try {
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+    const rows = leaveSheet.getDataRange().getValues();
+    const targetEmpId = String(emp.empId || "").trim().toUpperCase();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1] || "").trim().toUpperCase() !== targetEmpId) continue;
+      const leaveType = String(rows[i][3] || "").trim();
+      const status = String(rows[i][6] || "").trim();
+      if ((status === "Approved" || status === "อนุมัติ") && quota[leaveType] !== undefined) {
+        const startDate = formatSheetDateISO(rows[i][4]);
+        const endDate = formatSheetDateISO(rows[i][5]);
+        const reason = String(rows[i][7] || "").trim();
+        const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
+        const workDaysInYr = countWorkingDaysInYear(startDate, endDate, currentYear);
+        const days = isHalfDay ? (workDaysInYr > 0 ? 0.5 : 0) : workDaysInYr;
+        quota[leaveType] = Math.max(0, quota[leaveType] - days);
+      }
+    }
+  } catch (e) {}
+
+  return {
+    personal: quota["ลากิจ"],
+    sick: quota["ลาป่วย"],
+    annual: quota["ลาพักร้อน"],
+    personalBase: baseQuota["ลากิจ"],
+    sickBase: baseQuota["ลาป่วย"],
+    annualBase: baseQuota["ลาพักร้อน"],
+    quota: quota,
+    baseQuota: baseQuota,
+    eligibility: eligInfo.eligibility,
+    tenure: eligInfo.tenure
+  };
+}
+
 function handleGetUserInfo(userId, branch) {
   const geofence = getBranchGeofence(branch);
   const emp = findEmployeeByUserId(userId);
@@ -2423,7 +2471,7 @@ function handleGetUserInfo(userId, branch) {
   }
 
   const stats = getEmployeeMonthlyStats(emp.empId);
-  const tenure = calculateEmployeeTenure(emp.startDate);
+  const leaveBal = getAnnualLeaveBalance(emp);
   return {
     status: "success",
     emp: {
@@ -2435,7 +2483,18 @@ function handleGetUserInfo(userId, branch) {
       department: emp.department,
       startDate: emp.startDate,
       empStatus: emp.status,
-      tenure: tenure
+      tenure: leaveBal.tenure
+    },
+    leaveBalance: {
+      personal: leaveBal.personal,
+      sick: leaveBal.sick,
+      annual: leaveBal.annual,
+      personalBase: leaveBal.personalBase,
+      sickBase: leaveBal.sickBase,
+      annualBase: leaveBal.annualBase,
+      quota: leaveBal.quota,
+      baseQuota: leaveBal.baseQuota,
+      eligibility: leaveBal.eligibility
     },
     stats: stats,
     geofence: geofence

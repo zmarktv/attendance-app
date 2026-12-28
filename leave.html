@@ -645,6 +645,7 @@
               'success'
             );
             await loadLeaveData(false);
+            MesatiSession.refreshSessionCache(currentUserId);
           } else {
             MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ไม่สามารถยกเลิกใบลาได้', 'error');
@@ -839,6 +840,7 @@
             if (el.specialExceptionCheckbox) el.specialExceptionCheckbox.checked = false;
             clearFieldError(el.reason, el.reasonError);
             await loadLeaveData(false);
+            MesatiSession.refreshSessionCache(currentUserId);
           } else {
             MesatiUI.haptic('error');
             MesatiUI.showToast(data.message || 'ไม่สามารถส่งใบลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
@@ -916,30 +918,111 @@
           }
         });
 
+        // Pre-LIFF Instant Hydration from shared mesati_session_cache
+        function applyEmpHeader_(emp) {
+          if (!emp) return;
+          currentEmp = emp;
+          el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
+          el.empBadge.textContent = (emp.empId || 'พนักงาน') + (emp.department ? (' · ' + emp.department) : '');
+          const empDisp = emp.displayName || (emp.nickname ? (emp.name + ' (' + emp.nickname + ')') : emp.name);
+          el.empSub.textContent = 'พนักงาน: ' + (empDisp || '-');
+        }
+
+        const preCache = MesatiSession.getSessionCache();
+        let hydratedFromCache = false;
+        if (preCache && preCache.userId && preCache.emp) {
+          currentUserId = preCache.userId;
+          applyEmpHeader_(preCache.emp);
+          if (preCache.leaveBalance && preCache.leaveBalance.quota) {
+            currentEligibility = preCache.leaveBalance.eligibility || {};
+            renderQuotaCards(preCache.leaveBalance.quota, preCache.leaveBalance.baseQuota || null, currentEligibility);
+            updateLeaveEligibilityUI();
+          }
+          isSessionReady = true;
+          setSubmitReadyState();
+          hydratedFromCache = true;
+        }
+
         try {
-          const session = await MesatiSession.init({ requireRegistered: true });
+          const session = await MesatiSession.init({ fetchUserInfo: false, loginIfNeeded: true });
           if (session.redirecting) return;
 
-          currentUserId = session.userId || '';
-          if (session.emp) {
-            currentEmp = session.emp;
-            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
-            el.empBadge.textContent = (session.emp.empId || 'พนักงาน') + (session.emp.department ? (' · ' + session.emp.department) : '');
-            const empDisp = session.emp.displayName || (session.emp.nickname ? (session.emp.name + ' (' + session.emp.nickname + ')') : session.emp.name);
-            el.empSub.textContent = 'พนักงาน: ' + (empDisp || '-');
+          const liffUid = session.userId || '';
+          if (preCache && liffUid && preCache.userId !== liffUid) {
+            MesatiSession.clearSessionCache();
+            hydratedFromCache = false;
+          }
+          currentUserId = liffUid;
+
+          // Fetch userInfo and leaves in parallel (eliminating sequential waterfall)
+          const results = await Promise.all([
+            MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache }),
+            MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId }, { silentRetry: hydratedFromCache })
+          ]);
+
+          const userInfoRes = results[0];
+          const leavesRes = results[1];
+
+          if ((userInfoRes && userInfoRes.status === 'unregistered') || (leavesRes && leavesRes.status === 'unregistered')) {
+            MesatiSession.clearSessionCache();
+            MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
+            setTimeout(function () { window.location.replace('index.html'); }, 1200);
+            return;
+          }
+
+          const freshEmp = (leavesRes && leavesRes.emp) || (userInfoRes && userInfoRes.emp) || null;
+          if (freshEmp) applyEmpHeader_(freshEmp);
+
+          if (leavesRes && leavesRes.tenure && leavesRes.tenure.label) {
+            currentTenure = leavesRes.tenure;
+            el.tenureLabel.textContent = leavesRes.tenure.label;
+            el.tenureBanner.classList.remove('hidden');
+          } else {
+            currentTenure = null;
+            el.tenureBanner.classList.add('hidden');
+          }
+
+          if (leavesRes && leavesRes.annualAdvanceRule) {
+            annualAdvanceRule = leavesRes.annualAdvanceRule;
+          }
+          currentEligibility = (leavesRes && leavesRes.eligibility) || (userInfoRes && userInfoRes.leaveBalance && userInfoRes.leaveBalance.eligibility) || {};
+          const freshQuota = (leavesRes && leavesRes.quota) || (userInfoRes && userInfoRes.leaveBalance && userInfoRes.leaveBalance.quota) || {};
+          const freshBaseQuota = (leavesRes && leavesRes.baseQuota) || (userInfoRes && userInfoRes.leaveBalance && userInfoRes.leaveBalance.baseQuota) || null;
+          renderQuotaCards(freshQuota, freshBaseQuota, currentEligibility);
+          updateLeaveEligibilityUI();
+          renderLeaveHistory((leavesRes && leavesRes.leaves) || []);
+
+          // Update shared cross-page cache
+          if (freshEmp) {
+            MesatiSession.saveSessionCache({
+              userId: currentUserId,
+              pictureUrl: (session.profile && session.profile.pictureUrl) || (preCache && preCache.pictureUrl) || '',
+              emp: freshEmp,
+              leaveBalance: (userInfoRes && userInfoRes.leaveBalance) || {
+                personal: freshQuota['ลากิจ'],
+                sick: freshQuota['ลาป่วย'],
+                annual: freshQuota['ลาพักร้อน'],
+                quota: freshQuota,
+                baseQuota: freshBaseQuota,
+                eligibility: currentEligibility
+              },
+              stats: (userInfoRes && userInfoRes.stats) || (preCache && preCache.stats) || null,
+              geofence: (userInfoRes && userInfoRes.geofence) || (preCache && preCache.geofence) || null
+            });
           }
 
           isSessionReady = true;
           setSubmitReadyState();
-          await loadLeaveData(false);
         } catch (err) {
-          el.empSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
-          el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
-          el.empBadge.textContent = 'ออฟไลน์';
-          el.submitBtn.disabled = true;
-          el.submitBtn.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
-          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้');
-          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+          if (!hydratedFromCache) {
+            el.empSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
+            el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
+            el.empBadge.textContent = 'ออฟไลน์';
+            el.submitBtn.disabled = true;
+            el.submitBtn.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
+            renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้');
+            MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+          }
         }
       }
 

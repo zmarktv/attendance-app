@@ -794,30 +794,65 @@
         el.btnLock.addEventListener('click', lockSlip);
         el.btnOpenExternal.addEventListener('click', openInExternalBrowser);
 
+        // Pre-LIFF Instant Hydration from shared mesati_session_cache
+        function applySlipHeader_(emp) {
+          if (!emp) return;
+          currentEmp = emp;
+          el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
+          el.empBadge.textContent = (emp.empId || 'พนักงาน') + (emp.department ? (' · ' + emp.department) : '');
+          const empDisp = emp.displayName || (emp.nickname ? (emp.name + ' (' + emp.nickname + ')') : emp.name);
+          el.userSub.textContent = 'พนักงาน: ' + (empDisp || '-');
+        }
+
+        const preCache = MesatiSession.getSessionCache();
+        let hydratedFromCache = false;
+        if (preCache && preCache.userId && preCache.emp) {
+          currentUserId = preCache.userId;
+          applySlipHeader_(preCache.emp);
+          isSessionReady = true;
+          enablePinControls();
+          hydratedFromCache = true;
+        }
+
         try {
-          const session = await MesatiSession.init({ requireRegistered: true });
+          const session = await MesatiSession.init({ fetchUserInfo: false, loginIfNeeded: true });
           if (session.redirecting) return;
 
-          currentUserId = session.userId || '';
-          if (session.emp) {
-            currentEmp = session.emp;
-            el.empBadge.className = 'ms-badge ms-badge-brand shrink-0 tabular-nums max-w-[155px] sm:max-w-[220px] truncate';
-            el.empBadge.textContent = (session.emp.empId || 'พนักงาน') + (session.emp.department ? (' · ' + session.emp.department) : '');
-            const empDisp = session.emp.displayName || (session.emp.nickname ? (session.emp.name + ' (' + session.emp.nickname + ')') : session.emp.name);
-            el.userSub.textContent = 'พนักงาน: ' + (empDisp || '-');
-          } else if (session.profile && session.profile.displayName) {
-            el.userSub.textContent = 'บัญชี LINE: ' + session.profile.displayName;
+          const liffUid = session.userId || '';
+          if (preCache && liffUid && preCache.userId !== liffUid) {
+            MesatiSession.clearSessionCache();
+            hydratedFromCache = false;
           }
+          currentUserId = liffUid;
+
+          const userInfoRes = await MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache });
+          if (!userInfoRes || userInfoRes.status === 'unregistered' || !userInfoRes.emp) {
+            MesatiSession.clearSessionCache();
+            window.location.replace('index.html');
+            return;
+          }
+
+          applySlipHeader_(userInfoRes.emp);
+          MesatiSession.saveSessionCache({
+            userId: currentUserId,
+            pictureUrl: (session.profile && session.profile.pictureUrl) || (preCache && preCache.pictureUrl) || '',
+            emp: userInfoRes.emp,
+            leaveBalance: userInfoRes.leaveBalance || (preCache && preCache.leaveBalance) || null,
+            stats: userInfoRes.stats || null,
+            geofence: userInfoRes.geofence || null
+          });
 
           isSessionReady = true;
           enablePinControls();
         } catch (err) {
-          el.userSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
-          el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
-          el.empBadge.textContent = 'ออฟไลน์';
-          el.btnVerify.disabled = true;
-          el.btnVerify.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
-          MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+          if (!hydratedFromCache) {
+            el.userSub.textContent = 'ไม่สามารถเชื่อมต่อระบบได้';
+            el.empBadge.className = 'ms-badge ms-badge-danger shrink-0';
+            el.empBadge.textContent = 'ออฟไลน์';
+            el.btnVerify.disabled = true;
+            el.btnVerify.textContent = 'ไม่สามารถใช้งานได้ชั่วคราว';
+            MesatiUI.showToast(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้', 'error', 6000);
+          }
         }
       }
 

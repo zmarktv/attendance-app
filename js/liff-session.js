@@ -364,6 +364,65 @@
     };
   }
 
+  const SESSION_CACHE_KEY = 'mesati_session_cache';
+
+  function getSessionCache() {
+    try {
+      const raw = global.localStorage ? global.localStorage.getItem(SESSION_CACHE_KEY) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || !parsed.userId || !parsed.emp) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveSessionCache(patch) {
+    if (!patch || typeof patch !== 'object') return null;
+    try {
+      const prev = getSessionCache() || {};
+      const merged = Object.assign({}, prev, patch, { updatedAt: Date.now() });
+      if (merged.userId && merged.emp && global.localStorage) {
+        global.localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(merged));
+      }
+      return merged;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearSessionCache() {
+    try {
+      if (global.localStorage) global.localStorage.removeItem(SESSION_CACHE_KEY);
+    } catch (_) {}
+  }
+
+  async function refreshSessionCache(userId, branch) {
+    const uid = String(userId || '').trim();
+    if (!uid) return null;
+    try {
+      const params = { action: 'getUserInfo', userId: uid };
+      if (branch) params.branch = branch;
+      const data = await apiGet(params, { silentRetry: true });
+      if (!data || data.status === 'unregistered' || !data.emp) {
+        clearSessionCache();
+        return null;
+      }
+      const prev = getSessionCache();
+      return saveSessionCache({
+        userId: uid,
+        pictureUrl: (prev && prev.userId === uid && prev.pictureUrl) ? prev.pictureUrl : '',
+        emp: data.emp,
+        leaveBalance: data.leaveBalance || (prev && prev.leaveBalance) || null,
+        stats: data.stats || null,
+        geofence: data.geofence || null
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   global.fetchWithRetry = fetchWithRetry;
   global.MesatiSession = {
     init: init,
@@ -371,6 +430,10 @@
     apiGet: apiGet,
     apiPost: apiPost,
     getApiUrl: getApiUrl,
-    getLiffId: getLiffId
+    getLiffId: getLiffId,
+    getSessionCache: getSessionCache,
+    saveSessionCache: saveSessionCache,
+    clearSessionCache: clearSessionCache,
+    refreshSessionCache: refreshSessionCache
   };
 })(window);
