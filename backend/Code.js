@@ -3826,8 +3826,12 @@ function generateUniqueRequestId(prefix, empId) {
 /**
  * บันทึกหรืออัปเดตคำขอลงในชีต `Requests` (ReqID | UserID | EmpID | EmpName | Type | Detail | Status)
  */
-function upsertUnifiedRequestRow(reqId, userId, empId, empName, type, detail, status) {
+function upsertUnifiedRequestRow(reqId, userId, empId, empName, type, detail, status, isNew) {
   const reqSheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status"]);
+  if (isNew) {
+    reqSheet.appendRow([reqId, userId || "", empId || "", empName || "", type || "", detail || "", status || "Pending"]);
+    return;
+  }
   const rows = reqSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === String(reqId).trim()) {
@@ -3841,11 +3845,13 @@ function upsertUnifiedRequestRow(reqId, userId, empId, empName, type, detail, st
 function updateUnifiedRequestStatus(reqId, newStatus, approvedBy) {
   const reqSheet = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status", "Approved_By"]);
   const rows = reqSheet.getDataRange().getValues();
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === String(reqId).trim()) {
-      reqSheet.getRange(i + 1, 7).setValue(newStatus);
+  const targetId = String(reqId).trim();
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (String(rows[i][0]).trim() === targetId) {
       if (approvedBy) {
-        reqSheet.getRange(i + 1, 8).setValue(String(approvedBy).trim());
+        reqSheet.getRange(i + 1, 7, 1, 2).setValues([[newStatus, String(approvedBy).trim()]]);
+      } else {
+        reqSheet.getRange(i + 1, 7).setValue(newStatus);
       }
       return {
         reqId: String(rows[i][0]).trim(),
@@ -3953,7 +3959,7 @@ function handleSubmitCorrection(body) {
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
     sheet.appendRow([reqId, emp.empId, emp.name, reqType, "'" + targetDate, "'" + targetTime, workType, reason, "Pending", nowStr]);
     const detailText = targetDate + " เวลา " + targetTime + " น. (" + workType + ") — " + (reason || "-");
-    upsertUnifiedRequestRow(reqId, emp.userId, emp.empId, emp.name, reqType, detailText, "Pending");
+    upsertUnifiedRequestRow(reqId, emp.userId, emp.empId, emp.name, reqType, detailText, "Pending", true);
   } finally {
     lock.releaseLock();
   }
@@ -4430,7 +4436,7 @@ function handleSubmitLeave(body) {
     leaveId = generateUniqueRequestId("LV", emp.empId);
     leaveSheet.appendRow([leaveId, emp.empId, emp.name, leaveType, "'" + startDate, "'" + endDate, "Pending", reason]);
     const detailText = formatThaiFullDate(startDate, endDate) + " (" + days + " วัน) — " + (reason || "-");
-    upsertUnifiedRequestRow(leaveId, emp.userId, emp.empId, emp.name, leaveType, detailText, "Pending");
+    upsertUnifiedRequestRow(leaveId, emp.userId, emp.empId, emp.name, leaveType, detailText, "Pending", true);
   } finally {
     lock.releaseLock();
   }

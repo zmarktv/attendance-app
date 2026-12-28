@@ -553,13 +553,10 @@
 
           if (data.status === 'success') {
             MesatiUI.haptic('success');
-            if (window.liff && liff.isInClient() && data.flexMessage) {
-              try { await liff.sendMessages([data.flexMessage]); } catch (_) {}
-            }
             MesatiUI.showToast('ส่งคำร้องขอ WFH วันที่ ' + MesatiUI.formatThaiDate(targetDate) + ' เรียบร้อยแล้ว', 'success');
             el.wfhReason.value = '';
             clearFieldError(el.wfhReason, el.wfhReasonError);
-            // Optimistic UI prepend + cache update
+            // Optimistic UI prepend + cache update immediately (don't block on liff.sendMessages)
             const prevList = MesatiSession.getPageCache('wfh', currentUserId) || [];
             const nextList = [{
               reqId: data.reqId || '',
@@ -572,6 +569,10 @@
             }].concat(Array.isArray(prevList) ? prevList : []);
             MesatiSession.setPageCache('wfh', currentUserId, nextList);
             renderWfhHistory(nextList);
+
+            if (window.liff && liff.isInClient() && data.flexMessage) {
+              liff.sendMessages([data.flexMessage]).catch(function () {});
+            }
             loadWfhHistory(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
           } else {

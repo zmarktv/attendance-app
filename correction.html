@@ -448,22 +448,10 @@
 
           if (data.status === 'success') {
             MesatiUI.haptic('success');
-            if (window.liff && liff.isInClient()) {
-              try {
-                if (data.flexMessage) {
-                  await liff.sendMessages([data.flexMessage]);
-                } else {
-                  await liff.sendMessages([{
-                    type: 'text',
-                    text: '🛠️ [คำร้องแก้ไขเวลา #' + (data.reqId || '') + ']\nประเภท: ' + reqType + '\nวันที่: ' + targetDate + ' เวลา: ' + targetTime + '\nเหตุผล: ' + reason
-                  }]);
-                }
-              } catch (_) {}
-            }
             MesatiUI.showToast(data.message || 'ส่งคำร้องแก้ไขเวลาเรียบร้อยแล้ว', 'success');
             el.corrReason.value = '';
             clearFieldError(el.corrReason, el.corrReasonError);
-            // Optimistic UI prepend + local cache update
+            // Optimistic UI prepend + local cache update immediately (don't block on liff.sendMessages)
             const prevList = MesatiSession.getPageCache('corr', currentUserId) || [];
             const nextList = [{
               reqId: data.reqId || '',
@@ -476,6 +464,14 @@
             }].concat(Array.isArray(prevList) ? prevList : []);
             MesatiSession.setPageCache('corr', currentUserId, nextList);
             renderCorrectionHistory(nextList);
+
+            if (window.liff && liff.isInClient()) {
+              const msgPayload = data.flexMessage ? [data.flexMessage] : [{
+                type: 'text',
+                text: '🛠️ [คำร้องแก้ไขเวลา #' + (data.reqId || '') + ']\nประเภท: ' + reqType + '\nวันที่: ' + targetDate + ' เวลา: ' + targetTime + '\nเหตุผล: ' + reason
+              }];
+              liff.sendMessages(msgPayload).catch(function () {});
+            }
             loadCorrections(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
           } else {

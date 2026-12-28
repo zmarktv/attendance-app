@@ -821,29 +821,11 @@
 
           if (data.status === 'success') {
             MesatiUI.haptic('success');
-            if (window.liff && liff.isInClient() && data.flexMessage) {
-              try {
-                await liff.sendMessages([data.flexMessage]);
-              } catch (_) {}
-            } else {
-              await sendLeaveFlexToChat({
-                leaveId: data.leaveId || 'LV-NEW',
-                empId: currentEmp.empId,
-                name: currentEmp.name,
-                leaveType: leaveType,
-                duration: duration,
-                startDate: startDate,
-                endDate: endDate,
-                days: days,
-                reason: fullReason
-              });
-            }
-
             MesatiUI.showToast(data.message || 'ส่งใบลาเรียบร้อยแล้ว รอหัวหน้างาน / HR อนุมัติ', 'success');
             el.reason.value = '';
             if (el.specialExceptionCheckbox) el.specialExceptionCheckbox.checked = false;
             clearFieldError(el.reason, el.reasonError);
-            // Optimistic UI prepend + local cache update
+            // Optimistic UI prepend + local cache update immediately (don't block on liff.sendMessages)
             const prevLeaves = MesatiSession.getPageCache('leaves', currentUserId) || [];
             const nextLeaves = [{
               leaveId: data.leaveId || '',
@@ -855,6 +837,23 @@
             }].concat(Array.isArray(prevLeaves) ? prevLeaves : []);
             MesatiSession.setPageCache('leaves', currentUserId, nextLeaves);
             renderLeaveHistory(nextLeaves);
+
+            // Fire LINE chat card + background refresh asynchronously
+            if (window.liff && liff.isInClient() && data.flexMessage) {
+              liff.sendMessages([data.flexMessage]).catch(function () {});
+            } else {
+              sendLeaveFlexToChat({
+                leaveId: data.leaveId || 'LV-NEW',
+                empId: currentEmp.empId,
+                name: currentEmp.name,
+                leaveType: leaveType,
+                duration: duration,
+                startDate: startDate,
+                endDate: endDate,
+                days: days,
+                reason: fullReason
+              }).catch(function () {});
+            }
             loadLeaveData(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
           } else {
