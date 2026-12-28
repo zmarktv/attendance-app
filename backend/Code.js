@@ -150,63 +150,90 @@ function setupSheets() {
  * ตั้งเวลา Trigger แจ้งเตือนลืมเช็กอิน (13:01:00 น.) และลืมเช็กเอาต์ (21:00:00 น.) อัตโนมัติแม่นยำรายนาที (Section 6.1 & 6.3)
  */
 function setupDailyTriggers() {
+  const legacyNames = [
+    "cronCheckMissingCheckins1301",
+    "cronCheckMissingCheckouts2100",
+    "cronCheckMissingCheckIn",
+    "cronCheckMissingCheckOut",
+    "cronCheckExactSchedule",
+    "cronRun1301Reminder",
+    "cronRun2100Reminder",
+    "autoBackupSpreadsheet"
+  ];
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) {
-    const fn = t.getHandlerFunction();
-    if (
-      fn === "cronCheckMissingCheckins1301" ||
-      fn === "cronCheckMissingCheckouts2100" ||
-      fn === "cronCheckMissingCheckIn" ||
-      fn === "cronCheckMissingCheckOut" ||
-      fn === "cronCheckExactSchedule"
-    ) {
+    if (legacyNames.indexOf(t.getHandlerFunction()) !== -1) {
       ScriptApp.deleteTrigger(t);
     }
   });
 
-  ScriptApp.newTrigger("cronCheckExactSchedule")
+  ScriptApp.newTrigger("cronRun1301Reminder")
     .timeBased()
-    .everyMinutes(1)
+    .everyDays(1)
+    .atHour(13)
+    .nearMinute(1)
+    .create();
+
+  ScriptApp.newTrigger("cronRun2100Reminder")
+    .timeBased()
+    .everyDays(1)
+    .atHour(21)
+    .nearMinute(0)
+    .create();
+
+  ScriptApp.newTrigger("autoBackupSpreadsheet")
+    .timeBased()
+    .onMonthDay(1)
+    .atHour(3)
     .create();
 }
 
-function cronCheckExactSchedule() {
-  const now = new Date();
-  const hhmm = Utilities.formatDate(now, TIMEZONE, "HH:mm");
-  const todayIso = Utilities.formatDate(now, TIMEZONE, "yyyy-MM-dd");
+function cronRun1301Reminder() {
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const props = PropertiesService.getScriptProperties();
-
-  // แจ้งเตือนลืม Check-in ตรงเวลา 13:01 น. (ส่งวันละ 1 ครั้ง)
-  if (hhmm >= "13:01" && hhmm <= "13:10") {
-    if (props.getProperty("LAST_REMIND_1301_DATE") !== todayIso) {
+  if (props.getProperty("LAST_REMIND_1301_DATE") === todayIso) return { status: "skipped", reason: "already_sent" };
+  const res = handleSendMissingCheckinReminders();
+  if (res && res.status === "success") {
+    withScriptLock_(function () {
       props.setProperty("LAST_REMIND_1301_DATE", todayIso);
-      handleSendMissingCheckinReminders();
-    }
+    });
   }
+  return res;
+}
 
-  // แจ้งเตือนลืม Check-out ตรงเวลา 21:00 น. (ส่งวันละ 1 ครั้ง)
-  if (hhmm >= "21:00" && hhmm <= "21:10") {
-    if (props.getProperty("LAST_REMIND_2100_DATE") !== todayIso) {
+function cronRun2100Reminder() {
+  const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty("LAST_REMIND_2100_DATE") === todayIso) return { status: "skipped", reason: "already_sent" };
+  const res = handleSendMissingCheckoutReminders();
+  if (res && res.status === "success") {
+    withScriptLock_(function () {
       props.setProperty("LAST_REMIND_2100_DATE", todayIso);
-      handleSendMissingCheckoutReminders();
-    }
+    });
   }
+  return res;
+}
+
+function cronCheckExactSchedule() {
+  const hhmm = Utilities.formatDate(new Date(), TIMEZONE, "HH:mm");
+  if (hhmm >= "13:01" && hhmm <= "13:15") return cronRun1301Reminder();
+  if (hhmm >= "21:00" && hhmm <= "21:15") return cronRun2100Reminder();
 }
 
 function cronCheckMissingCheckIn() {
-  return handleSendMissingCheckinReminders();
+  return cronRun1301Reminder();
 }
 
 function cronCheckMissingCheckOut() {
-  return handleSendMissingCheckoutReminders();
+  return cronRun2100Reminder();
 }
 
 function cronCheckMissingCheckins1301() {
-  return handleSendMissingCheckinReminders();
+  return cronRun1301Reminder();
 }
 
 function cronCheckMissingCheckouts2100() {
-  return handleSendMissingCheckoutReminders();
+  return cronRun2100Reminder();
 }
 
 // ============================================================================
@@ -219,7 +246,7 @@ function doGet(e) {
     const action = String(params.action || "").trim();
 
     if (action === "ping") {
-      return jsonResponse({ status: "ok", ts: Date.now(), version: "20261228d" });
+      return jsonResponse({ status: "ok", ts: Date.now(), version: "20261228e" });
     }
     if (action === "getUserInfo") {
       const tokCheck = verifyLiffIdToken_(params);
@@ -524,8 +551,12 @@ function sendLinePushMessage(toUserId, messagesArray) {
       }),
       muteHttpExceptions: true
     });
-    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+    const code = res.getResponseCode();
+    if (code >= 200 && code < 300) return true;
+    logSystemError_("LINE.push", code + " " + String(res.getContentText() || "").slice(0, 200));
+    return false;
   } catch (err) {
+    logSystemError_("LINE.push", err);
     return false;
   }
 }
@@ -550,15 +581,25 @@ function sendLineReplyMessage(replyToken, messagesArray) {
       }),
       muteHttpExceptions: true
     });
-    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+    const code = res.getResponseCode();
+    if (code >= 200 && code < 300) return true;
+    logSystemError_("LINE.reply", code + " " + String(res.getContentText() || "").slice(0, 200));
+    return false;
   } catch (err) {
+    logSystemError_("LINE.reply", err);
     return false;
   }
 }
 
+function sendLineReplyWithPushFallback_(replyToken, userId, messagesArray) {
+  if (replyToken && sendLineReplyMessage(replyToken, messagesArray)) return true;
+  if (userId) return sendLinePushMessage(userId, messagesArray);
+  return false;
+}
+
 /**
  * ส่งข้อความหาผู้รับหลายคนพร้อมกันแบบ Real-time ด้วย UrlFetchApp.fetchAll ไปยัง /message/push
- * (เร็วเท่า Multicast แต่ไม่ติดคิวดีเลย์ 10+ วิของ LINE Multicast Broadcast Queue)
+ * (แบ่ง batch ละ 20 คน เพื่อรองรับองค์กรขนาด 50–100+ คนอย่างปลอดภัย)
  */
 function sendLineMulticastMessage(userIdsArray, messagesArray) {
   const token = getLineAccessToken();
@@ -574,32 +615,37 @@ function sendLineMulticastMessage(userIdsArray, messagesArray) {
   }
   if (uniqueIds.length === 0) return 0;
 
-  try {
-    const requests = uniqueIds.map(function (uid) {
-      return {
-        url: "https://api.line.me/v2/bot/message/push",
-        method: "post",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + token
-        },
-        payload: JSON.stringify({
-          to: uid,
-          messages: messagesArray
-        }),
-        muteHttpExceptions: true
-      };
-    });
-    const responses = UrlFetchApp.fetchAll(requests);
-    let sentCount = 0;
-    for (let i = 0; i < responses.length; i++) {
-      const code = responses[i].getResponseCode();
-      if (code >= 200 && code < 300) sentCount++;
+  let sentCount = 0;
+  const CHUNK_SIZE = 20;
+  for (let start = 0; start < uniqueIds.length; start += CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(start, start + CHUNK_SIZE);
+    try {
+      const requests = chunk.map(function (uid) {
+        return {
+          url: "https://api.line.me/v2/bot/message/push",
+          method: "post",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + token
+          },
+          payload: JSON.stringify({
+            to: uid,
+            messages: messagesArray
+          }),
+          muteHttpExceptions: true
+        };
+      });
+      const responses = UrlFetchApp.fetchAll(requests);
+      for (let i = 0; i < responses.length; i++) {
+        const code = responses[i].getResponseCode();
+        if (code >= 200 && code < 300) sentCount++;
+        else logSystemError_("LINE.multicast", code + " " + String(responses[i].getContentText() || "").slice(0, 150));
+      }
+    } catch (err) {
+      logSystemError_("LINE.multicast", err);
     }
-    return sentCount;
-  } catch (err) {
-    return 0;
   }
+  return sentCount;
 }
 
 /**
@@ -693,6 +739,38 @@ function getUserChatState(userId) {
  * - WFH Check-out
  * - ขออนุญาต WFH
  */
+function buildUnregisteredGuardCard_(title) {
+  return {
+    type: "flex",
+    altText: title || "กรุณาลงทะเบียนพนักงานก่อนใช้งาน",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: "MESATI Smart HR", weight: "bold", size: "xs", color: "#F4B400" },
+          { type: "text", text: title || "ยังไม่ได้ผูกบัญชีพนักงาน", weight: "bold", size: "md", color: "#222222", wrap: true },
+          { type: "text", text: "กรุณาเปิดหน้าลงทะเบียนและระบุรหัสพนักงาน + PIN เพื่อเชื่อมต่อบัญชี LINE ก่อนใช้งานครับ", size: "xs", color: "#64748B", wrap: true }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [{
+          type: "button",
+          style: "primary",
+          color: "#F4B400",
+          action: { type: "uri", label: "ลงทะเบียน / เปิดระบบพนักงาน", uri: getLiffUrl_("") }
+        }]
+      }
+    }
+  };
+}
+
 function buildWfhSmartCard() {
   return {
     type: "flex",
@@ -712,44 +790,32 @@ function buildWfhSmartCard() {
             spacing: "sm",
             contents: [
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
                 action: { type: "postback", label: "WFH Check-in + Location", data: "action=wfh_checkin_start", displayText: "WFH Check-in + Location" },
-                contents: [
-                  { type: "text", text: "-> WFH Check-in + Location", size: "sm", color: "#0F172A" }
-                ]
+                contents: [{ type: "text", text: "📍 WFH Check-in + Location", size: "sm", color: "#0F172A" }]
               },
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
                 action: { type: "postback", label: "WFH Check-out", data: "action=wfh_checkout_now", displayText: "WFH Check-out" },
-                contents: [
-                  { type: "text", text: "[-> WFH Check-out", size: "sm", color: "#0F172A" }
-                ]
+                contents: [{ type: "text", text: "🏁 WFH Check-out", size: "sm", color: "#0F172A" }]
               },
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
                 action: { type: "postback", label: "ขออนุญาต WFH", data: "action=wfh_request_start", displayText: "ขออนุญาต WFH" },
-                contents: [
-                  { type: "text", text: "ขออนุญาต WFH", size: "sm", color: "#0F172A" }
-                ]
+                contents: [{ type: "text", text: "🏠 ขออนุญาต WFH", size: "sm", color: "#0F172A" }]
               }
             ]
           }
         ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [{
+          type: "button", style: "secondary", height: "sm",
+          action: { type: "uri", label: "เปิดหน้าเว็บ WFH", uri: getLiffUrl_("wfh") }
+        }]
       }
     }
   };
@@ -759,7 +825,6 @@ function buildWfhSmartCard() {
  * ปุ่มที่ 3: การ์ด Leave Request (เลือกประเภทการลา 3 ตัวเลือกในแชท LINE -> กดแล้วเปิดหน้าเว็บกรอกรายละเอียด)
  */
 function buildLeaveRequestSmartCard() {
-  const baseUrl = String(getAppBaseUrl() || APP_BASE_URL_DEFAULT).replace(/\/+$/, "");
   return {
     type: "flex",
     altText: "Leave Request — เลือกประเภทการลาที่ต้องการยื่นคำร้อง",
@@ -779,49 +844,21 @@ function buildLeaveRequestSmartCard() {
             spacing: "sm",
             contents: [
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลากิจ", uri: "https://liff.line.me/2013099942-yViZrXCF?page=leave&type=" + encodeURIComponent("ลากิจ") },
-                contents: [
-                  { type: "text", text: "ลากิจ — Personal Leave", size: "sm", color: "#0F172A" }
-                ]
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
+                action: { type: "uri", label: "ลากิจ", uri: getLiffUrl_("leave") + "&type=" + encodeURIComponent("ลากิจ") },
+                contents: [{ type: "text", text: "ลากิจ — Personal Leave", size: "sm", color: "#0F172A" }]
               },
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลาป่วย", uri: "https://liff.line.me/2013099942-yViZrXCF?page=leave&type=" + encodeURIComponent("ลาป่วย") },
-                contents: [
-                  { type: "text", text: "ลาป่วย — Sick Leave", size: "sm", color: "#0F172A" }
-                ]
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
+                action: { type: "uri", label: "ลาป่วย", uri: getLiffUrl_("leave") + "&type=" + encodeURIComponent("ลาป่วย") },
+                contents: [{ type: "text", text: "ลาป่วย — Sick Leave", size: "sm", color: "#0F172A" }]
               },
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลาพักร้อน", uri: "https://liff.line.me/2013099942-yViZrXCF?page=leave&type=" + encodeURIComponent("ลาพักร้อน") },
-                contents: [
-                  { type: "text", text: "ลาพักร้อน — Annual Leave", size: "sm", color: "#0F172A" }
-                ]
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
+                action: { type: "uri", label: "ลาพักร้อน", uri: getLiffUrl_("leave") + "&type=" + encodeURIComponent("ลาพักร้อน") },
+                contents: [{ type: "text", text: "ลาพักร้อน — Annual Leave", size: "sm", color: "#0F172A" }]
               }
             ]
-          },
-          {
-            type: "text",
-            text: "ระบบจริงจะเปิด Web Application สำหรับกรอกรายละเอียด",
-            size: "xs",
-            color: "#64748B",
-            wrap: true
           }
         ]
       }
@@ -830,9 +867,15 @@ function buildLeaveRequestSmartCard() {
 }
 
 /**
- * ปุ่มที่ 4: การ์ด My Leave Balance (โครงสร้างเดียวกับ My Attendance + แสดงข้อมูลวันลาตามรูปตัวอย่าง)
+ * ปุ่มที่ 4: การ์ด My Leave Balance (โครงสร้างเดียวกับ My Attendance + guard ผู้ใช้ยังไม่ผูก/พ้นสภาพ)
  */
 function buildLeaveBalanceSmartCard(userId) {
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) return buildUnregisteredGuardCard_("กรุณาลงทะเบียนก่อนตรวจสอบวันลา");
+  if (!isActiveEmployee_(emp)) {
+    return { type: "text", text: "⛔ บัญชีพนักงานของคุณถูกระงับหรือพ้นสภาพแล้ว หากมีข้อสงสัยกรุณาติดต่อฝ่ายบุคคลครับ" };
+  }
+
   const leaveData = handleGetLeaves(userId);
   const now = new Date();
   const thaiYear = now.getFullYear() + 543;
@@ -858,58 +901,26 @@ function buildLeaveBalanceSmartCard(userId) {
     { type: "text", text: "สิทธิ์วันลาประจำปี " + thaiYear, size: "xs", color: "#64748B" }
   ];
   if (tenure && tenure.label) {
-    headerContents.push({
-      type: "text",
-      text: "อายุงาน: " + tenure.label,
-      size: "xs",
-      color: "#0284C7",
-      weight: "bold"
-    });
+    headerContents.push({ type: "text", text: "อายุงาน: " + tenure.label, size: "xs", color: "#0284C7", weight: "bold" });
   }
 
   const quotaRows = [
-    {
-      type: "box",
-      layout: "horizontal",
-      contents: [
-        { type: "text", text: "ลากิจ", size: "xs", color: "#0F172A", flex: 3 },
-        { type: "text", text: personalLeft + " / " + baseQ["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
-      ]
-    },
-    {
-      type: "box",
-      layout: "horizontal",
-      contents: [
-        { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "xs", color: "#0F172A", flex: 3 },
-        { type: "text", text: sickLeft + " / " + baseQ["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
-      ]
-    },
-    {
-      type: "box",
-      layout: "horizontal",
-      contents: [
-        { type: "text", text: "ลาพักร้อน", size: "xs", color: "#0F172A", flex: 3 },
-        {
-          type: "text",
-          text: annualElig.eligible ? (annualLeft + " / " + baseQ["ลาพักร้อน"] + " วัน") : "ยังไม่ครบกำหนด",
-          size: "sm",
-          weight: "bold",
-          color: annualElig.eligible ? "#15803D" : "#DC2626",
-          align: "end",
-          flex: 2
-        }
-      ]
-    }
+    { type: "box", layout: "horizontal", contents: [
+      { type: "text", text: "ลากิจ", size: "xs", color: "#0F172A", flex: 3 },
+      { type: "text", text: personalLeft + " / " + baseQ["ลากิจ"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+    ]},
+    { type: "box", layout: "horizontal", contents: [
+      { type: "text", text: "ลาป่วยที่ได้รับค่าจ้าง", size: "xs", color: "#0F172A", flex: 3 },
+      { type: "text", text: sickLeft + " / " + baseQ["ลาป่วย"] + " วัน", size: "sm", weight: "bold", color: "#15803D", align: "end", flex: 2 }
+    ]},
+    { type: "box", layout: "horizontal", contents: [
+      { type: "text", text: "ลาพักร้อน", size: "xs", color: "#0F172A", flex: 3 },
+      { type: "text", text: annualElig.eligible ? (annualLeft + " / " + baseQ["ลาพักร้อน"] + " วัน") : "ยังไม่ครบกำหนด", size: "sm", weight: "bold", color: annualElig.eligible ? "#15803D" : "#DC2626", align: "end", flex: 2 }
+    ]}
   ];
 
   if (!annualElig.eligible && annualElig.reason) {
-    quotaRows.push({
-      type: "text",
-      text: "หมายเหตุลาพักร้อน: " + annualElig.reason,
-      size: "xxs",
-      color: "#DC2626",
-      wrap: true
-    });
+    quotaRows.push({ type: "text", text: "หมายเหตุลาพักร้อน: " + annualElig.reason, size: "xxs", color: "#DC2626", wrap: true });
   }
 
   return {
@@ -923,42 +934,39 @@ function buildLeaveBalanceSmartCard(userId) {
         paddingAll: "20px",
         spacing: "md",
         contents: [
-          {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: headerContents
-          },
+          { type: "box", layout: "vertical", spacing: "xs", contents: headerContents },
           { type: "separator", color: "#F1F5F9" },
-          {
-            type: "box",
-            layout: "vertical",
-            spacing: "md",
-            contents: quotaRows
-          },
+          { type: "box", layout: "vertical", spacing: "md", contents: quotaRows },
           { type: "separator", color: "#F1F5F9" },
-          {
-            type: "box",
-            layout: "vertical",
-            contents: [
-              { type: "text", text: "รออนุมัติ", size: "xs", color: "#475569" },
-              { type: "text", text: pendingDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
-            ]
-          }
+          { type: "box", layout: "vertical", contents: [
+            { type: "text", text: "รออนุมัติ", size: "xs", color: "#475569" },
+            { type: "text", text: pendingDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
+          ]}
         ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [{
+          type: "button", style: "secondary", height: "sm",
+          action: { type: "uri", label: "ยื่นลา / ดูประวัติบนเว็บ", uri: getLiffUrl_("leave") }
+        }]
       }
     }
   };
 }
 
 /**
- * ปุ่มที่ 5: การ์ด My Attendance (แสดงสถิติรายเดือนในแชท LINE ทันที)
+ * ปุ่มที่ 5: การ์ด My Attendance (แสดงสถิติรายเดือนในแชท LINE ทันที + guard ผู้ใช้ยังไม่ผูก/พ้นสภาพ)
  */
 function buildMyAttendanceSmartCard(userId) {
   const emp = findEmployeeByUserId(userId);
-  const stats = emp ? getEmployeeMonthlyStats(emp.empId) : {
-    totalDays: 0, earlyBirdCount: 0, lateCount: 0, extraEffortCount: 0, missingCheckinCount: 0, missingCheckoutCount: 0
-  };
+  if (!emp) return buildUnregisteredGuardCard_("กรุณาลงทะเบียนก่อนตรวจสอบสถิติ");
+  if (!isActiveEmployee_(emp)) {
+    return { type: "text", text: "⛔ บัญชีพนักงานของคุณถูกระงับหรือพ้นสภาพแล้ว หากมีข้อสงสัยกรุณาติดต่อฝ่ายบุคคลครับ" };
+  }
+  const stats = getEmployeeMonthlyStats(emp.empId);
   const now = new Date();
   const monthLabel = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
 
@@ -973,82 +981,54 @@ function buildMyAttendanceSmartCard(userId) {
         paddingAll: "20px",
         spacing: "md",
         contents: [
-          {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: [
-              { type: "text", text: "My Attendance", weight: "bold", size: "md", color: "#0F172A" },
-              { type: "text", text: monthLabel, size: "xs", color: "#64748B" }
-            ]
-          },
+          { type: "box", layout: "vertical", spacing: "xs", contents: [
+            { type: "text", text: "My Attendance", weight: "bold", size: "md", color: "#0F172A" },
+            { type: "text", text: monthLabel, size: "xs", color: "#64748B" }
+          ]},
           { type: "separator", color: "#F1F5F9" },
-          {
-            type: "box",
-            layout: "vertical",
-            spacing: "md",
-            contents: [
-              {
-                type: "box",
-                layout: "vertical",
-                contents: [
-                  { type: "text", text: "วันทำงานที่มีข้อมูลลงเวลา", size: "xs", color: "#475569" },
-                  { type: "text", text: stats.totalDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
-                ]
-              },
-              {
-                type: "box",
-                layout: "vertical",
-                contents: [
-                  { type: "text", text: "Early Bird", size: "xs", color: "#475569" },
-                  { type: "text", text: stats.earlyBirdCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
-                ]
-              },
-              {
-                type: "box",
-                layout: "vertical",
-                contents: [
-                  { type: "text", text: "Late Check-in", size: "xs", color: "#475569" },
-                  { type: "text", text: stats.lateCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
-                ]
-              },
-              {
-                type: "box",
-                layout: "vertical",
-                contents: [
-                  { type: "text", text: "Extra Effort", size: "xs", color: "#475569" },
-                  { type: "text", text: stats.extraEffortCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
-                ]
-              },
-              {
-                type: "box",
-                layout: "vertical",
-                contents: [
-                  { type: "text", text: "Missing Check-in", size: "xs", color: "#475569" },
-                  { type: "text", text: stats.missingCheckinCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
-                ]
-              },
-              {
-                type: "box",
-                layout: "vertical",
-                contents: [
-                  { type: "text", text: "Missing Check-out", size: "xs", color: "#475569" },
-                  { type: "text", text: stats.missingCheckoutCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
-                ]
-              }
-            ]
-          }
+          { type: "box", layout: "vertical", spacing: "md", contents: [
+            { type: "box", layout: "vertical", contents: [
+              { type: "text", text: "วันทำงานที่มีข้อมูลลงเวลา", size: "xs", color: "#475569" },
+              { type: "text", text: stats.totalDays + " วัน", size: "sm", weight: "bold", color: "#0F172A" }
+            ]},
+            { type: "box", layout: "vertical", contents: [
+              { type: "text", text: "Early Bird", size: "xs", color: "#475569" },
+              { type: "text", text: stats.earlyBirdCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+            ]},
+            { type: "box", layout: "vertical", contents: [
+              { type: "text", text: "Late Check-in", size: "xs", color: "#475569" },
+              { type: "text", text: stats.lateCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+            ]},
+            { type: "box", layout: "vertical", contents: [
+              { type: "text", text: "Extra Effort", size: "xs", color: "#475569" },
+              { type: "text", text: stats.extraEffortCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+            ]},
+            { type: "box", layout: "vertical", contents: [
+              { type: "text", text: "Missing Check-in", size: "xs", color: "#475569" },
+              { type: "text", text: stats.missingCheckinCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+            ]},
+            { type: "box", layout: "vertical", contents: [
+              { type: "text", text: "Missing Check-out", size: "xs", color: "#475569" },
+              { type: "text", text: stats.missingCheckoutCount + " ครั้ง", size: "sm", weight: "bold", color: "#0F172A" }
+            ]}
+          ]}
         ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [{
+          type: "button", style: "secondary", height: "sm",
+          action: { type: "uri", label: "ดูประวัติลงเวลาย้อนหลัง", uri: getLiffUrl_("index") }
+        }]
       }
     }
   };
 }
 
 /**
- * ปุ่มที่ 6: การ์ด Attendance Correction (3 ตัวเลือกแจ้งลืมลงเวลาในแชท LINE โดยไม่เปิดหน้าเว็บ)
- * - แจ้งลืมเช็กอิน
- * - แจ้งลืมเช็กเอาต์
- * - ขอแก้ไขข้อมูลย้อนหลัง
+ * ปุ่มที่ 6: การ์ด Attendance Correction (3 ตัวเลือกแจ้งลืมลงเวลาในแชท LINE)
  */
 function buildCorrectionSmartCard() {
   return {
@@ -1069,44 +1049,32 @@ function buildCorrectionSmartCard() {
             spacing: "sm",
             contents: [
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
                 action: { type: "postback", label: "แจ้งลืมเช็กอิน", data: "action=corr_missing_in", displayText: "แจ้งลืมเช็กอิน" },
-                contents: [
-                  { type: "text", text: "แจ้งลืมเช็กอิน", size: "sm", color: "#0F172A" }
-                ]
+                contents: [{ type: "text", text: "☀️ แจ้งลืมเช็กอิน", size: "sm", color: "#0F172A" }]
               },
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
                 action: { type: "postback", label: "แจ้งลืมเช็กเอาต์", data: "action=corr_missing_out", displayText: "แจ้งลืมเช็กเอาต์" },
-                contents: [
-                  { type: "text", text: "แจ้งลืมเช็กเอาต์", size: "sm", color: "#0F172A" }
-                ]
+                contents: [{ type: "text", text: "🌙 แจ้งลืมเช็กเอาต์", size: "sm", color: "#0F172A" }]
               },
               {
-                type: "box",
-                layout: "horizontal",
-                paddingAll: "14px",
-                cornerRadius: "10px",
-                borderWidth: "1px",
-                borderColor: "#E2E8F0",
+                type: "box", layout: "horizontal", paddingAll: "14px", cornerRadius: "10px", borderWidth: "1px", borderColor: "#E2E8F0",
                 action: { type: "postback", label: "ขอแก้ไขข้อมูลย้อนหลัง", data: "action=corr_retro", displayText: "ขอแก้ไขข้อมูลย้อนหลัง" },
-                contents: [
-                  { type: "text", text: "ขอแก้ไขข้อมูลย้อนหลัง", size: "sm", color: "#0F172A" }
-                ]
+                contents: [{ type: "text", text: "✏️ ขอแก้ไขข้อมูลย้อนหลัง", size: "sm", color: "#0F172A" }]
               }
             ]
           }
         ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [{
+          type: "button", style: "secondary", height: "sm",
+          action: { type: "uri", label: "เปิดหน้าเว็บแก้เวลา", uri: getLiffUrl_("correction") }
+        }]
       }
     }
   };
@@ -1116,6 +1084,179 @@ function buildCorrectionSmartCard() {
 // 🤖 ระบบจัดการ Webhook Events ในห้องแชท LINE OA ของพนักงานแต่ละคน
 // ============================================================================
 
+function makeCancelQuickReply_(extraItems) {
+  const items = Array.isArray(extraItems) ? extraItems.slice() : [];
+  items.push({ type: "action", action: { type: "message", label: "❌ ยกเลิก", text: "ยกเลิก" } });
+  return { items: items };
+}
+
+/**
+ * Pure-JS UTC+7 Thai date & time parser (works identically in Apps Script & Node unit tests).
+ * Strips matched date tokens BEFORE running time regexes so 29.11.2026 / 29/11 is never misparsed as a time.
+ */
+function parseThaiDateAndTimes_(text, nowDate) {
+  const raw = String(text || "").trim();
+  const baseMs = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate.getTime() : Date.now();
+  const bkkNow = new Date(baseMs + 7 * 3600 * 1000);
+  const toIso = function (y, m, d) {
+    return String(y) + "-" + ("0" + m).slice(-2) + "-" + ("0" + d).slice(-2);
+  };
+  const shiftDays = function (delta) {
+    const dt = new Date(Date.UTC(bkkNow.getUTCFullYear(), bkkNow.getUTCMonth(), bkkNow.getUTCDate() + delta));
+    return toIso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  };
+
+  let dateIso = shiftDays(0);
+  let dateMatched = false;
+  let working = raw;
+
+  const thaiMonthsMap = {
+    "ม.ค.": 1, "ม.ค": 1, "มกราคม": 1, "มกรา": 1,
+    "ก.พ.": 2, "ก.พ": 2, "กุมภาพันธ์": 2, "กุมภา": 2,
+    "มี.ค.": 3, "มี.ค": 3, "มีนาคม": 3, "มีนา": 3,
+    "เม.ย.": 4, "เม.ย": 4, "เมษายน": 4, "เมษา": 4,
+    "พ.ค.": 5, "พ.ค": 5, "พฤษภาคม": 5, "พฤษภา": 5,
+    "มิ.ย.": 6, "มิ.ย": 6, "มิถุนายน": 6, "มิถุนา": 6,
+    "ก.ค.": 7, "ก.ค": 7, "กรกฎาคม": 7, "กรกฎา": 7,
+    "ส.ค.": 8, "ส.ค": 8, "สิงหาคม": 8, "สิงหา": 8,
+    "ก.ย.": 9, "ก.ย": 9, "กันยายน": 9, "กันยา": 9,
+    "ต.ค.": 10, "ต.ค": 10, "ตุลาคม": 10, "ตุลา": 10,
+    "พ.ย.": 11, "พ.ย": 11, "พฤศจิกายน": 11, "พฤศจิกา": 11,
+    "ธ.ค.": 12, "ธ.ค": 12, "ธันวาคม": 12, "ธันวา": 12
+  };
+  const normalizeYear = function (yrStr) {
+    if (!yrStr) return bkkNow.getUTCFullYear();
+    let y = parseInt(yrStr, 10);
+    if (isNaN(y)) return bkkNow.getUTCFullYear();
+    if (y > 2400) return y - 543;
+    if (y < 100) return (y >= 60) ? (2500 + y - 543) : (2000 + y);
+    return y;
+  };
+
+  // 1. Relative Thai dates
+  const relRules = [
+    { re: /มะรืน(?:นี้)?/, delta: 2 },
+    { re: /พรุ่งนี้/, delta: 1 },
+    { re: /เมื่อวาน(?:นี้)?/, delta: -1 },
+    { re: /วันนี้/, delta: 0 }
+  ];
+  for (let i = 0; i < relRules.length; i++) {
+    if (relRules[i].re.test(working)) {
+      dateIso = shiftDays(relRules[i].delta);
+      dateMatched = true;
+      working = working.replace(relRules[i].re, " ");
+      break;
+    }
+  }
+
+  // 2. ISO YYYY-MM-DD
+  if (!dateMatched) {
+    const mIso = working.match(/\b(20\d{2}|25\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/);
+    if (mIso) {
+      dateIso = toIso(normalizeYear(mIso[1]), parseInt(mIso[2], 10), parseInt(mIso[3], 10));
+      dateMatched = true;
+      working = working.replace(mIso[0], " ");
+    }
+  }
+
+  // 3. DD/MM/YYYY or DD.MM.YYYY or DD-MM-YYYY (or DD/MM)
+  if (!dateMatched) {
+    const mDmy = working.match(/\b(0?[1-9]|[12]\d|3[01])([/.\-])(0?[1-9]|1[0-2])(?:\2(\d{2,4}))?\b/);
+    if (mDmy) {
+      const sep = mDmy[2];
+      // Guard: skip bare "9.30" where sep is "." and there is no year AND second group looks like minutes > 12 (already filtered <=12 above)
+      // Still handle explicit 4/2 digit year or slash/dash reliably
+      if (mDmy[4] || sep === "/" || sep === "-") {
+        dateIso = toIso(normalizeYear(mDmy[4]), parseInt(mDmy[3], 10), parseInt(mDmy[1], 10));
+        dateMatched = true;
+        working = working.replace(mDmy[0], " ");
+      }
+    }
+  }
+
+  // 4. Thai month names: e.g. "15 ม.ค. 69", "29 พฤศจิกายน 2569", "5 ก.พ."
+  if (!dateMatched) {
+    const monthKeys = Object.keys(thaiMonthsMap).sort(function (a, b) { return b.length - a.length; });
+    const mEsc = monthKeys.map(function (k) { return k.replace(/\./g, "\\."); }).join("|");
+    const mThai = working.match(new RegExp("(0?[1-9]|[12]\\d|3[01])\\s*(" + mEsc + ")(?:\\s*(\\d{2,4}))?"));
+    if (mThai) {
+      const day = parseInt(mThai[1], 10);
+      const mon = thaiMonthsMap[mThai[2]] || 1;
+      const yr = normalizeYear(mThai[3]);
+      dateIso = toIso(yr, mon, day);
+      dateMatched = true;
+      working = working.replace(mThai[0], " ");
+    }
+  }
+
+  // Extract times cleanly from `working` (with dates already stripped!)
+  const found = [];
+  const pushTime = function (idx, hh, mm) {
+    const h = parseInt(hh, 10);
+    const m = parseInt(mm, 10);
+    if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return;
+    found.push({ idx: idx, val: ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) });
+  };
+
+  let timeWorking = working;
+  let match;
+
+  // a) บ่าย X [โมง] [ครึ่ง]
+  const reBai = /บ่าย\s*([1-6])(?:\s*โมง)?(\s*ครึ่ง)?/g;
+  while ((match = reBai.exec(timeWorking)) !== null) {
+    pushTime(match.index, parseInt(match[1], 10) + 12, match[2] ? 30 : 0);
+  }
+  timeWorking = timeWorking.replace(/บ่าย\s*[1-6](?:\s*โมง)?(?:\s*ครึ่ง)?/g, function (s) { return s.replace(/./g, " "); });
+
+  // b) X ทุ่ม [ครึ่ง]
+  const reThum = /([1-5])\s*ทุ่ม(\s*ครึ่ง)?/g;
+  while ((match = reThum.exec(timeWorking)) !== null) {
+    pushTime(match.index, parseInt(match[1], 10) + 18, match[2] ? 30 : 0);
+  }
+  timeWorking = timeWorking.replace(/[1-5]\s*ทุ่ม(?:\s*ครึ่ง)?/g, function (s) { return s.replace(/./g, " "); });
+
+  // c) X โมง [เย็น] [ครึ่ง]
+  const reMong = /([01]?\d)\s*โมง(\s*เย็น)?(\s*ครึ่ง)?/g;
+  while ((match = reMong.exec(timeWorking)) !== null) {
+    let h = parseInt(match[1], 10);
+    if (match[2] && h >= 1 && h <= 6) h += 12;
+    pushTime(match.index, h, match[3] ? 30 : 0);
+  }
+  timeWorking = timeWorking.replace(/[01]?\d\s*โมง(?:\s*เย็น)?(?:\s*ครึ่ง)?/g, function (s) { return s.replace(/./g, " "); });
+
+  // d) HH:mm or HH.mm
+  const reHm = /(?:^|\s|[^\d])([01]?\d|2[0-3])[:.]([0-5]\d)(?=$|\s|[^\d])/g;
+  while ((match = reHm.exec(timeWorking)) !== null) {
+    pushTime(match.index, match[1], match[2]);
+  }
+  timeWorking = timeWorking.replace(/([01]?\d|2[0-3])[:.]([0-5]\d)/g, function (s) { return s.replace(/./g, " "); });
+
+  // e) HH น.
+  const reNor = /([01]?\d|2[0-3])\s*น\./g;
+  while ((match = reNor.exec(timeWorking)) !== null) {
+    pushTime(match.index, match[1], 0);
+  }
+
+  found.sort(function (a, b) { return a.idx - b.idx; });
+  const times = [];
+  for (let i = 0; i < found.length; i++) {
+    if (times.indexOf(found[i].val) === -1) times.push(found[i].val);
+  }
+  const timeIn = times[0] || "";
+  const timeOut = times.length >= 2 ? times[1] : "";
+  const targetTime = (timeIn && timeOut) ? (timeIn + " - " + timeOut) : timeIn;
+
+  return {
+    dateIso: dateIso,
+    dateMatched: dateMatched,
+    times: times,
+    timeIn: timeIn,
+    timeOut: timeOut,
+    targetTime: targetTime,
+    cleanReason: working.replace(/\s+/g, " ").trim() || raw
+  };
+}
+
 function parsePostbackData(dataStr) {
   const raw = String(dataStr || "").trim();
   const result = { _raw: raw };
@@ -1123,456 +1264,498 @@ function parsePostbackData(dataStr) {
     result.action = raw;
     return result;
   }
-  raw.split("&").forEach(function(pair) {
+  const safeDecode = function (s) {
+    try { return decodeURIComponent(s); } catch (e) { return s; }
+  };
+  raw.split("&").forEach(function (pair) {
     const idx = pair.indexOf("=");
     if (idx !== -1) {
-      const k = decodeURIComponent(pair.substring(0, idx)).trim();
-      const v = decodeURIComponent(pair.substring(idx + 1)).trim();
+      const k = safeDecode(pair.substring(0, idx)).trim();
+      const v = safeDecode(pair.substring(idx + 1)).trim();
       result[k] = v;
     }
   });
   return result;
 }
 
+function buildWelcomeFollowFlexCard_() {
+  return {
+    type: "flex",
+    altText: "ยินดีต้อนรับสู่ MESATI Smart HR",
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#222222",
+        paddingAll: "18px",
+        contents: [
+          { type: "text", text: "MESATI SMART HR", color: "#F4B400", weight: "bold", size: "xs" },
+          { type: "text", text: "ยินดีต้อนรับครับ 👋", color: "#FFFFFF", weight: "bold", size: "lg", margin: "xs" }
+        ]
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "18px",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: "ระบบลงเวลาทำงาน ขอลางาน WFH แจ้งแก้ไขเวลา และดูสลิปเงินเดือน (e-Slip) ผ่าน LINE OA", size: "xs", color: "#52525B", wrap: true },
+          { type: "text", text: "กดปุ่มด้านล่างเพื่อผูกบัญชีพนักงานด้วยรหัสพนักงานและ PIN ครั้งแรกครั้งเดียวครับ", size: "xs", color: "#52525B", wrap: true }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [{
+          type: "button",
+          style: "primary",
+          color: "#F4B400",
+          action: { type: "uri", label: "ลงทะเบียน / เปิดระบบพนักงาน", uri: getLiffUrl_("") }
+        }]
+      }
+    }
+  };
+}
+
+function checkWebhookActiveEmployee_(userId, replyToken) {
+  const emp = findEmployeeByUserId(userId);
+  if (!emp) {
+    sendLineReplyWithPushFallback_(replyToken, userId, [buildUnregisteredGuardCard_()]);
+    return null;
+  }
+  if (!isActiveEmployee_(emp)) {
+    sendLineReplyWithPushFallback_(replyToken, userId, [{
+      type: "text",
+      text: "⛔ บัญชีพนักงานของคุณถูกระงับหรือพ้นสภาพแล้ว หากมีข้อสงสัยกรุณาติดต่อฝ่ายบุคคลครับ"
+    }]);
+    return null;
+  }
+  return emp;
+}
+
 function handleLineWebhookEvents(events) {
-  events.forEach(function(ev) {
-    const replyToken = ev.replyToken;
-    const userId = (ev.source && ev.source.userId) || "";
-    if (!replyToken || !userId) return;
+  if (!Array.isArray(events)) return { status: "ok" };
 
-    // ------------------------------------------------------------------------
-    // กรณีที่ 1: พนักงานกดปุ่ม Postback จาก Rich Menu หรือจากปุ่มในการ์ด Smart Message
-    // ------------------------------------------------------------------------
-    if (ev.type === "postback" && ev.postback && ev.postback.data) {
-      const pb = parsePostbackData(ev.postback.data);
-      const rawAct = String(pb.action || pb.menu || pb.menuKey || pb.type || pb._raw || "").trim();
-      const act = rawAct.toLowerCase();
-      const actNorm = act.replace(/[\s_-]+/g, "");
+  events.forEach(function (ev) {
+    try {
+      const replyToken = ev.replyToken;
+      const userId = (ev.source && ev.source.userId) || "";
+      if (!userId) return;
 
-      // ปุ่ม Rich Menu หลัก (2 - 6)
-      if (actNorm === "wfh" || actNorm === "wfhmenu" || act === "ทำงานนอกสถานที่") {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
-        return;
-      }
-      if (actNorm === "leaverequest" || act.indexOf("leave_request") !== -1 || act.indexOf("leave-request") !== -1 || act.indexOf("แจ้งลา") !== -1) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
-        return;
-      }
-      if (actNorm === "leavebalance" || act.indexOf("leave_balance") !== -1 || act.indexOf("leave-balance") !== -1 || act.indexOf("วันลาคงเหลือ") !== -1) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
-        return;
-      }
-      if (actNorm === "myattendance" || act.indexOf("my_attendance") !== -1 || act.indexOf("my-attendance") !== -1 || act.indexOf("สถิติ") !== -1) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
-        return;
-      }
-      if (actNorm === "correction" || actNorm === "correctionmenu" || actNorm === "attendancecorrection" || act.indexOf("แก้ไข") !== -1) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
+      // 0. Welcome card when user adds friend / follows LINE OA
+      if (ev.type === "follow") {
+        if (replyToken) sendLineReplyWithPushFallback_(replyToken, userId, [buildWelcomeFollowFlexCard_()]);
         return;
       }
 
-      // ย่อยของปุ่ม 2 (WFH ในแชท 100%)
-      if (act === "wfh_checkin_start") {
-        setUserChatState(userId, { mode: "AWAIT_WFH_LOCATION" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "📍 กรุณากดปุ่มด้านล่างเพื่อแชร์ตำแหน่งที่ตั้ง (Location) สำหรับลงเวลา WFH Check-in ครับ",
-          quickReply: {
-            items: [{
-              type: "action",
-              action: { type: "location", label: "📍 ส่ง Location ที่ทำงาน" }
-            }]
+      if (!replyToken) return;
+
+      // 1. Postback from Rich Menu / Flex Cards
+      if (ev.type === "postback" && ev.postback && ev.postback.data) {
+        const pb = parsePostbackData(ev.postback.data);
+        const rawAct = String(pb.action || pb.menu || pb.menuKey || pb.type || pb._raw || "").trim();
+        const act = rawAct.toLowerCase();
+        const actNorm = act.replace(/[\s_-]+/g, "");
+
+        // Rich Menu primary cards
+        if (actNorm === "wfh" || actNorm === "wfhmenu" || act === "ทำงานนอกสถานที่") {
+          setUserChatState(userId, null);
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildWfhSmartCard()]);
+          return;
+        }
+        if (actNorm === "leaverequest" || act.indexOf("leave_request") !== -1 || act.indexOf("leave-request") !== -1 || act.indexOf("แจ้งลา") !== -1) {
+          setUserChatState(userId, null);
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildLeaveRequestSmartCard()]);
+          return;
+        }
+        if (actNorm === "leavebalance" || act.indexOf("leave_balance") !== -1 || act.indexOf("leave-balance") !== -1 || act.indexOf("วันลาคงเหลือ") !== -1) {
+          setUserChatState(userId, null);
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildLeaveBalanceSmartCard(userId)]);
+          return;
+        }
+        if (actNorm === "myattendance" || act.indexOf("my_attendance") !== -1 || act.indexOf("my-attendance") !== -1 || act.indexOf("สถิติ") !== -1) {
+          setUserChatState(userId, null);
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildMyAttendanceSmartCard(userId)]);
+          return;
+        }
+        if (actNorm === "correction" || actNorm === "correctionmenu" || actNorm === "attendancecorrection" || act.indexOf("แก้ไข") !== -1) {
+          setUserChatState(userId, null);
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildCorrectionSmartCard()]);
+          return;
+        }
+
+        // WFH sub-actions (require active employee)
+        if (act === "wfh_checkin_start") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          setUserChatState(userId, { mode: "AWAIT_WFH_LOCATION" });
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "📍 กรุณากดปุ่มด้านล่างเพื่อแชร์ตำแหน่งที่ตั้ง (Location) สำหรับลงเวลา WFH Check-in ครับ\n(กด 'ยกเลิก' หากต้องการออกจากขั้นตอนนี้)",
+            quickReply: makeCancelQuickReply_([{ type: "action", action: { type: "location", label: "📍 ส่ง Location ที่ทำงาน" } }])
+          }]);
+          return;
+        }
+        if (act === "wfh_checkout_now") {
+          setUserChatState(userId, null);
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          const res = handleCheckin({
+            userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH",
+            skipGpsRequired: true, fromWebhook: true, _internalTrusted: true
+          });
+          if (res.status === "success" && res.flexMessage) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [res.flexMessage]);
+          } else {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
           }
-        }]);
-        return;
+          return;
+        }
+        if (act === "wfh_request_start") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          setUserChatState(userId, { mode: "AWAIT_WFH_REASON" });
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "🏠 ขออนุญาต WFH\nกรุณาพิมพ์ วันที่ และ เหตุผลที่ขอ WFH ส่งเข้ามาในแชทนี้ได้เลยครับ\n(เช่น: พรุ่งนี้ ขอ WFH เนื่องจากตัดต่อวิดีโอที่บ้าน)",
+            quickReply: makeCancelQuickReply_()
+          }]);
+          return;
+        }
+
+        // Correction sub-actions (require active employee)
+        if (act === "corr_missing_in" || act === "corr_missing_out" || act === "corr_retro") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          const reqType = act === "corr_missing_in" ? "แจ้งลืมเช็กอิน" : (act === "corr_missing_out" ? "แจ้งลืมเช็กเอาต์" : "ขอแก้ไขข้อมูลย้อนหลัง");
+          const promptEx = act === "corr_missing_in"
+            ? "☀️ แจ้งลืมเช็กอิน\nกรุณาพิมพ์ เวลาเข้างานจริง และ เหตุผล\n(เช่น: วันนี้ 09:50 รีบเข้าห้องประชุมตอนเช้า)"
+            : act === "corr_missing_out"
+              ? "🌙 แจ้งลืมเช็กเอาต์\nกรุณาพิมพ์ เวลาเลิกงานจริง และ เหตุผล\n(เช่น: วันนี้ 18:30 ออกกองถ่ายแบตมือถือหมด)"
+              : "✏️ ขอแก้ไขข้อมูลย้อนหลัง\nกรุณาพิมพ์ วันที่ เวลาจริง และ รายละเอียด\n(เช่น: 29/11/2569 เข้า 10:00 ออก 18:00 ลืมสแกน QR)";
+          setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: reqType });
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: promptEx,
+            quickReply: makeCancelQuickReply_()
+          }]);
+          return;
+        }
+
+        if (act === "still_working") {
+          setUserChatState(userId, null);
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "💪 รับทราบครับ! ขอบคุณสำหรับความทุ่มเทในการทำงานนะครับ เมื่อเลิกงานแล้วอย่าลืมกดเช็กเอาต์นะครับ"
+          }]);
+          return;
+        }
+
+        // Admin Approval Actions
+        const isUnifiedApproval = (act === "approve" || act === "reject") && pb.reqId;
+        if (
+          isUnifiedApproval ||
+          act === "admin_approve_leave" ||
+          act === "admin_reject_leave" ||
+          act === "admin_cancel_leave" ||
+          act === "admin_deny_cancel_leave" ||
+          act === "admin_approve_corr" ||
+          act === "admin_reject_corr"
+        ) {
+          if (!isLineUserAdmin(userId)) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: "⛔ เฉพาะผู้ดูแลระบบ (Admin / HR) เท่านั้นที่สามารถกดอนุมัติคำขอได้ครับ" }]);
+            return;
+          }
+        }
+
+        const adminEmp = findEmployeeByUserId(userId);
+        const approvedBy = adminEmp ? (adminEmp.name + " (" + adminEmp.empId + ")") : userId;
+
+        const replyAdminResult = function (r, fallbackMsg) {
+          if (r && r.replySent) return;
+          if (r && r.alreadyProcessed) {
+            const msgs = [{ type: "text", text: "⚠️ ดำเนินการไปแล้ว (" + r.message + ")" }];
+            if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
+            sendLineReplyWithPushFallback_(replyToken, userId, msgs);
+          } else if (r && r.summaryFlexCard) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [r.summaryFlexCard]);
+          } else {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: (r && r.message) || fallbackMsg }]);
+          }
+        };
+
+        if (isUnifiedApproval) {
+          const reqId = String(pb.reqId).trim();
+          const targetStatus = act === "approve" ? "Approved" : "Rejected";
+          if (reqId.indexOf("LV") === 0 || reqId.indexOf("LEV") === 0) {
+            replyAdminResult(handleUpdateLeaveStatus({ leaveId: reqId, status: targetStatus, approvedBy: approvedBy, replyToken: replyToken }), "ดำเนินการใบลาเรียบร้อยแล้ว");
+          } else if (reqId.indexOf("CR") === 0 || reqId.indexOf("COR") === 0) {
+            replyAdminResult(handleUpdateCorrectionStatus({ reqId: reqId, status: targetStatus, approvedBy: approvedBy, replyToken: replyToken }), "ดำเนินการคำร้องเรียบร้อยแล้ว");
+          } else {
+            // REQ-* unified request sheet routing + requester push notification
+            let requesterUid = "";
+            let reqTypeTxt = "";
+            let alreadyDone = "";
+            withScriptLock_(function () {
+              const rs = getOrCreateSheet("Requests", ["ReqID", "UserID", "EmpID", "EmpName", "Type", "Detail", "Status", "Approved_By"]);
+              const rRows = rs.getDataRange().getValues();
+              for (let ri = 1; ri < rRows.length; ri++) {
+                if (String(rRows[ri][0] || "").trim() === reqId) {
+                  const curSt = String(rRows[ri][6] || "Pending").trim();
+                  if (curSt !== "Pending" && curSt !== "รออนุมัติ") {
+                    alreadyDone = curSt;
+                    return;
+                  }
+                  requesterUid = String(rRows[ri][1] || "").trim();
+                  reqTypeTxt = String(rRows[ri][4] || "คำขอทั่วไป").trim();
+                  rs.getRange(ri + 1, 7, 1, 2).setValues([[targetStatus, approvedBy]]);
+                  return;
+                }
+              }
+            });
+            if (alreadyDone) {
+              sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: "⚠️ คำขอ #" + reqId + " ถูกดำเนินการไปแล้ว (" + alreadyDone + ")" }]);
+            } else {
+              const stTh = targetStatus === "Approved" ? "อนุมัติแล้ว ✅" : "ไม่อนุมัติ ❌";
+              sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: "ดำเนินการคำขอ #" + reqId + " → " + stTh }]);
+              if (requesterUid) {
+                sendLinePushMessage(requesterUid, [{
+                  type: "text",
+                  text: "📢 แจ้งผลคำขอ #" + reqId + " (" + reqTypeTxt + ")\nสถานะ: " + stTh + "\nผู้พิจารณา: " + approvedBy
+                }]);
+              }
+            }
+          }
+          return;
+        }
+
+        if (act === "admin_approve_leave" && pb.leaveId) {
+          replyAdminResult(handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken }), "อนุมัติใบลาเรียบร้อยแล้ว");
+          return;
+        }
+        if (act === "admin_reject_leave" && pb.leaveId) {
+          replyAdminResult(handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected", approvedBy: approvedBy, replyToken: replyToken }), "ไม่อนุมัติใบลาเรียบร้อยแล้ว");
+          return;
+        }
+        if (act === "admin_cancel_leave" && pb.leaveId) {
+          replyAdminResult(handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled", approvedBy: approvedBy, replyToken: replyToken }), "ยกเลิกใบลาเรียบร้อยแล้ว");
+          return;
+        }
+        if (act === "admin_deny_cancel_leave" && pb.leaveId) {
+          replyAdminResult(handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken }), "ปฏิเสธคำขอยกเลิกใบลาเรียบร้อยแล้ว (คงสถานะอนุมัติเดิม)");
+          return;
+        }
+        if (act === "admin_approve_corr" && pb.reqId) {
+          replyAdminResult(handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken }), "อนุมัติคำร้องเรียบร้อยแล้ว");
+          return;
+        }
+        if (act === "admin_reject_corr" && pb.reqId) {
+          replyAdminResult(handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected", approvedBy: approvedBy, replyToken: replyToken }), "ไม่อนุมัติคำร้องเรียบร้อยแล้ว");
+          return;
+        }
       }
 
-      if (act === "wfh_checkout_now") {
+      // 2. Location message (strictly require active AWAIT_WFH_LOCATION state)
+      if (ev.type === "message" && ev.message && ev.message.type === "location") {
+        const locState = getUserChatState(userId);
+        if (!locState || locState.mode !== "AWAIT_WFH_LOCATION") {
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "📍 หากต้องการลงเวลา WFH Check-in กรุณากดเมนู WFH → 'WFH Check-in + Location' ก่อนแชร์ตำแหน่งนะครับ"
+          }]);
+          return;
+        }
         setUserChatState(userId, null);
+        if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+        const lat = ev.message.latitude;
+        const lng = ev.message.longitude;
+        const locTitle = [ev.message.title, ev.message.address].filter(Boolean).join(" — ");
         const res = handleCheckin({
-          userId: userId,
-          type: "ออกงาน",
-          workType: "WFH",
-          branch: "WFH",
-          skipGpsRequired: true,
-          fromWebhook: true,
-          _internalTrusted: true
+          userId: userId, type: "เข้างาน", workType: "WFH", branch: "WFH",
+          lat: lat, lng: lng, locationNote: locTitle,
+          fromWebhook: true, _internalTrusted: true
         });
         if (res.status === "success" && res.flexMessage) {
-          sendLineReplyMessage(replyToken, [res.flexMessage]);
+          sendLineReplyWithPushFallback_(replyToken, userId, [res.flexMessage]);
         } else {
-          const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
-          sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
+          sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
         }
         return;
       }
 
-      if (act === "wfh_request_start") {
-        setUserChatState(userId, { mode: "AWAIT_WFH_REASON" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "🏠 ขออนุญาต WFH\nกรุณาพิมพ์ วันที่ และ เหตุผลที่ขอ WFH ส่งเข้ามาในแชทนี้ได้เลยครับ\n(เช่น: วันนี้ ขอ WFH เนื่องจากตัดต่อวิดีโอที่บ้าน)"
-        }]);
-        return;
-      }
+      // 3. Text message
+      if (ev.type === "message" && ev.message && ev.message.type === "text") {
+        const text = String(ev.message.text || "").trim();
+        const lower = text.toLowerCase();
+        const norm = lower.replace(/[\s_-]+/g, "");
 
-      // ย่อยของปุ่ม 6 (Attendance Correction ในแชท 100%)
-      if (act === "corr_missing_in") {
-        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: "แจ้งลืมเช็กอิน" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "☀️ แจ้งลืมเช็กอิน\nกรุณาพิมพ์ เวลาเข้างานจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 09:50 รีบเข้าห้องประชุมตอนเช้า)"
-        }]);
-        return;
-      }
-
-      if (act === "corr_missing_out") {
-        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: "แจ้งลืมเช็กเอาต์" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "🌙 แจ้งลืมเช็กเอาต์\nกรุณาพิมพ์ เวลาเลิกงานจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 18:30 ออกกองถ่ายแบตมือถือหมด)"
-        }]);
-        return;
-      }
-
-      if (act === "corr_retro") {
-        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: "ขอแก้ไขข้อมูลย้อนหลัง" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "✏️ ขอแก้ไขข้อมูลย้อนหลัง\nกรุณาพิมพ์ วันที่ เวลาจริง และ รายละเอียดที่ต้องการแก้ไข ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 29/11/2026 เข้างาน 10:00 ออกงาน 18:00 ลืมสแกน QR)"
-        }]);
-        return;
-      }
-
-      if (act === "still_working") {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "💪 รับทราบครับ! ขอบคุณสำหรับความทุ่มเทในการทำงานนะครับ เมื่อเลิกงานแล้วอย่าลืมกดเช็กเอาต์นะครับ"
-        }]);
-        return;
-      }
-
-      // กรณีหัวหน้า (Admin) กดอนุมัติ/ไม่อนุมัติ ใบลา, คำขอยกเลิกวันลา, หรือคำร้องแก้ไขเวลา/WFH จากในแชท LINE โดยตรง
-      const isUnifiedApproval = (act === "approve" || act === "reject") && pb.reqId;
-      if (
-        isUnifiedApproval ||
-        act === "admin_approve_leave" ||
-        act === "admin_reject_leave" ||
-        act === "admin_cancel_leave" ||
-        act === "admin_approve_corr" ||
-        act === "admin_reject_corr"
-      ) {
-        if (!isLineUserAdmin(userId)) {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: "⛔ เฉพาะผู้ดูแลระบบ (Admin / HR) เท่านั้นที่สามารถกดอนุมัติคำขอได้ครับ" }]);
+        // Explicit cancel command ALWAYS clears active chat state
+        if (lower === "ยกเลิก" || lower === "cancel" || lower === "ออก") {
+          const curSt = getUserChatState(userId);
+          setUserChatState(userId, null);
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: curSt ? "✅ ยกเลิกรายการที่กำลังทำอยู่เรียบร้อยแล้วครับ" : "ไม่มีรายการที่กำลังดำเนินการอยู่ครับ"
+          }]);
           return;
         }
-      }
 
-      const adminEmp = findEmployeeByUserId(userId);
-      const approvedBy = adminEmp ? (adminEmp.name + " (" + adminEmp.empId + ")") : userId;
-
-      if (isUnifiedApproval) {
-        const reqId = String(pb.reqId).trim();
-        const targetStatus = act === "approve" ? "Approved" : "Rejected";
-        let r = null;
-        if (reqId.indexOf("LV") === 0 || reqId.indexOf("LEV") === 0) {
-          r = handleUpdateLeaveStatus({ leaveId: reqId, status: targetStatus, approvedBy: approvedBy, replyToken: replyToken });
-        } else if (reqId.indexOf("CR") === 0 || reqId.indexOf("COR") === 0) {
-          r = handleUpdateCorrectionStatus({ reqId: reqId, status: targetStatus, approvedBy: approvedBy, replyToken: replyToken });
-        } else {
-          updateUnifiedRequestStatus(reqId, targetStatus, approvedBy);
-          r = { status: "success", message: "ดำเนินการคำขอ #" + reqId + " (" + targetStatus + ") เรียบร้อยแล้ว" };
-        }
-        if (r && r.replySent) return;
-        if (r && r.alreadyProcessed) {
-          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
-          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
-          sendLineReplyMessage(replyToken, msgs);
-        } else if (r && r.summaryFlexCard) {
-          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: (r && r.message) || "ดำเนินการเรียบร้อยแล้ว" }]);
-        }
-        return;
-      }
-
-      if (act === "admin_approve_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken });
-        if (r && r.replySent) return;
-        if (r.alreadyProcessed) {
-          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
-          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
-          sendLineReplyMessage(replyToken, msgs);
-        } else if (r.summaryFlexCard) {
-          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "อนุมัติใบลาเรียบร้อยแล้ว" }]);
-        }
-        return;
-      }
-      if (act === "admin_reject_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Rejected", approvedBy: approvedBy, replyToken: replyToken });
-        if (r && r.replySent) return;
-        if (r.alreadyProcessed) {
-          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
-          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
-          sendLineReplyMessage(replyToken, msgs);
-        } else if (r.summaryFlexCard) {
-          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "ไม่อนุมัติใบลาเรียบร้อยแล้ว" }]);
-        }
-        return;
-      }
-      if (act === "admin_cancel_leave" && pb.leaveId) {
-        const r = handleUpdateLeaveStatus({ leaveId: pb.leaveId, status: "Cancelled", approvedBy: approvedBy, replyToken: replyToken });
-        if (r && r.replySent) return;
-        if (r.summaryFlexCard) {
-          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "ยกเลิกใบลาเรียบร้อยแล้ว" }]);
-        }
-        return;
-      }
-      if (act === "admin_approve_corr" && pb.reqId) {
-        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Approved", approvedBy: approvedBy, replyToken: replyToken });
-        if (r && r.replySent) return;
-        if (r.alreadyProcessed) {
-          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
-          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
-          sendLineReplyMessage(replyToken, msgs);
-        } else if (r.summaryFlexCard) {
-          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "อนุมัติคำร้องเรียบร้อยแล้ว" }]);
-        }
-        return;
-      }
-      if (act === "admin_reject_corr" && pb.reqId) {
-        const r = handleUpdateCorrectionStatus({ reqId: pb.reqId, status: "Rejected", approvedBy: approvedBy, replyToken: replyToken });
-        if (r && r.replySent) return;
-        if (r.alreadyProcessed) {
-          const msgs = [{ type: "text", text: "⚠️ Already processed (" + r.message + ")" }];
-          if (r.summaryFlexCard) msgs.push(r.summaryFlexCard);
-          sendLineReplyMessage(replyToken, msgs);
-        } else if (r.summaryFlexCard) {
-          sendLineReplyMessage(replyToken, [r.summaryFlexCard]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: r.message || "ไม่อนุมัติคำร้องเรียบร้อยแล้ว" }]);
-        }
-        return;
-      }
-    }
-
-    // ------------------------------------------------------------------------
-    // กรณีที่ 2: พนักงานแชร์ Location เข้ามาในห้องแชท (สำหรับ WFH Check-in + Location)
-    // ------------------------------------------------------------------------
-    if (ev.type === "message" && ev.message && ev.message.type === "location") {
-      setUserChatState(userId, null);
-      const lat = ev.message.latitude;
-      const lng = ev.message.longitude;
-      const res = handleCheckin({
-        userId: userId,
-        type: "เข้างาน",
-        workType: "WFH",
-        branch: "WFH",
-        lat: lat,
-        lng: lng,
-        fromWebhook: true,
-        _internalTrusted: true
-      });
-      if (res.status === "success" && res.flexMessage) {
-        sendLineReplyMessage(replyToken, [res.flexMessage]);
-      } else {
-        const msg = res.status === "success" ? res.smartMessage : ("❌ " + res.message);
-        sendLineReplyMessage(replyToken, [{ type: "text", text: msg }]);
-      }
-      return;
-    }
-
-    // ------------------------------------------------------------------------
-    // กรณีที่ 3: พนักงานส่งข้อความ Text (หรือกด Rich Menu ที่ตั้งค่าเป็นข้อความ)
-    // ------------------------------------------------------------------------
-    if (ev.type === "message" && ev.message && ev.message.type === "text") {
-      const text = String(ev.message.text || "").trim();
-      const lower = text.toLowerCase();
-
-      const norm = lower.replace(/[\s_-]+/g, "");
-
-      // คำสั่งสำหรับ Admin ดูรายการคำขอที่รออนุมัติทั้งหมดแบบแยกการ์ดรายคนในแชท LINE OA
-      if (
-        lower === "รายการรออนุมัติ" ||
-        lower === "รออนุมัติ" ||
-        lower === "อนุมัติคำขอ" ||
-        lower === "pending" ||
-        lower === "admin pending"
-      ) {
-        if (!isLineUserAdmin(userId)) {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: "⛔ คำสั่งนี้สำหรับผู้ดูแลระบบ (Admin / HR) เท่านั้นครับ" }]);
-          return;
-        }
-        const pendingCards = buildAdminPendingApprovalCards();
-        if (pendingCards.length === 0) {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: "✅ ไม่มีคำขอที่รออนุมัติค้างอยู่ในขณะนี้ครับ" }]);
-        } else {
-          sendLineReplyMessage(replyToken, pendingCards.slice(0, 5));
-        }
-        return;
-      }
-
-      // ตรวจสอบว่าเป็นการกดปุ่ม Rich Menu ทั้ง 6 หัวข้อหรือไม่ (รองรับทั้งข้อความตรงและคำสำคัญ)
-      if (lower === "wfh" || lower === "ทำงานนอกสถานที่" || lower === "ลงเวลา wfh") {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildWfhSmartCard()]);
-        return;
-      }
-      if (
-        norm === "leaverequest" ||
-        lower.indexOf("leave request") !== -1 ||
-        lower === "แจ้งลา" ||
-        lower === "ยื่นใบลา" ||
-        lower === "ขอลา" ||
-        lower === "ลางาน" ||
-        lower === "วันนี้ฉันลา"
-      ) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildLeaveRequestSmartCard()]);
-        return;
-      }
-      if (
-        norm === "leavebalance" ||
-        lower.indexOf("leave balance") !== -1 ||
-        lower.indexOf("วันลาคงเหลือ") !== -1 ||
-        lower.indexOf("ตรวจสอบวันลา") !== -1 ||
-        lower.indexOf("เช็กวันลา") !== -1 ||
-        lower.indexOf("เช็ควันลา") !== -1
-      ) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildLeaveBalanceSmartCard(userId)]);
-        return;
-      }
-      if (
-        norm === "myattendance" ||
-        lower.indexOf("my attendance") !== -1 ||
-        lower.indexOf("สถิติการทำงาน") !== -1 ||
-        lower.indexOf("สถิติรายเดือน") !== -1 ||
-        lower.indexOf("ตรวจสอบสถิติ") !== -1
-      ) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildMyAttendanceSmartCard(userId)]);
-        return;
-      }
-      if (
-        norm === "correction" ||
-        norm === "attendancecorrection" ||
-        lower.indexOf("แจ้งแก้ไขข้อมูล") !== -1 ||
-        lower.indexOf("แจ้งเตือนลืมลงเวลา") !== -1
-      ) {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [buildCorrectionSmartCard()]);
-        return;
-      }
-
-      // รองรับการกดตัวเลือกย่อยแบบข้อความในแชท
-      if (text === "WFH Check-in + Location") {
-        setUserChatState(userId, { mode: "AWAIT_WFH_LOCATION" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "📍 กรุณากดปุ่มด้านล่างเพื่อแชร์ตำแหน่งที่ตั้ง (Location) สำหรับลงเวลา WFH Check-in ครับ",
-          quickReply: {
-            items: [{ type: "action", action: { type: "location", label: "📍 ส่ง Location ที่ทำงาน" } }]
+        // Check active chat state BEFORE menu keywords so typed reasons containing "WFH"/"ขอลา" never hijack!
+        const activeState = getUserChatState(userId);
+        if (activeState && activeState.mode === "AWAIT_WFH_REASON") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) { setUserChatState(userId, null); return; }
+          const parsed = parseThaiDateAndTimes_(text, new Date());
+          setUserChatState(userId, null);
+          const r = handleSubmitCorrection({
+            userId: userId,
+            reqType: "ขออนุญาต WFH",
+            targetDate: parsed.dateIso,
+            targetTime: parsed.targetTime || "10:00 - 18:00",
+            workType: "WFH",
+            reason: text
+          });
+          if (r.status === "success" && r.employeeFlexMessage) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [r.employeeFlexMessage]);
+          } else {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{
+              type: "text",
+              text: r.status === "success"
+                ? ("✅ ส่งคำร้องขออนุญาต WFH (#" + r.reqId + ") วันที่ " + parsed.dateIso + " เรียบร้อยแล้วครับ")
+                : ("❌ " + r.message)
+            }]);
           }
-        }]);
-        return;
-      }
-      if (text === "WFH Check-out" || text === "เช็กเอาต์ตอนนี้") {
-        setUserChatState(userId, null);
-        const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true, _internalTrusted: true });
-        if (res.status === "success" && res.flexMessage) {
-          sendLineReplyMessage(replyToken, [res.flexMessage]);
-        } else {
-          sendLineReplyMessage(replyToken, [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
+          return;
         }
-        return;
-      }
-      if (text === "ขออนุญาต WFH") {
-        setUserChatState(userId, { mode: "AWAIT_WFH_REASON" });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "🏠 ขออนุญาต WFH\nกรุณาพิมพ์ วันที่ และ เหตุผลที่ขอ WFH ส่งเข้ามาในแชทนี้ได้เลยครับ"
-        }]);
-        return;
-      }
-      if (text === "ยังทำงานอยู่") {
-        setUserChatState(userId, null);
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "💪 รับทราบครับ! ขอบคุณสำหรับความทุ่มเทในการทำงานนะครับ เมื่อเลิกงานแล้วอย่าลืมกดเช็กเอาต์นะครับ"
-        }]);
-        return;
-      }
-      if (text === "แจ้งลืมเช็กอิน" || text === "ลืมเช็กอิน" || text === "แจ้งลืมเช็กเอาต์" || text === "ลืมเช็กเอาต์" || text === "ขอแก้ไขข้อมูลย้อนหลัง" || text === "ขอแก้ไขข้อมูล") {
-        const mappedReqType =
-          (text === "ลืมเช็กอิน" || text === "แจ้งลืมเช็กอิน") ? "แจ้งลืมเช็กอิน" :
-          (text === "ลืมเช็กเอาต์" || text === "แจ้งลืมเช็กเอาต์") ? "แจ้งลืมเช็กเอาต์" :
-          "ขอแก้ไขข้อมูลย้อนหลัง";
-        setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: mappedReqType });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: "🛠️ " + mappedReqType + "\nกรุณาพิมพ์ เวลาจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: 09:50 รีบเข้าห้องประชุม)"
-        }]);
-        return;
-      }
 
-      // ตรวจสอบว่าพนักงานอยู่ในสถานะกำลังพิมพ์ตอบคำร้องในแชทหรือไม่
-      const state = getUserChatState(userId);
-      if (state && state.mode === "AWAIT_WFH_REASON") {
-        setUserChatState(userId, null);
-        const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
-        const r = handleSubmitCorrection({
-          userId: userId,
-          reqType: "ขออนุญาต WFH",
-          targetDate: todayIso,
-          targetTime: "10:00 - 18:00",
-          workType: "WFH",
-          reason: text
-        });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: r.status === "success"
-            ? ("✅ ส่งคำร้องขออนุญาต WFH (#" + r.reqId + ") ให้หัวหน้าพิจารณาเรียบร้อยแล้วครับ\nรายละเอียด: " + text)
-            : ("❌ " + r.message)
-        }]);
-        return;
-      }
+        if (activeState && activeState.mode === "AWAIT_CORR_TEXT") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) { setUserChatState(userId, null); return; }
+          const parsed = parseThaiDateAndTimes_(text, new Date());
+          if (!parsed.targetTime) {
+            // Keep state active and re-prompt instead of silently saving "10:00"!
+            sendLineReplyWithPushFallback_(replyToken, userId, [{
+              type: "text",
+              text: "⏰ ไม่พบเวลาในข้อความครับ กรุณาพิมพ์เวลาจริงอีกครั้งพร้อมเหตุผล\nตัวอย่าง: วันนี้ 09:45 ลืมสแกนตอนเช้า\nหรือ: 29/11/2569 เข้า 10:00 ออก 18:00 ลืมสแกน QR",
+              quickReply: makeCancelQuickReply_()
+            }]);
+            return;
+          }
+          setUserChatState(userId, null);
+          const r = handleSubmitCorrection({
+            userId: userId,
+            reqType: activeState.reqType,
+            targetDate: parsed.dateIso,
+            targetTime: parsed.targetTime,
+            workType: "Office",
+            reason: text
+          });
+          if (r.status === "success" && r.employeeFlexMessage) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [r.employeeFlexMessage]);
+          } else {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{
+              type: "text",
+              text: r.status === "success"
+                ? ("✅ บันทึกคำร้อง '" + activeState.reqType + "' (#" + r.reqId + ") วันที่ " + parsed.dateIso + " เวลา " + parsed.targetTime + " น. เรียบร้อยแล้วครับ")
+                : ("❌ " + r.message)
+            }]);
+          }
+          return;
+        }
 
-      if (state && state.mode === "AWAIT_CORR_TEXT") {
-        setUserChatState(userId, null);
-        const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
-        const timeMatch = text.match(/([01]?\d|2[0-3])[:.]([0-5]\d)/);
-        const extractedTime = timeMatch ? (String(timeMatch[1]).padStart(2, "0") + ":" + timeMatch[2]) : "10:00";
-        const r = handleSubmitCorrection({
-          userId: userId,
-          reqType: state.reqType,
-          targetDate: todayIso,
-          targetTime: extractedTime,
-          workType: "Office",
-          reason: text
-        });
-        sendLineReplyMessage(replyToken, [{
-          type: "text",
-          text: r.status === "success"
-            ? ("✅ บันทึกคำร้อง '" + state.reqType + "' (#" + r.reqId + ") ส่งให้ Admin อนุมัติเรียบร้อยแล้วครับ\nเวลาที่ระบุ: " + extractedTime + " น.\nรายละเอียด: " + text)
-            : ("❌ " + r.message)
-        }]);
-        return;
+        // Admin pending queue command
+        if (lower === "รายการรออนุมัติ" || lower === "รออนุมัติ" || lower === "อนุมัติคำขอ" || lower === "pending" || lower === "admin pending") {
+          if (!isLineUserAdmin(userId)) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: "⛔ คำสั่งนี้สำหรับผู้ดูแลระบบ (Admin / HR) เท่านั้นครับ" }]);
+            return;
+          }
+          const pendingCards = buildAdminPendingApprovalCards();
+          if (pendingCards.length === 0) {
+            sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: "✅ ไม่มีคำขอที่รออนุมัติค้างอยู่ในขณะนี้ครับ" }]);
+          } else if (pendingCards.length <= 5) {
+            sendLineReplyWithPushFallback_(replyToken, userId, pendingCards);
+          } else {
+            const remain = pendingCards.length - 4;
+            const outMsgs = pendingCards.slice(0, 4);
+            outMsgs.push({
+              type: "text",
+              text: "📋 และยังมีคำขอรออนุมัติอีก " + remain + " รายการ\nดูทั้งหมดและกดอนุมัติได้ที่หน้า Admin Dashboard:\n" + getLiffUrl_("admin")
+            });
+            sendLineReplyWithPushFallback_(replyToken, userId, outMsgs);
+          }
+          return;
+        }
+
+        // Rich Menu primary text keywords
+        if (lower === "wfh" || lower === "ทำงานนอกสถานที่" || lower === "ลงเวลา wfh") {
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildWfhSmartCard()]);
+          return;
+        }
+        if (norm === "leaverequest" || lower.indexOf("leave request") !== -1 || lower === "แจ้งลา" || lower === "ยื่นใบลา" || lower === "ขอลา" || lower === "ลางาน" || lower === "วันนี้ฉันลา") {
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildLeaveRequestSmartCard()]);
+          return;
+        }
+        if (norm === "leavebalance" || lower.indexOf("leave balance") !== -1 || lower.indexOf("วันลาคงเหลือ") !== -1 || lower.indexOf("ตรวจสอบวันลา") !== -1 || lower.indexOf("เช็กวันลา") !== -1 || lower.indexOf("เช็ควันลา") !== -1) {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildLeaveBalanceSmartCard(userId)]);
+          return;
+        }
+        if (norm === "myattendance" || lower.indexOf("my attendance") !== -1 || lower.indexOf("สถิติการทำงาน") !== -1 || lower.indexOf("สถิติรายเดือน") !== -1 || lower.indexOf("ตรวจสอบสถิติ") !== -1) {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildMyAttendanceSmartCard(userId)]);
+          return;
+        }
+        if (norm === "correction" || norm === "attendancecorrection" || lower.indexOf("แจ้งแก้ไขข้อมูล") !== -1 || lower.indexOf("แจ้งเตือนลืมลงเวลา") !== -1) {
+          sendLineReplyWithPushFallback_(replyToken, userId, [buildCorrectionSmartCard()]);
+          return;
+        }
+
+        // Sub-menu text shortcuts
+        if (text === "WFH Check-in + Location") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          setUserChatState(userId, { mode: "AWAIT_WFH_LOCATION" });
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "📍 กรุณากดปุ่มด้านล่างเพื่อแชร์ตำแหน่งที่ตั้ง (Location) สำหรับลงเวลา WFH Check-in ครับ",
+            quickReply: makeCancelQuickReply_([{ type: "action", action: { type: "location", label: "📍 ส่ง Location ที่ทำงาน" } }])
+          }]);
+          return;
+        }
+        if (text === "WFH Check-out" || text === "เช็กเอาต์ตอนนี้") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          const res = handleCheckin({ userId: userId, type: "ออกงาน", workType: "WFH", branch: "WFH", skipGpsRequired: true, fromWebhook: true, _internalTrusted: true });
+          sendLineReplyWithPushFallback_(replyToken, userId, res.status === "success" && res.flexMessage ? [res.flexMessage] : [{ type: "text", text: res.status === "success" ? res.smartMessage : ("❌ " + res.message) }]);
+          return;
+        }
+        if (text === "ขออนุญาต WFH") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          setUserChatState(userId, { mode: "AWAIT_WFH_REASON" });
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "🏠 ขออนุญาต WFH\nกรุณาพิมพ์ วันที่ และ เหตุผลที่ขอ WFH ส่งเข้ามาในแชทนี้ได้เลยครับ",
+            quickReply: makeCancelQuickReply_()
+          }]);
+          return;
+        }
+        if (text === "ยังทำงานอยู่") {
+          sendLineReplyWithPushFallback_(replyToken, userId, [{ type: "text", text: "💪 รับทราบครับ! ขอบคุณสำหรับความทุ่มเทในการทำงานนะครับ เมื่อเลิกงานแล้วอย่าลืมกดเช็กเอาต์นะครับ" }]);
+          return;
+        }
+        if (text === "แจ้งลืมเช็กอิน" || text === "ลืมเช็กอิน" || text === "แจ้งลืมเช็กเอาต์" || text === "ลืมเช็กเอาต์" || text === "ขอแก้ไขข้อมูลย้อนหลัง" || text === "ขอแก้ไขข้อมูล") {
+          if (!checkWebhookActiveEmployee_(userId, replyToken)) return;
+          const mappedReqType =
+            (text === "ลืมเช็กอิน" || text === "แจ้งลืมเช็กอิน") ? "แจ้งลืมเช็กอิน" :
+            (text === "ลืมเช็กเอาต์" || text === "แจ้งลืมเช็กเอาต์") ? "แจ้งลืมเช็กเอาต์" :
+            "ขอแก้ไขข้อมูลย้อนหลัง";
+          setUserChatState(userId, { mode: "AWAIT_CORR_TEXT", reqType: mappedReqType });
+          sendLineReplyWithPushFallback_(replyToken, userId, [{
+            type: "text",
+            text: "🛠️ " + mappedReqType + "\nกรุณาพิมพ์ เวลาจริง และ เหตุผล ส่งมาในแชทนี้ได้เลยครับ\n(เช่น: วันนี้ 09:50 รีบเข้าห้องประชุม)",
+            quickReply: makeCancelQuickReply_()
+          }]);
+          return;
+        }
       }
+    } catch (err) {
+      logSystemError_("webhook.event", err);
     }
   });
 
@@ -1603,7 +1786,7 @@ function handleCreateLineRichMenu() {
       {
         // ปุ่มที่ 1: CHECK-IN / OUT -> เปิดหน้าเว็บ LIFF สำหรับกด Check-in / Check-out (หากต้องการสแกน QR ให้ใช้กล้อง LINE โดยตรง)
         bounds: { x: 0, y: 0, width: 833, height: 843 },
-        action: { type: "uri", label: "CHECK-IN / OUT", uri: "https://liff.line.me/2013099942-yViZrXCF" }
+        action: { type: "uri", label: "CHECK-IN / OUT", uri: getLiffUrl_("") }
       },
       {
         // ปุ่มที่ 2: WFH -> ขึ้น Smart Message 3 ตัวเลือกในแชท
@@ -1862,7 +2045,7 @@ function buildMissingCheckoutSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "เช็กเอาต์ตอนนี้", uri: "https://liff.line.me/2013099942-yViZrXCF" },
+                action: { type: "uri", label: "เช็กเอาต์ตอนนี้", uri: getLiffUrl_("") },
                 contents: [
                   { type: "text", text: "เช็กเอาต์ตอนนี้", size: "sm", color: "#0F172A", align: "center" }
                 ]
@@ -1877,7 +2060,7 @@ function buildMissingCheckoutSmartCard() {
 
 /**
  * แจ้งเตือนลืมเช็กอิน เวลา 13.01 น. (Section 6.1 & 19)
- * ตรวจสอบวันหยุดและวันลาที่ได้รับอนุมัติก่อนส่งการ์ดแจ้งเตือน
+ * ตรวจสอบวันหยุดและวันลาที่ได้รับอนุมัติ (ยกเว้นครึ่งวันบ่าย) ก่อนส่งการ์ดแจ้งเตือนแบบ Parallel Multicast
  */
 function handleSendMissingCheckinReminders() {
   const now = new Date();
@@ -1898,70 +2081,101 @@ function handleSendMissingCheckinReminders() {
   const hasRowToday = {};
   for (let i = 1; i < mRows.length; i++) {
     if (formatSheetDateISO(mRows[i][0]) === todayIso) {
-      hasRowToday[String(mRows[i][1]).trim().toUpperCase()] = true;
+      hasRowToday[String(mRows[i][1] || "").trim().toUpperCase()] = true;
     }
   }
 
-  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
-  const empRows = empSheet.getDataRange().getValues();
-  const flexMsg = buildMissingCheckinSmartCard();
-  let remindedCount = 0;
+  // อ่านชีต Leaves ครั้งเดียวเพื่อสร้าง map การลาในวันนี้ (ไม่ข้ามครึ่งวันบ่าย)
+  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+  const leaveRows = leaveSheet.getDataRange().getValues();
+  const skipLeaveMap = {};
+  for (let i = 1; i < leaveRows.length; i++) {
+    const lEmpId = String(leaveRows[i][1] || "").trim().toUpperCase();
+    if (!lEmpId) continue;
+    const st = String(leaveRows[i][6] || "").trim();
+    if (st !== "Approved" && st !== "อนุมัติ") continue;
+    const s = formatSheetDateISO(leaveRows[i][4]);
+    const e = formatSheetDateISO(leaveRows[i][5]);
+    if (todayIso >= s && todayIso <= e) {
+      const reason = String(leaveRows[i][7] || "").trim();
+      // ถ้าลาเฉพาะ "ครึ่งวันบ่าย" พนักงานยังต้องเช็กอินช่วงเช้า -> ห้ามข้ามแจ้งเตือน 13:01
+      if (reason.indexOf("ครึ่งวันบ่าย") === -1) {
+        skipLeaveMap[lEmpId] = true;
+      }
+    }
+  }
 
-  for (let i = 1; i < empRows.length; i++) {
-    const userId = String(empRows[i][0] || "").trim();
-    const empId = String(empRows[i][1] || "").trim();
-    const empStatus = String(empRows[i][10] || "Active").trim();
+  const emps = getCachedEmployeesList_();
+  const seenUserIds = {};
+  const uniqueUserIds = [];
+
+  for (let i = 0; i < emps.length; i++) {
+    const emp = emps[i];
+    const userId = String(emp.userId || "").trim();
+    const empId = String(emp.empId || "").trim();
+    const empKey = empId.toUpperCase();
     if (!userId || !empId) continue;
-    if (empStatus && empStatus !== "Active") continue;
-    if (hasRowToday[empId.toUpperCase()]) continue;
-    if (isEmployeeOnApprovedLeaveToday(empId, todayIso)) continue;
-
-    if (sendLinePushMessage(userId, [flexMsg])) {
-      remindedCount++;
-    }
+    if (!isActiveEmployee_(emp)) continue;
+    if (hasRowToday[empKey]) continue;
+    if (skipLeaveMap[empKey]) continue;
+    if (seenUserIds[userId]) continue;
+    seenUserIds[userId] = true;
+    uniqueUserIds.push(userId);
   }
+
+  const flexMsg = buildMissingCheckinSmartCard();
+  const remindedCount = uniqueUserIds.length > 0 ? sendLineMulticastMessage(uniqueUserIds, [flexMsg]) : 0;
 
   return {
     status: "success",
     remindedCount: remindedCount,
+    targetCount: uniqueUserIds.length,
     message: "ตรวจสอบและส่งการ์ดแจ้งเตือนพนักงานที่ยังไม่เช็กอิน (13.01 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
   };
 }
 
 /**
  * แจ้งเตือนลืมเช็กเอาต์ เวลา 21.00 น. (Section 6.3 & 19)
+ * ปลอดภัยต่อวันหยุด/เสาร์-อาทิตย์: จะแจ้งเฉพาะคนที่เช็กอินจริงในวันนี้และยังไม่ได้เช็กเอาต์ (0 คนถ้าไม่มีใครเข้างาน)
  */
 function handleSendMissingCheckoutReminders() {
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const monthSheet = getMonthlyLogSheet(todayIso);
   const rows = monthSheet.getDataRange().getValues();
 
-  const missingOutEmpIds = [];
+  const missingOutEmpKeys = {};
   for (let i = 1; i < rows.length; i++) {
     if (formatSheetDateISO(rows[i][0]) !== todayIso) continue;
-    const empId = String(rows[i][1] || "").trim();
+    const empKey = String(rows[i][1] || "").trim().toUpperCase();
     const checkIn = formatSheetTime(rows[i][5]);
     const checkOut = formatSheetTime(rows[i][6]);
-    if (empId && checkIn && !checkOut) {
-      missingOutEmpIds.push(empId);
+    if (empKey && checkIn && !checkOut) {
+      missingOutEmpKeys[empKey] = true;
     }
   }
 
-  const flexMsg = buildMissingCheckoutSmartCard();
-  let remindedCount = 0;
+  const emps = getCachedEmployeesList_();
+  const seenUserIds = {};
+  const uniqueUserIds = [];
 
-  missingOutEmpIds.forEach(function(empId) {
-    const emp = findEmployeeByEmpId(empId);
-    if (emp && emp.userId && (!emp.status || emp.status === "Active")) {
-      if (sendLinePushMessage(emp.userId, [flexMsg])) {
-        remindedCount++;
-      }
-    }
-  });
+  for (let i = 0; i < emps.length; i++) {
+    const emp = emps[i];
+    const empKey = String(emp.empId || "").trim().toUpperCase();
+    const userId = String(emp.userId || "").trim();
+    if (!empKey || !missingOutEmpKeys[empKey]) continue;
+    if (!userId || !isActiveEmployee_(emp)) continue;
+    if (seenUserIds[userId]) continue;
+    seenUserIds[userId] = true;
+    uniqueUserIds.push(userId);
+  }
+
+  const flexMsg = buildMissingCheckoutSmartCard();
+  const remindedCount = uniqueUserIds.length > 0 ? sendLineMulticastMessage(uniqueUserIds, [flexMsg]) : 0;
 
   return {
     status: "success",
     remindedCount: remindedCount,
+    targetCount: uniqueUserIds.length,
     message: "ตรวจสอบและส่งการ์ดแจ้งเตือนพนักงานที่ลืม Check-out (21.00 น.) จำนวน " + remindedCount + " คนเรียบร้อยแล้ว"
   };
 }
@@ -4285,6 +4499,122 @@ function handleSubmitUnifiedRequest(body) {
 }
 
 /**
+ * การ์ดใบเสร็จยืนยันการยื่นคำร้องสำหรับพนักงาน (ไม่มีปุ่มอนุมัติ/ไม่อนุมัติ มีปุ่มเปิดดูสถานะใน LIFF)
+ */
+function buildEmployeeRequestReceiptFlexCard(info) {
+  const inf = info || {};
+  const titleText = String(inf.title || "ส่งคำร้องเรียบร้อยแล้ว");
+  const status = String(inf.status || "Pending");
+  const stLower = status.toLowerCase();
+  let badgeText = "รออนุมัติ";
+  let badgeBg = "#FEF3C7";
+  let badgeColor = "#B45309";
+  if (stLower === "approved" || stLower === "อนุมัติ" || stLower === "อนุมัติแล้ว") {
+    badgeText = "อนุมัติแล้ว";
+    badgeBg = "#DCFCE7";
+    badgeColor = "#15803D";
+  } else if (stLower === "rejected" || stLower === "ไม่อนุมัติ") {
+    badgeText = "ไม่อนุมัติ";
+    badgeBg = "#FEE2E2";
+    badgeColor = "#DC2626";
+  } else if (stLower === "cancelled" || stLower === "ยกเลิก") {
+    badgeText = "ยกเลิกแล้ว";
+    badgeBg = "#F1F5F9";
+    badgeColor = "#64748B";
+  }
+
+  const rows = [];
+  if (inf.reqId) rows.push({ label: "เลขที่คำขอ", value: "#" + inf.reqId });
+  if (inf.reqType) rows.push({ label: "ประเภท", value: inf.reqType });
+  if (inf.dateText) rows.push({ label: "วันที่", value: inf.dateText });
+  if (inf.timeText) rows.push({ label: "เวลา", value: inf.timeText });
+  if (inf.daysText) rows.push({ label: "จำนวน", value: inf.daysText });
+  if (inf.reason) rows.push({ label: "เหตุผล", value: inf.reason });
+  if (inf.remainingBalance !== undefined && inf.remainingBalance !== "") {
+    rows.push({ label: "วันลาคงเหลือ", value: String(inf.remainingBalance) + " วัน" });
+  }
+
+  const rowContents = rows.map(function (r) {
+    return {
+      type: "box",
+      layout: "horizontal",
+      contents: [
+        { type: "text", text: String(r.label || "-"), size: "sm", color: "#64748B", flex: 4 },
+        { type: "text", text: String(r.value || "-"), size: "sm", color: "#0F172A", weight: "bold", align: "end", flex: 6, wrap: true }
+      ]
+    };
+  });
+
+  const liffTarget = getLiffUrl_(inf.liffPage || "index");
+  return {
+    type: "flex",
+    altText: titleText + (inf.reqId ? (" #" + inf.reqId) : "") + " (" + badgeText + ")",
+    contents: {
+      type: "bubble",
+      size: "mega",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "20px",
+        spacing: "md",
+        contents: [
+          {
+            type: "box",
+            layout: "horizontal",
+            alignItems: "center",
+            contents: [
+              { type: "text", text: "🧾 " + titleText, weight: "bold", size: "md", color: "#0F172A", flex: 7, wrap: true },
+              {
+                type: "box",
+                layout: "vertical",
+                backgroundColor: badgeBg,
+                cornerRadius: "14px",
+                paddingTop: "4px",
+                paddingBottom: "4px",
+                paddingStart: "10px",
+                paddingEnd: "10px",
+                flex: 0,
+                contents: [
+                  { type: "text", text: badgeText, size: "xs", weight: "bold", color: badgeColor, align: "center" }
+                ]
+              }
+            ]
+          },
+          { type: "separator", color: "#E2E8F0" },
+          { type: "box", layout: "vertical", spacing: "sm", contents: rowContents },
+          {
+            type: "text",
+            text: "ระบบส่งคำร้องให้หัวหน้างานพิจารณาแล้ว จะแจ้งผลกลับทางแชทนี้ทันที",
+            size: "xs",
+            color: "#64748B",
+            wrap: true
+          }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "14px",
+        paddingTop: "0px",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#0F172A",
+            height: "sm",
+            action: {
+              type: "uri",
+              label: String(inf.buttonLabel || "ดูสถานะคำร้อง"),
+              uri: liffTarget
+            }
+          }
+        ]
+      }
+    }
+  };
+}
+
+/**
  * สร้างการ์ด Flex Message สำหรับคำร้องขอแก้ไขเวลา / ลืมเช็กอิน / ลืมเช็กเอาต์ / ขออนุญาต WFH
  * ผูก Request ID เฉพาะตัวลงในปุ่ม Postback อนุมัติ / ไม่อนุมัติ
  */
@@ -4292,6 +4622,11 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
   const isWfh = String(reqInfo.reqType || "").indexOf("WFH") !== -1;
   const titleText = isWfh ? "New WFH Request" : "Attendance Correction";
   const status = reqInfo.status || "Pending";
+
+  const rawReason = String(reqInfo.reason || "-");
+  const rejMatch = rawReason.match(/\[เหตุผลไม่อนุมัติ:\s*([^\]]+)\]/);
+  const rejectReason = String(reqInfo.rejectReason || (rejMatch ? rejMatch[1] : "")).trim();
+  const cleanReason = rawReason.replace(/\s*\[เหตุผลไม่อนุมัติ:[^\]]+\]/g, "").trim() || "-";
 
   const empDisplay = getFormattedEmployeeName(reqInfo.empId, reqInfo.name, reqInfo.nickname);
   const detailRows = [
@@ -4301,10 +4636,10 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
     { label: "ประเภทคำร้อง", value: reqInfo.reqType || "-" },
     { label: "วันที่", value: formatThaiFullDate(reqInfo.targetDate, reqInfo.targetDate) },
     { label: "เวลา", value: (reqInfo.targetTime || "-") + " น." },
-    { label: "เหตุผล", value: reqInfo.reason || "-" }
+    { label: "เหตุผล", value: cleanReason }
   ];
-  if (reqInfo.rejectReason) {
-    detailRows.push({ label: "เหตุผลที่ไม่อนุมัติ", value: reqInfo.rejectReason });
+  if (rejectReason) {
+    detailRows.push({ label: "เหตุผลไม่อนุมัติ", value: rejectReason });
   }
 
   return buildStandardApprovalFlexBubble(
@@ -4365,6 +4700,19 @@ function handleSubmitCorrection(body) {
     status: "Pending"
   });
 
+  const isWfhReq = reqType.indexOf("WFH") !== -1;
+  const employeeFlexCard = buildEmployeeRequestReceiptFlexCard({
+    title: isWfhReq ? "ส่งคำขอ WFH แล้ว" : "ส่งคำร้องแก้ไขเวลาแล้ว",
+    reqId: reqId,
+    reqType: reqType,
+    dateText: formatThaiFullDate(targetDate, targetDate),
+    timeText: targetTime + " น.",
+    reason: reason || "-",
+    status: "Pending",
+    liffPage: isWfhReq ? "wfh" : "correction",
+    buttonLabel: "ดูสถานะคำร้อง"
+  });
+
   const adminIds = getAdminLineUserIds();
   const notifiedAdmins = sendLineMulticastMessage(adminIds, [flexCard]);
   invalidateUserInfoCache_(emp.userId);
@@ -4374,6 +4722,7 @@ function handleSubmitCorrection(body) {
     reqId: reqId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
+    employeeFlexMessage: employeeFlexCard,
     message: "ส่งคำร้อง " + reqType + " (#" + reqId + ") ให้ Admin ตรวจสอบเรียบร้อยแล้ว"
   };
   saveIdempotencyResult_(idem.key, responseObj);
@@ -4384,6 +4733,7 @@ function handleUpdateCorrectionStatus(body) {
   const reqId = String(body.reqId || "").trim();
   const newStatus = String(body.status || "").trim();
   const replyToken = String(body.replyToken || "").trim();
+  const rejectReasonInput = String(body.rejectReason || "").trim();
   if (!reqId || !newStatus) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
 
   let resultPayload = null;
@@ -4394,7 +4744,7 @@ function handleUpdateCorrectionStatus(body) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+    const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
     const rows = sheet.getDataRange().getValues();
 
     for (let i = 1; i < rows.length; i++) {
@@ -4406,7 +4756,7 @@ function handleUpdateCorrectionStatus(body) {
         const isoDate = formatSheetDateISO(rows[i][4]);
         const targetTime = formatSheetTime(rows[i][5]);
         const workType = String(rows[i][6] || "Office").trim();
-        const reason = String(rows[i][7] || "-").trim();
+        let reason = String(rows[i][7] || "-").trim();
         const targetEmp = findEmployeeByEmpId(empId);
 
         // ป้องกันการกดปุ่มซ้ำบนการ์ดที่ตัดสินผลไปแล้ว
@@ -4415,6 +4765,7 @@ function handleUpdateCorrectionStatus(body) {
             reqId: reqId,
             empId: empId,
             name: empName,
+            nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
             department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
             reqType: reqType,
             targetDate: isoDate,
@@ -4432,6 +4783,14 @@ function handleUpdateCorrectionStatus(body) {
         }
 
         const approvedBy = String(body.approvedBy || "Admin").trim();
+        if ((newStatus === "Rejected" || newStatus === "ไม่อนุมัติ") && rejectReasonInput) {
+          const safeRej = sanitizeSheetCell_(rejectReasonInput);
+          const nextReason = reason && reason !== "-"
+            ? (reason + " [เหตุผลไม่อนุมัติ: " + safeRej + "]")
+            : ("[เหตุผลไม่อนุมัติ: " + safeRej + "]");
+          sheet.getRange(i + 1, 8).setValue(nextReason);
+          reason = nextReason;
+        }
         sheet.getRange(i + 1, 9).setValue(newStatus);
         sheet.getRange(i + 1, 11).setValue(approvedBy);
         invalidateUserInfoCache_(targetEmp && targetEmp.userId ? targetEmp.userId : "");
@@ -4440,12 +4799,14 @@ function handleUpdateCorrectionStatus(body) {
           reqId: reqId,
           empId: empId,
           name: empName,
+          nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
           department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
           reqType: reqType,
           targetDate: isoDate,
           targetTime: targetTime,
           workType: workType,
           reason: reason,
+          rejectReason: (newStatus === "Rejected" || newStatus === "ไม่อนุมัติ") ? rejectReasonInput : "",
           status: newStatus
         });
 
@@ -4496,22 +4857,61 @@ function handleUpdateCorrectionStatus(body) {
         const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
         const parts = ps.isoDate.split("-");
         const formattedDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : ps.isoDate;
-        const isCheckoutCorr = ps.reqType.indexOf("เช็กเอาต์") !== -1;
-        const logType = isCheckoutCorr ? "ออกงาน" : "เข้างาน";
-        const fullTime = ps.targetTime.length === 5 ? (ps.targetTime + ":00") : ps.targetTime;
-        logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, ps.empId, ps.empName, logType, "Corrected_By_Admin", "-", ps.workType]);
+        const rangeMatch = String(ps.targetTime || "").match(/(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–~]\s*(\d{1,2}:\d{2}(?::\d{2})?)/);
 
-        upsertMonthlyLogEvent({
-          businessDateIso: ps.isoDate,
-          empId: ps.empId,
-          name: ps.empName,
-          mode: isCheckoutCorr ? "CORRECTION_OUT" : "CORRECTION_IN",
-          workType: ps.workType,
-          projectName: "Corrected_By_Admin",
-          timeStr: fullTime,
-          locationNote: "Corrected (#" + ps.reqId + ")"
-        });
-      } catch (e) {}
+        if (rangeMatch) {
+          const padH = function (t) {
+            const p = String(t).split(":");
+            const hh = p[0].length === 1 ? ("0" + p[0]) : p[0];
+            const mm = p[1] || "00";
+            const ss = p[2] || "00";
+            return hh + ":" + mm + ":" + ss;
+          };
+          const inFullTime = padH(rangeMatch[1]);
+          const outFullTime = padH(rangeMatch[2]);
+          logSheet.appendRow([new Date(), "'" + formattedDate, "'" + inFullTime, ps.empId, ps.empName, "เข้างาน", "Corrected_By_Admin", "-", ps.workType]);
+          logSheet.appendRow([new Date(), "'" + formattedDate, "'" + outFullTime, ps.empId, ps.empName, "ออกงาน", "Corrected_By_Admin", "-", ps.workType]);
+
+          upsertMonthlyLogEvent({
+            businessDateIso: ps.isoDate,
+            empId: ps.empId,
+            name: ps.empName,
+            mode: "CORRECTION_IN",
+            workType: ps.workType,
+            projectName: "Corrected_By_Admin",
+            timeStr: inFullTime,
+            locationNote: "Corrected (#" + ps.reqId + ")"
+          });
+          upsertMonthlyLogEvent({
+            businessDateIso: ps.isoDate,
+            empId: ps.empId,
+            name: ps.empName,
+            mode: "CORRECTION_OUT",
+            workType: ps.workType,
+            projectName: "Corrected_By_Admin",
+            timeStr: outFullTime,
+            locationNote: "Corrected (#" + ps.reqId + ")"
+          });
+        } else {
+          const isCheckoutCorr = ps.reqType.indexOf("เช็กเอาต์") !== -1;
+          const logType = isCheckoutCorr ? "ออกงาน" : "เข้างาน";
+          const fullTime = ps.targetTime.length === 5 ? (ps.targetTime + ":00") : ps.targetTime;
+          logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, ps.empId, ps.empName, logType, "Corrected_By_Admin", "-", ps.workType]);
+
+          upsertMonthlyLogEvent({
+            businessDateIso: ps.isoDate,
+            empId: ps.empId,
+            name: ps.empName,
+            mode: isCheckoutCorr ? "CORRECTION_OUT" : "CORRECTION_IN",
+            workType: ps.workType,
+            projectName: "Corrected_By_Admin",
+            timeStr: fullTime,
+            locationNote: "Corrected (#" + ps.reqId + ")"
+          });
+        }
+      } catch (e) {
+        logSystemError_("handleUpdateCorrectionStatus._postSync", e, { reqId: ps.reqId });
+      }
     }
   }
 
@@ -4526,10 +4926,16 @@ function buildLeaveRequestFlexCard(leaveInfo) {
   const rawReason = String(leaveInfo.reason || "-");
   const excMatch = rawReason.match(/\[ข้อยกเว้น:[^\]]+\]/);
   const exceptionTag = leaveInfo.exceptionTag || (excMatch ? excMatch[0] : "");
+  const rejMatch = rawReason.match(/\[เหตุผลไม่อนุมัติ:\s*([^\]]+)\]/);
+  const rejectReason = String(leaveInfo.rejectReason || (rejMatch ? rejMatch[1] : "")).trim();
   const cleanReason = rawReason
     .replace(/\[ข้อยกเว้น:[^\]]+\]\s*/g, "")
-    .replace(/^\[.*?\]\s*/, "");
+    .replace(/\s*\[เหตุผลไม่อนุมัติ:[^\]]+\]/g, "")
+    .replace(/^\[.*?\]\s*/, "")
+    .trim();
 
+  const status = leaveInfo.status || "Pending";
+  const isCancelReq = (status === "CancelRequested");
   const empDisplay = getFormattedEmployeeName(leaveInfo.empId, leaveInfo.name, leaveInfo.nickname);
   const detailRows = [
     { label: "เลขที่คำขอ", value: "#" + leaveInfo.leaveId },
@@ -4544,13 +4950,26 @@ function buildLeaveRequestFlexCard(leaveInfo) {
   if (exceptionTag) {
     detailRows.splice(4, 0, { label: "⚠️ คำเตือน", value: exceptionTag });
   }
+  if (rejectReason) {
+    detailRows.push({ label: "เหตุผลไม่อนุมัติ", value: rejectReason });
+  }
+
+  const titleText = isCancelReq
+    ? "Leave Cancel Request"
+    : (exceptionTag ? ("Leave Request " + exceptionTag) : "New Leave Request");
+  const approveData = isCancelReq
+    ? ("action=admin_cancel_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId))
+    : ("action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId));
+  const rejectData = isCancelReq
+    ? ("action=admin_deny_cancel_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId))
+    : ("action=admin_reject_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId));
 
   return buildStandardApprovalFlexBubble(
-    exceptionTag ? ("Leave Request " + exceptionTag) : "New Leave Request",
-    leaveInfo.status || "Pending",
+    titleText,
+    status,
     detailRows,
-    "action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
-    "action=admin_reject_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId)
+    approveData,
+    rejectData
   );
 }
 
@@ -4566,38 +4985,78 @@ function notifyAdminsNewLeaveRequest(leaveInfo) {
  */
 function buildAdminPendingApprovalCards() {
   const cards = [];
+  const allEmps = getCachedEmployeesList_();
+  const empMap = {};
+  for (let i = 0; i < allEmps.length; i++) {
+    const e = allEmps[i];
+    if (e.empId) empMap[String(e.empId).trim().toUpperCase()] = e;
+  }
 
-  // 1. ใบลาที่รออนุมัติ / ขอยกเลิกวันลา
+  const rules = getLeaveRules();
+  const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
+
+  // 1. ใบลาที่รออนุมัติ / ขอยกเลิกวันลา (คำนวณยอดคงเหลือใน memory ครั้งเดียว ไม่ยิง N+1 handleGetLeaves)
   const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
   const leaveRows = leaveSheet.getDataRange().getValues();
+  const usedByEmp = {};
+  for (let r = 1; r < leaveRows.length; r++) {
+    const st = String(leaveRows[r][6] || "").trim();
+    if (st !== "Approved" && st !== "อนุมัติ") continue;
+    const eKey = String(leaveRows[r][1] || "").trim().toUpperCase();
+    const lType = String(leaveRows[r][3] || "").trim();
+    if (!eKey || !lType) continue;
+    if (!usedByEmp[eKey]) usedByEmp[eKey] = {};
+    const sIso = formatSheetDateISO(leaveRows[r][4]);
+    const eIso = formatSheetDateISO(leaveRows[r][5]);
+    const rReason = String(leaveRows[r][7] || "").trim();
+    const isHalf = rReason.indexOf("ครึ่งวัน") !== -1;
+    const wdYr = countWorkingDaysInYear(sIso, eIso, currentYear);
+    const usedDays = isHalf ? (wdYr > 0 ? 0.5 : 0) : wdYr;
+    usedByEmp[eKey][lType] = (usedByEmp[eKey][lType] || 0) + usedDays;
+  }
+
+  const balCache = {};
+  const getEmpQuotaMap = function (empIdRaw) {
+    const eKey = String(empIdRaw || "").trim().toUpperCase();
+    if (balCache[eKey]) return balCache[eKey];
+    const targetEmp = empMap[eKey] || null;
+    if (!targetEmp) return null;
+    const tenure = calculateEmployeeTenure(targetEmp.startDate);
+    const annualBase = getAnnualQuotaByTenure(tenure, rules.annualQuota);
+    const adj = getLeaveBalanceAdjustment_(targetEmp.empId, currentYear);
+    const used = usedByEmp[eKey] || {};
+    balCache[eKey] = {
+      "ลากิจ": Math.max(0, Number(rules.personalQuota) + adj.personal - (used["ลากิจ"] || 0)),
+      "ลาป่วย": Math.max(0, Number(rules.sickQuota) + adj.sick - (used["ลาป่วย"] || 0)),
+      "ลาพักร้อน": Math.max(0, annualBase + adj.annual - (used["ลาพักร้อน"] || 0))
+    };
+    return balCache[eKey];
+  };
+
   for (let i = leaveRows.length - 1; i >= 1; i--) {
     const leaveId = String(leaveRows[i][0] || "").trim();
     if (!leaveId) continue;
     const status = String(leaveRows[i][6] || "Pending").trim();
     if (status !== "Pending" && status !== "รออนุมัติ" && status !== "CancelRequested") continue;
 
-    const empId = String(leaveRows[i][1]).trim();
-    const empName = String(leaveRows[i][2]).trim();
-    const leaveType = String(leaveRows[i][3]).trim();
+    const empId = String(leaveRows[i][1] || "").trim();
+    const empKey = empId.toUpperCase();
+    const empName = String(leaveRows[i][2] || "").trim();
+    const leaveType = String(leaveRows[i][3] || "").trim();
     const startDate = formatSheetDateISO(leaveRows[i][4]);
     const endDate = formatSheetDateISO(leaveRows[i][5]);
     const reason = String(leaveRows[i][7] || "-").trim();
     const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
     const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
-    const targetEmp = findEmployeeByEmpId(empId);
-
-    let remainingBalance = "-";
-    if (targetEmp && targetEmp.userId) {
-      const leaveData = handleGetLeaves(targetEmp.userId);
-      if (leaveData && leaveData.quota && leaveData.quota[leaveType] !== undefined) {
-        remainingBalance = leaveData.quota[leaveType];
-      }
-    }
+    const targetEmp = empMap[empKey] || null;
+    const qMap = getEmpQuotaMap(empId);
+    const remainingBalance = (qMap && qMap[leaveType] !== undefined) ? qMap[leaveType] : "-";
 
     cards.push(buildLeaveRequestFlexCard({
       leaveId: leaveId,
       empId: empId,
       name: empName,
+      nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
       department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
       leaveType: leaveType,
       startDate: startDate,
@@ -4610,7 +5069,7 @@ function buildAdminPendingApprovalCards() {
   }
 
   // 2. คำร้อง WFH / ลืมลงเวลา / แก้ไขเวลาที่รออนุมัติ
-  const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
+  const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
   const corrRows = corrSheet.getDataRange().getValues();
   for (let i = corrRows.length - 1; i >= 1; i--) {
     const reqId = String(corrRows[i][0] || "").trim();
@@ -4618,14 +5077,15 @@ function buildAdminPendingApprovalCards() {
     const status = String(corrRows[i][8] || "Pending").trim();
     if (status !== "Pending" && status !== "รออนุมัติ") continue;
 
-    const empId = String(corrRows[i][1]).trim();
-    const empName = String(corrRows[i][2]).trim();
-    const targetEmp = findEmployeeByEmpId(empId);
+    const empId = String(corrRows[i][1] || "").trim();
+    const empName = String(corrRows[i][2] || "").trim();
+    const targetEmp = empMap[empId.toUpperCase()] || null;
 
     cards.push(buildCorrectionApprovalFlexCard({
       reqId: reqId,
       empId: empId,
       name: empName,
+      nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
       department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
       reqType: String(corrRows[i][3]).trim(),
       targetDate: formatSheetDateISO(corrRows[i][4]),
@@ -4660,7 +5120,7 @@ function notifyAdminsCancelLeaveRequest(leaveInfo) {
     "Pending",
     detailRows,
     "action=admin_cancel_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId),
-    "action=admin_approve_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId)
+    "action=admin_deny_cancel_leave&leaveId=" + encodeURIComponent(leaveInfo.leaveId)
   );
 
   return sendLineMulticastMessage(adminIds, [flexMsg]);
@@ -4683,14 +5143,14 @@ function handleGetLeaves(userId) {
   const rules = getLeaveRules();
   const eligInfo = evaluateLeaveEligibility(emp, rules);
   const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
-  const baseQuota = {
-    "ลากิจ": Number(rules.personalQuota),
-    "ลาป่วย": Number(rules.sickQuota),
-    "ลาพักร้อน": annualBase
-  };
-
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const currentYear = todayIso.slice(0, 4);
+  const adj = getLeaveBalanceAdjustment_(emp.empId, currentYear);
+  const baseQuota = {
+    "ลากิจ": Math.max(0, Number(rules.personalQuota) + adj.personal),
+    "ลาป่วย": Math.max(0, Number(rules.sickQuota) + adj.sick),
+    "ลาพักร้อน": Math.max(0, annualBase + adj.annual)
+  };
   const minAdvanceDays = Number(rules.annualMinAdvanceDays !== undefined ? rules.annualMinAdvanceDays : 21);
   const minAllowedDateIso = addDaysToIso(todayIso, minAdvanceDays);
 
@@ -4822,10 +5282,11 @@ function handleSubmitLeave(body) {
     const rows = leaveSheet.getDataRange().getValues();
     const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
     const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
+    const adj = getLeaveBalanceAdjustment_(emp.empId, currentYear);
     const quotaMap = {
-      "ลากิจ": Number(rules.personalQuota),
-      "ลาป่วย": Number(rules.sickQuota),
-      "ลาพักร้อน": annualBase
+      "ลากิจ": Math.max(0, Number(rules.personalQuota) + adj.personal),
+      "ลาป่วย": Math.max(0, Number(rules.sickQuota) + adj.sick),
+      "ลาพักร้อน": Math.max(0, annualBase + adj.annual)
     };
 
     for (let i = 1; i < rows.length; i++) {
@@ -4882,6 +5343,21 @@ function handleSubmitLeave(body) {
 
   const notifiedAdmins = notifyAdminsNewLeaveRequest(leavePayload);
   const flexCard = buildLeaveRequestFlexCard(leavePayload);
+  const cleanEmpReason = String(reason || "-")
+    .replace(/\[ข้อยกเว้น:[^\]]+\]\s*/g, "")
+    .trim() || "-";
+  const employeeFlexCard = buildEmployeeRequestReceiptFlexCard({
+    title: "ส่งคำขอลาเรียบร้อยแล้ว",
+    reqId: leaveId,
+    reqType: leaveType,
+    dateText: formatThaiFullDate(startDate, endDate),
+    daysText: days + " วัน",
+    reason: cleanEmpReason,
+    remainingBalance: remainingBalance,
+    status: "Pending",
+    liffPage: "leave",
+    buttonLabel: "ดูประวัติการลา"
+  });
   invalidateUserInfoCache_(emp.userId);
 
   const responseObj = {
@@ -4889,6 +5365,7 @@ function handleSubmitLeave(body) {
     leaveId: leaveId,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
+    employeeFlexMessage: employeeFlexCard,
     message: "ส่งคำขอ" + leaveType + " (#" + leaveId + ") เรียบร้อยแล้ว รอหัวหน้าอนุมัติ"
   };
   saveIdempotencyResult_(idem.key, responseObj);
@@ -4899,6 +5376,7 @@ function handleUpdateLeaveStatus(body) {
   const leaveId = String(body.leaveId || "").trim();
   const newStatus = String(body.status || "").trim();
   const replyToken = String(body.replyToken || "").trim();
+  const rejectReasonInput = String(body.rejectReason || "").trim();
 
   if (!leaveId || !newStatus) return { status: "error", message: "ข้อมูลไม่ครบถ้วน" };
 
@@ -4911,7 +5389,7 @@ function handleUpdateLeaveStatus(body) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason"]);
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
     const rows = leaveSheet.getDataRange().getValues();
 
     for (let i = 1; i < rows.length; i++) {
@@ -4922,7 +5400,7 @@ function handleUpdateLeaveStatus(body) {
         const leaveType = String(rows[i][3]).trim();
         const startDate = formatSheetDateISO(rows[i][4]);
         const endDate = formatSheetDateISO(rows[i][5]);
-        const reason = String(rows[i][7] || "-").trim();
+        let reason = String(rows[i][7] || "-").trim();
         const isHalfDay = reason.indexOf("ครึ่งวัน") !== -1;
         const days = isHalfDay ? 0.5 : countWorkingDays(startDate, endDate);
         const targetEmp = findEmployeeByEmpId(empId);
@@ -4936,6 +5414,7 @@ function handleUpdateLeaveStatus(body) {
             leaveId: leaveId,
             empId: empId,
             name: empName,
+            nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
             department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
             leaveType: leaveType,
             startDate: startDate,
@@ -4966,6 +5445,7 @@ function handleUpdateLeaveStatus(body) {
             leaveId: leaveId,
             empId: empId,
             name: empName,
+            nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
             department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
             leaveType: leaveType,
             startDate: startDate,
@@ -4984,10 +5464,21 @@ function handleUpdateLeaveStatus(body) {
         }
 
         const approvedBy = String(body.approvedBy || "Admin").trim();
+        const isRejectDecision = (newStatus === "Rejected" || newStatus === "ไม่อนุมัติ") ||
+          (currentStatus === "CancelRequested" && newStatus === "Approved");
+        if (isRejectDecision && rejectReasonInput) {
+          const safeRej = sanitizeSheetCell_(rejectReasonInput);
+          const nextReason = reason && reason !== "-"
+            ? (reason + " [เหตุผลไม่อนุมัติ: " + safeRej + "]")
+            : ("[เหตุผลไม่อนุมัติ: " + safeRej + "]");
+          leaveSheet.getRange(i + 1, 8).setValue(nextReason);
+          reason = nextReason;
+          rows[i][7] = nextReason;
+        }
         leaveSheet.getRange(i + 1, 7).setValue(newStatus);
         leaveSheet.getRange(i + 1, 9).setValue(approvedBy);
         rows[i][6] = newStatus; // อัปเดตใน memory เพื่อคำนวณวันลาคงเหลือทันทีโดยไม่ต้องอ่านชีตซ้ำ
-        if (targetEmp && targetEmp.userId) invalidateUserInfoCache_(targetEmp.userId);
+        invalidateUserInfoCache_(targetEmp && targetEmp.userId ? targetEmp.userId : "");
 
         // คำนวณยอดวันลาคงเหลือใน memory ทันที (< 1ms) เพื่อสร้างการ์ดตอบกลับก่อนเขียนชีตรอง
         let remainingBalance = "-";
@@ -5021,11 +5512,12 @@ function handleUpdateLeaveStatus(body) {
           }
         }
 
-        // สร้างการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) เฉพาะของ Request ID นี้
+        // สร้างการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ / ยกเลิกแล้ว) เฉพาะของ Request ID นี้
         const summaryFlexCard = buildLeaveRequestFlexCard({
           leaveId: leaveId,
           empId: empId,
           name: empName,
+          nickname: (targetEmp && targetEmp.nickname) ? targetEmp.nickname : "",
           department: (targetEmp && targetEmp.department) ? targetEmp.department : "Production",
           leaveType: leaveType,
           startDate: startDate,
@@ -5033,6 +5525,7 @@ function handleUpdateLeaveStatus(body) {
           days: days,
           remainingBalance: remainingBalance,
           reason: reason,
+          rejectReason: isRejectDecision ? rejectReasonInput : "",
           status: newStatus
         });
 
@@ -5087,31 +5580,110 @@ function handleUpdateLeaveStatus(body) {
   if (ps) {
     try { updateUnifiedRequestStatus(ps.leaveId, ps.newStatus, ps.approvedBy); } catch (e) {}
     try { syncEmployeeLeaveBalances(ps.empId, ps.rows); } catch (e) {}
+
     if (ps.newStatus === "Approved" || ps.newStatus === "อนุมัติ") {
       try {
         const holidaySet = getHolidayDateMap();
         const sParts = ps.startDate.split("-").map(Number);
         const eParts = ps.endDate.split("-").map(Number);
         if (sParts.length === 3 && eParts.length === 3) {
+          const datesByMonth = {};
           const cur = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
           const endDt = new Date(eParts[0], eParts[1] - 1, eParts[2], 12, 0, 0);
           while (cur.getTime() <= endDt.getTime()) {
             const dayOfWeek = cur.getDay();
             const curIso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
             if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidaySet[curIso]) {
-              upsertMonthlyLogEvent({
-                businessDateIso: curIso,
-                empId: ps.empId,
-                name: ps.empName,
-                mode: "LEAVE",
-                leaveType: ps.leaveType,
-                reason: ps.reason
-              });
+              const ymKey = curIso.slice(0, 7);
+              if (!datesByMonth[ymKey]) datesByMonth[ymKey] = [];
+              datesByMonth[ymKey].push(curIso);
             }
             cur.setDate(cur.getDate() + 1);
           }
+
+          const empUpper = String(ps.empId || "").trim().toUpperCase();
+          const leaveNote = String(ps.leaveType || "Leave").trim() + (ps.reason ? (" — " + ps.reason) : "");
+          const affectedMonths = Object.keys(datesByMonth);
+
+          affectedMonths.forEach(function (ymKey) {
+            const targetDates = datesByMonth[ymKey];
+            withScriptLock_(function () {
+              const sheet = getMonthlyLogSheet(ymKey + "-01");
+              const mRows = sheet.getDataRange().getValues();
+              const existingRowMap = {};
+              for (let r = 1; r < mRows.length; r++) {
+                if (String(mRows[r][1] || "").trim().toUpperCase() === empUpper) {
+                  const rDate = formatSheetDateISO(mRows[r][0]);
+                  if (rDate) existingRowMap[rDate] = r + 1;
+                }
+              }
+              const toAppend = [];
+              targetDates.forEach(function (dIso) {
+                const rowIdx = existingRowMap[dIso];
+                if (rowIdx) {
+                  sheet.getRange(rowIdx, 8).setValue("Leave");
+                  sheet.getRange(rowIdx, 12).setValue(leaveNote);
+                } else {
+                  toAppend.push([
+                    "'" + dIso,
+                    ps.empId,
+                    ps.empName,
+                    "Leave",
+                    ps.leaveType || "Leave",
+                    "",
+                    "",
+                    "Leave",
+                    0,
+                    "FALSE",
+                    "FALSE",
+                    leaveNote
+                  ]);
+                }
+              });
+              if (toAppend.length > 0) {
+                sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, toAppend[0].length).setValues(toAppend);
+              }
+            });
+            try { recalculateMonthlySummary(ps.empId, ymKey); } catch (e) {}
+          });
         }
-      } catch (e) {}
+      } catch (e) {
+        logSystemError_("handleUpdateLeaveStatus.approveSync", e, { leaveId: ps.leaveId });
+      }
+    } else if (ps.newStatus === "Cancelled" || ps.newStatus === "ยกเลิก") {
+      try {
+        const ss = SpreadsheetApp.getActiveSpreadsheet();
+        const empUpper = String(ps.empId || "").trim().toUpperCase();
+        const monthKeys = listMonthKeysBetween_(ps.startDate, ps.endDate);
+        monthKeys.forEach(function (ymKey) {
+          const sheetName = "Logs_" + ymKey.replace("-", "_");
+          const sheet = ss.getSheetByName(sheetName);
+          if (!sheet || sheet.getLastRow() < 2) return;
+          let deletedCount = 0;
+          withScriptLock_(function () {
+            const mRows = sheet.getDataRange().getValues();
+            // ลบจากล่างขึ้นบนเพื่อไม่ให้ index ของแถวด้านบนเลื่อน
+            for (let r = mRows.length - 1; r >= 1; r--) {
+              const rEmp = String(mRows[r][1] || "").trim().toUpperCase();
+              if (rEmp !== empUpper) continue;
+              const rDate = formatSheetDateISO(mRows[r][0]);
+              if (rDate < ps.startDate || rDate > ps.endDate) continue;
+              const rIn = formatSheetTime(mRows[r][5]);
+              const rOut = formatSheetTime(mRows[r][6]);
+              const rStatus = String(mRows[r][7] || "").trim();
+              if (!rIn && !rOut && rStatus === "Leave") {
+                sheet.deleteRow(r + 1);
+                deletedCount++;
+              }
+            }
+          });
+          if (deletedCount > 0) {
+            try { recalculateMonthlySummary(ps.empId, ymKey); } catch (e) {}
+          }
+        });
+      } catch (e) {
+        logSystemError_("handleUpdateLeaveStatus.cancelSync", e, { leaveId: ps.leaveId });
+      }
     }
   }
 
@@ -6774,7 +7346,7 @@ function handleCancelRequest(body) {
 // Automated Monthly Spreadsheet Backup (Time-Driven Trigger)
 // ============================================================================
 
-function autoBackupSpreadsheet() {
+function autoBackupSpreadsheet(force) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) {
     Logger.log("autoBackupSpreadsheet: Active spreadsheet not found.");
@@ -6799,6 +7371,24 @@ function autoBackupSpreadsheet() {
 
   const ym = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM");
   const backupName = "Backup_MESATI_HR_" + ym;
+
+  // ป้องกันการสร้างไฟล์สำรองซ้ำในเดือนเดียวกัน (ยกเว้นสั่ง force = true)
+  if (!force) {
+    const existingIter = folder.getFilesByName(backupName);
+    while (existingIter.hasNext()) {
+      const existingFile = existingIter.next();
+      if (!existingFile.isTrashed()) {
+        Logger.log("Backup skipped (already exists for " + ym + "): " + existingFile.getName() + " | URL: " + existingFile.getUrl());
+        return {
+          name: existingFile.getName(),
+          url: existingFile.getUrl(),
+          id: existingFile.getId(),
+          skipped: true
+        };
+      }
+    }
+  }
+
   const copiedFile = DriveApp.getFileById(ss.getId()).makeCopy(backupName, folder);
 
   Logger.log("Backup created: " + copiedFile.getName() + " | URL: " + copiedFile.getUrl());
