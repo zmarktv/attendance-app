@@ -213,14 +213,30 @@
     <!-- Active Project QR Workspace -->
     <div id="state-active" class="hidden space-y-4">
 
-      <!-- Project Selector (when assigned multiple shoots or Admin viewing all today) -->
-      <section id="project-selector-card" class="hidden loc-card p-4 sm:p-5 space-y-2">
-        <label for="project-select" class="ms-label">เลือกโปรเจกต์ออกกองของวันนี้</label>
-        <select id="project-select" class="ms-select font-medium"></select>
+      <!-- Project Selector & Custom Project Setup -->
+      <section id="project-selector-card" class="hidden loc-card p-4 sm:p-5 space-y-3">
+        <div id="scheduled-select-wrap" class="ms-field">
+          <label for="project-select" class="ms-label">เลือกโปรเจกต์ออกกองของวันนี้</label>
+          <select id="project-select" class="ms-select font-medium"></select>
+        </div>
+
+        <form id="custom-project-form" class="hidden space-y-3" novalidate>
+          <div class="ms-field">
+            <label for="custom-project-name" class="ms-label">ชื่อโปรเจกต์ / สถานที่ออกกอง <span class="text-rose-600" aria-hidden="true">*</span></label>
+            <input type="text" id="custom-project-name" class="ms-input" placeholder="เช่น ถ่ายโฆษณา Studio A, ออกกองลูกค้า XYZ" maxlength="80" required>
+          </div>
+          <div class="ms-field">
+            <label for="custom-call-time" class="ms-label">เวลานัดเข้ากอง (Call Time)</label>
+            <input type="time" id="custom-call-time" class="ms-input tabular-nums" value="10:00" required>
+          </div>
+          <button type="submit" id="btn-apply-custom-project" class="ms-btn ms-btn-primary ms-btn-block">
+            <span>เปิด / อัปเดต QR กองถ่าย</span>
+          </button>
+        </form>
       </section>
 
       <!-- High-Contrast Present QR Card -->
-      <section class="loc-card loc-card-accent p-6 sm:p-8 text-center space-y-5" aria-labelledby="active-project-title">
+      <section id="qr-present-card" class="loc-card loc-card-accent p-6 sm:p-8 text-center space-y-5" aria-labelledby="active-project-title">
         <!-- Mode & WakeLock Badges -->
         <div class="flex flex-wrap items-center justify-center gap-2">
           <span id="active-mode-badge" class="ms-badge ms-badge-success text-sm px-3.5 py-1.5">
@@ -236,6 +252,7 @@
             -
           </h2>
           <p id="active-time-range" class="text-sm loc-subtext tabular-nums">เวลานัดเข้ากอง (Call Time) - น.</p>
+          <p id="active-leader-pill" class="text-xs font-medium loc-subtext">เปิด QR โดย (Project Leader): -</p>
           <p id="active-gps-pill" class="text-xs loc-subtext tabular-nums">GPS: -</p>
         </div>
 
@@ -320,6 +337,7 @@
     let currentUserId = null;
     let currentEmp = null;
     let currentBusinessDate = '';
+    let canCreateCustom = false;
     let activeProjects = [];
     let selectedProject = null;
     let todayAttendance = { hasCheckIn: false, hasCheckOut: false, checkInTime: '', checkOutTime: '' };
@@ -462,10 +480,15 @@
     function renderSelectedProjectHeader() {
       if (!selectedProject) return;
       document.getElementById('active-project-id').textContent =
-        selectedProject.projectId + (currentBusinessDate ? (' • วันที่ ' + currentBusinessDate) : '');
-      document.getElementById('active-project-title').textContent = selectedProject.projectName;
+        (selectedProject.projectId || 'CUSTOM') + (currentBusinessDate ? (' • วันที่ ' + currentBusinessDate) : '');
+      document.getElementById('active-project-title').textContent = selectedProject.projectName || '-';
       document.getElementById('active-time-range').textContent =
         'เวลานัดเข้ากอง (Call Time) ' + String(selectedProject.callTime || '10:00').replace(':', '.') + ' น.';
+      const leaderEl = document.getElementById('active-leader-pill');
+      if (leaderEl && currentEmp) {
+        const disp = currentEmp.displayName || currentEmp.name || currentEmp.empId;
+        leaderEl.textContent = 'เปิด QR โดย (Project Leader): ' + disp + ' [' + currentEmp.empId + ']';
+      }
       if (currentGps) {
         document.getElementById('active-gps-pill').textContent =
           'GPS: ' + currentGps.lat.toFixed(5) + ', ' + currentGps.lng.toFixed(5);
@@ -505,7 +528,7 @@
         if (statusText) statusText.textContent = 'ยังไม่ได้เช็กอินเข้ากองสำหรับวันที่ ' + (currentBusinessDate || 'วันนี้');
         if (label) label.textContent = 'เช็กอินเข้ากองของฉัน';
         if (btn) {
-          btn.disabled = false;
+          btn.disabled = !selectedProject;
           btn.className = 'ms-btn ms-btn-primary ms-btn-lg ms-btn-block';
         }
       }
@@ -530,7 +553,7 @@
             else if (err && err.code === 3) msg = 'การดึงสัญญาณ GPS ใช้เวลานานเกินไป กรุณาลองใหม่ในที่โล่ง';
             reject(new Error(msg));
           },
-          { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
         );
       });
     }
@@ -541,11 +564,17 @@
       try {
         currentGps = await getBrowserGps();
         showView('state-active');
-        renderSelectedProjectHeader();
-        renderLeaderSelfButton();
-        syncModeDisplay();
-        await refreshLocationQR(false);
-        startCountdownLoop();
+        if (selectedProject) {
+          document.getElementById('qr-present-card').classList.remove('hidden');
+          renderSelectedProjectHeader();
+          renderLeaderSelfButton();
+          syncModeDisplay();
+          await refreshLocationQR(false);
+          startCountdownLoop();
+        } else {
+          document.getElementById('qr-present-card').classList.add('hidden');
+          renderLeaderSelfButton();
+        }
       } catch (err) {
         const detail = document.getElementById('gps-error-detail');
         if (detail) detail.textContent = err.message;
@@ -562,19 +591,25 @@
       updateCountdownUI();
 
       try {
-        const data = await MesatiSession.apiGet(
-          {
-            action: 'generateLocationQR',
-            userId: currentUserId,
-            projectId: selectedProject.projectId,
-            lat: currentGps.lat,
-            lng: currentGps.lng
-          },
-          { timeoutMs: 12000, retries: 1 }
-        );
+        const reqParams = {
+          action: 'generateLocationQR',
+          userId: currentUserId,
+          projectId: selectedProject.projectId || 'CUSTOM',
+          projectName: selectedProject.projectName || '',
+          callTime: selectedProject.callTime || '10:00',
+          lat: currentGps.lat,
+          lng: currentGps.lng
+        };
+        const data = await MesatiSession.apiGet(reqParams, { timeoutMs: 12000, retries: 1 });
 
         if (!data || data.status !== 'success' || !data.token) {
           throw new Error((data && data.message) || 'ไม่สามารถสร้างรหัส QR กองถ่ายได้');
+        }
+
+        // Sync auto-registered projectId from backend so subsequent 30s refreshes use it directly
+        if (data.projectId && selectedProject.projectId === 'CUSTOM') {
+          selectedProject.projectId = data.projectId;
+          renderSelectedProjectHeader();
         }
 
         const scanUrl = 'https://liff.line.me/' + MesatiSession.getLiffId() +
@@ -603,7 +638,10 @@
     }
 
     async function handleLeaderSelfCheckinClick() {
-      if (!selectedProject || !currentUserId) return;
+      if (!selectedProject || !currentUserId) {
+        MesatiUI.showToast('กรุณาระบุชื่อโปรเจกต์ออกกองก่อนลงเวลา', 'warning');
+        return;
+      }
       const btn = document.getElementById('btn-leader-self-checkin');
       MesatiUI.setButtonLoading(btn, true, 'กำลังบันทึกเวลา...');
       try {
@@ -615,7 +653,9 @@
         const res = await MesatiSession.apiPost({
           action: 'leaderSelfCheckin',
           userId: currentUserId,
-          projectId: selectedProject.projectId,
+          projectId: selectedProject.projectId || 'CUSTOM',
+          projectName: selectedProject.projectName || '',
+          callTime: selectedProject.callTime || '10:00',
           lat: freshGps.lat,
           lng: freshGps.lng,
           mode: mode
@@ -654,8 +694,50 @@
       }, 1000);
     }
 
+    function setupCustomProjectForm_() {
+      const form = document.getElementById('custom-project-form');
+      if (!form || form.dataset.bound === '1') return;
+      form.dataset.bound = '1';
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const nameInput = document.getElementById('custom-project-name');
+        const timeInput = document.getElementById('custom-call-time');
+        const name = String((nameInput && nameInput.value) || '').trim();
+        const callTime = String((timeInput && timeInput.value) || '10:00').trim() || '10:00';
+        if (!name) {
+          MesatiUI.haptic('error');
+          MesatiUI.showToast('กรุณาระบุชื่อโปรเจกต์ / สถานที่ออกกอง', 'warning');
+          if (nameInput) nameInput.focus();
+          return;
+        }
+        selectedProject = {
+          projectId: 'CUSTOM',
+          projectName: name,
+          callTime: callTime
+        };
+        const btn = document.getElementById('btn-apply-custom-project');
+        if (btn) MesatiUI.setButtonLoading(btn, true, 'กำลังเปิด QR กองถ่าย...');
+        try {
+          if (!currentGps) {
+            currentGps = await getBrowserGps();
+          }
+          document.getElementById('qr-present-card').classList.remove('hidden');
+          renderSelectedProjectHeader();
+          renderLeaderSelfButton();
+          syncModeDisplay();
+          await refreshLocationQR(true);
+          startCountdownLoop();
+        } catch (err) {
+          MesatiUI.showToast(err.message || 'ไม่สามารถเปิด QR กองถ่ายได้', 'error');
+        } finally {
+          if (btn) MesatiUI.setButtonLoading(btn, false);
+        }
+      });
+    }
+
     async function bootLocationPage() {
       showView('state-loading');
+      setupCustomProjectForm_();
       try {
         const sess = await MesatiSession.init({ fetchUserInfo: false, loginIfNeeded: true });
         if (sess && sess.redirecting) return;
@@ -678,10 +760,11 @@
 
         currentEmp = res.emp || null;
         currentBusinessDate = res.businessDate || '';
+        canCreateCustom = Boolean(res.canCreateCustom);
         activeProjects = res.projects || [];
         todayAttendance = res.todayAttendance || { hasCheckIn: false, hasCheckOut: false, checkInTime: '', checkOutTime: '' };
 
-        if (activeProjects.length === 0) {
+        if (activeProjects.length === 0 && !canCreateCustom) {
           document.getElementById('empty-title').textContent = 'คุณไม่มีตารางคุมกองถ่ายในวันนี้';
           document.getElementById('empty-subtitle').textContent =
             `ไม่พบตารางออกกองที่ได้รับมอบหมายสำหรับวันที่ ${currentBusinessDate || 'วันนี้'} (รวมถึงรอบข้ามคืน 00:00–02:59 น.)`;
@@ -689,27 +772,53 @@
           return;
         }
 
-        selectedProject = activeProjects[0];
         const selCard = document.getElementById('project-selector-card');
+        const schedWrap = document.getElementById('scheduled-select-wrap');
         const selEl = document.getElementById('project-select');
-        if (activeProjects.length > 1 && selCard && selEl) {
-          selEl.innerHTML = activeProjects.map(function (p) {
-            return `<option value="${MesatiUI.escapeHtml(p.projectId)}">${MesatiUI.escapeHtml(p.projectId + ' • ' + p.projectName + ' (' + p.callTime + ' น.)')}</option>`;
-          }).join('');
-          selEl.onchange = function () {
-            const found = activeProjects.find(function (p) { return p.projectId === selEl.value; });
-            if (found) {
-              selectedProject = found;
-              renderSelectedProjectHeader();
-              refreshLocationQR(true);
-            }
-          };
-          selCard.classList.remove('hidden');
-        } else if (selCard) {
-          selCard.classList.add('hidden');
-        }
+        const customForm = document.getElementById('custom-project-form');
 
-        await requestGpsAndStartQR();
+        if (activeProjects.length > 0) {
+          selectedProject = activeProjects[0];
+          if (selCard && selEl && (activeProjects.length > 1 || canCreateCustom)) {
+            let optsHtml = activeProjects.map(function (p) {
+              return `<option value="${MesatiUI.escapeHtml(p.projectId)}">${MesatiUI.escapeHtml(p.projectId + ' • ' + p.projectName + ' (' + p.callTime + ' น.)')}</option>`;
+            }).join('');
+            if (canCreateCustom) {
+              optsHtml += '<option value="__CUSTOM__">+ ตั้งชื่อโปรเจกต์ออกกองเอง (Custom)</option>';
+            }
+            selEl.innerHTML = optsHtml;
+            selEl.onchange = function () {
+              if (selEl.value === '__CUSTOM__') {
+                if (customForm) customForm.classList.remove('hidden');
+                const nameEl = document.getElementById('custom-project-name');
+                if (nameEl) nameEl.focus();
+                return;
+              }
+              if (customForm) customForm.classList.add('hidden');
+              const found = activeProjects.find(function (p) { return p.projectId === selEl.value; });
+              if (found) {
+                selectedProject = found;
+                document.getElementById('qr-present-card').classList.remove('hidden');
+                renderSelectedProjectHeader();
+                renderLeaderSelfButton();
+                refreshLocationQR(true);
+              }
+            };
+            if (schedWrap) schedWrap.classList.remove('hidden');
+            if (customForm) customForm.classList.add('hidden');
+            selCard.classList.remove('hidden');
+          } else if (selCard) {
+            selCard.classList.add('hidden');
+          }
+          await requestGpsAndStartQR();
+        } else {
+          // No scheduled project today, but user is Project Leader / Admin -> allow custom project name directly
+          selectedProject = null;
+          if (schedWrap) schedWrap.classList.add('hidden');
+          if (customForm) customForm.classList.remove('hidden');
+          if (selCard) selCard.classList.remove('hidden');
+          await requestGpsAndStartQR();
+        }
       } catch (err) {
         document.getElementById('empty-title').textContent = 'ไม่สามารถเข้าใช้งานหน้าออกกองได้';
         document.getElementById('empty-subtitle').textContent = err.message || 'กรุณาลองใหม่อีกครั้ง';

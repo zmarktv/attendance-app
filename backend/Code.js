@@ -5246,9 +5246,176 @@ function isEmpAuthorizedForProject_(emp, project) {
   if (!emp || !project) return false;
   if (String(emp.status || "Active").trim() !== "Active") return false;
   if (String(project.status || "").trim() !== "Active") return false;
-  const role = String(emp.role || "").trim();
-  if (role === "Admin" || role === "Super Admin") return true;
+  const role = String(emp.role || "").trim().toLowerCase();
+  if (role === "admin" || role === "super admin" || role === "hr") return true;
   return String(project.leaderEmpId || "").trim().toUpperCase() === String(emp.empId || "").trim().toUpperCase();
+}
+
+function isEmpCanCreateCustomQR_(emp) {
+  if (!emp) return false;
+  if (String(emp.status || "Active").trim() !== "Active") return false;
+  const role = String(emp.role || "").trim().toLowerCase();
+  return role === "project leader" || role === "leader" || role === "admin" || role === "super admin" || role === "hr";
+}
+
+function findOrRegisterAdhocProject_(businessDateIso, projectName, callTime, emp) {
+  const cleanName = String(projectName || "").trim();
+  const cleanTime = formatProjectCallTime_(callTime) || "10:00";
+  const empIdUpper = String((emp && emp.empId) || "").trim().toUpperCase();
+
+  // 1. Check cached Projects first to avoid unnecessary writes on every 30s QR refresh
+  const existing = getProjectsList_({ date: businessDateIso });
+  for (let i = 0; i < existing.length; i++) {
+    const p = existing[i];
+    if (
+      p.status === "Active" &&
+      p.projectName.toLowerCase() === cleanName.toLowerCase() &&
+      String(p.leaderEmpId || "").toUpperCase() === empIdUpper
+    ) {
+      return p;
+    }
+  }
+
+  // 2. Register new project row in Projects sheet so Admin Dashboard shows who opened it
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    let maxNum = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const pid = String(rows[i][0] || "").trim().toUpperCase();
+      const match = /^PRJ-(\d+)$/.exec(pid);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+      const rDate = formatSheetDateISO(rows[i][1]);
+      const rName = String(rows[i][2] || "").trim();
+      const rLeader = String(rows[i][4] || "").trim().toUpperCase();
+      const rStatus = String(rows[i][5] || "Active").trim();
+      if (rDate === businessDateIso && rName.toLowerCase() === cleanName.toLowerCase() && rLeader === empIdUpper && rStatus === "Active") {
+        return {
+          projectId: pid,
+          projectDate: rDate,
+          projectName: rName,
+          callTime: formatProjectCallTime_(rows[i][3]) || cleanTime,
+          leaderEmpId: rLeader,
+          leaderName: (emp && (emp.displayName || emp.name)) || rLeader,
+          status: "Active"
+        };
+      }
+    }
+
+    const newId = "PRJ-" + ("000" + (maxNum + 1)).slice(-3);
+    sheet.appendRow([newId, "'" + businessDateIso, cleanName, "'" + cleanTime, empIdUpper, "Active"]);
+    invalidateCache(["CACHE_PROJECTS", "CACHE_ADMIN_DATA"]);
+    return {
+      projectId: newId,
+      projectDate: businessDateIso,
+      projectName: cleanName,
+      callTime: cleanTime,
+      leaderEmpId: empIdUpper,
+      leaderName: (emp && (emp.displayName || emp.name)) || empIdUpper,
+      status: "Active"
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function notifyAdminsLocationQROpened_(info) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const rawKey = "LOC_QR_NOTIFIED_" + info.businessDate + "_" + info.empId + "_" + info.projectName;
+    const cacheKey = rawKey.slice(0, 200);
+    if (cache.get(cacheKey) === "1") return 0; // แจ้งเตือนเฉพาะครั้งแรกที่เปิดกอง (กันส่งซ้ำทุก 30 วิ)
+    cache.put(cacheKey, "1", 21600); // 6 ชั่วโมง
+
+    const adminIds = getAdminLineUserIds();
+    if (!adminIds || adminIds.length === 0 || !getLineAccessToken()) return 0;
+
+    const mapsUrl = "https://www.google.com/maps?q=" + encodeURIComponent(info.gps);
+    const modeLabel = info.isCustom ? "ตั้งชื่อโปรเจกต์เอง (Custom)" : "จากตารางออกกอง (Scheduled)";
+    const flexMsg = {
+      type: "flex",
+      altText: "📍 เปิด QR ออกกอง: " + info.projectName + " โดย " + info.leaderDisplay + " [" + info.empId + "]",
+      contents: {
+        type: "bubble",
+        header: {
+          type: "box",
+          layout: "vertical",
+          backgroundColor: "#0F172A",
+          paddingAll: "16px",
+          contents: [
+            { type: "text", text: "MESATI ON LOCATION • เปิด QR กองถ่าย", color: "#F4B400", size: "xxs", weight: "bold" },
+            { type: "text", text: info.projectName, color: "#FFFFFF", size: "md", weight: "bold", margin: "xs", wrap: true }
+          ]
+        },
+        body: {
+          type: "box",
+          layout: "vertical",
+          spacing: "sm",
+          paddingAll: "16px",
+          contents: [
+            {
+              type: "box", layout: "baseline",
+              contents: [
+                { type: "text", text: "Project Leader", color: "#64748B", size: "xs", flex: 3 },
+                { type: "text", text: info.leaderDisplay + " [" + info.empId + "]", color: "#0F172A", size: "xs", weight: "bold", flex: 5, wrap: true }
+              ]
+            },
+            {
+              type: "box", layout: "baseline",
+              contents: [
+                { type: "text", text: "รหัสโปรเจกต์", color: "#64748B", size: "xs", flex: 3 },
+                { type: "text", text: info.projectId + " (" + info.businessDate + ")", color: "#0F172A", size: "xs", flex: 5, wrap: true }
+              ]
+            },
+            {
+              type: "box", layout: "baseline",
+              contents: [
+                { type: "text", text: "เวลานัดกอง", color: "#64748B", size: "xs", flex: 3 },
+                { type: "text", text: info.callTime + " น.", color: "#0F172A", size: "xs", weight: "bold", flex: 5 }
+              ]
+            },
+            {
+              type: "box", layout: "baseline",
+              contents: [
+                { type: "text", text: "รูปแบบ", color: "#64748B", size: "xs", flex: 3 },
+                { type: "text", text: modeLabel, color: "#475569", size: "xs", flex: 5, wrap: true }
+              ]
+            },
+            {
+              type: "box", layout: "baseline",
+              contents: [
+                { type: "text", text: "พิกัด GPS", color: "#64748B", size: "xs", flex: 3 },
+                { type: "text", text: info.gps, color: "#475569", size: "xs", flex: 5, wrap: true }
+              ]
+            }
+          ]
+        },
+        footer: {
+          type: "box",
+          layout: "vertical",
+          paddingAll: "12px",
+          contents: [
+            {
+              type: "button",
+              style: "primary",
+              color: "#F4B400",
+              height: "sm",
+              action: { type: "uri", label: "📍 ดูพิกัดกองถ่ายบน Google Maps", uri: mapsUrl }
+            }
+          ]
+        }
+      }
+    };
+    return sendLineMulticastMessage(adminIds, [flexMsg]);
+  } catch (e) {
+    Logger.log("notifyAdminsLocationQROpened_ error: " + e);
+    return 0;
+  }
 }
 
 function getEmployeeBusinessDayAttendance_(empId, businessDateIso) {
@@ -5298,10 +5465,12 @@ function handleGetMyActiveProjects(userId) {
   });
 
   const todayAtt = getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso);
+  const canCreateCustom = isEmpCanCreateCustomQR_(emp);
 
   return {
     status: "success",
     businessDate: biz.businessDateIso,
+    canCreateCustom: canCreateCustom,
     emp: {
       empId: emp.empId,
       name: emp.name,
@@ -5318,6 +5487,8 @@ function handleGenerateLocationQR(params) {
   const p = params || {};
   const userId = String(p.userId || "").trim();
   const projectId = String(p.projectId || "").trim().toUpperCase();
+  const customProjectName = String(p.projectName || "").trim();
+  const customCallTime = formatProjectCallTime_(p.callTime || "") || "10:00";
   const lat = parseFloat(p.lat);
   const lng = parseFloat(p.lng);
 
@@ -5331,37 +5502,52 @@ function handleGenerateLocationQR(params) {
   if (isNaN(lat) || isNaN(lng)) {
     return { status: "error", message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่งก่อนสร้าง QR Code กองถ่าย" };
   }
-  if (!projectId) {
-    return { status: "error", message: "กรุณาเลือกโปรเจกต์ออกกองที่ได้รับมอบหมาย" };
-  }
 
   const biz = getBusinessDateAndYearMonth(new Date());
-  const todayProjects = getProjectsList_({ date: biz.businessDateIso });
   let targetProject = null;
-  for (let i = 0; i < todayProjects.length; i++) {
-    if (todayProjects[i].projectId === projectId) {
-      targetProject = todayProjects[i];
-      break;
-    }
-  }
+  let isCustomMode = false;
 
-  if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
-    return {
-      status: "error",
-      message: "คุณไม่มีสิทธิ์สร้าง QR Code สำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
-    };
+  if (projectId && projectId !== "CUSTOM") {
+    const todayProjects = getProjectsList_({ date: biz.businessDateIso });
+    for (let i = 0; i < todayProjects.length; i++) {
+      if (todayProjects[i].projectId === projectId) {
+        targetProject = todayProjects[i];
+        break;
+      }
+    }
+    if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
+      return {
+        status: "error",
+        message: "คุณไม่มีสิทธิ์สร้าง QR Code สำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
+      };
+    }
+  } else {
+    if (!isEmpCanCreateCustomQR_(emp)) {
+      return {
+        status: "error",
+        message: "เฉพาะหัวหน้ากอง (Project Leader) หรือ Admin เท่านั้นที่สามารถตั้งชื่อโปรเจกต์ออกกองเองได้"
+      };
+    }
+    if (!customProjectName) {
+      return { status: "error", message: "กรุณาระบุชื่อโปรเจกต์ / สถานที่ออกกอง" };
+    }
+    isCustomMode = true;
+    targetProject = findOrRegisterAdhocProject_(biz.businessDateIso, customProjectName, customCallTime, emp);
   }
 
   const gpsStr = lat.toFixed(6) + "," + lng.toFixed(6);
-  const createdBy = emp.empId + " (" + (emp.displayName || emp.name) + ")";
+  const leaderDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
+  const createdBy = emp.empId + " - " + leaderDisplay + " (" + (emp.role || "Project Leader") + ")";
   const token = p.clientToken ? String(p.clientToken).trim() : ("LOC-" + Utilities.getUuid().slice(0, 8).toUpperCase());
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
+  let expireIso = "";
   try {
     const sheet = getOrCreateSheet("QR_Tokens", QR_TOKENS_HEADERS);
     const now = new Date();
     const expireTime = new Date(now.getTime() + QR_TOKEN_TTL_SECONDS * 1000);
+    expireIso = expireTime.toISOString();
 
     const rows = sheet.getDataRange().getValues();
     for (let i = rows.length - 1; i >= 1; i--) {
@@ -5373,7 +5559,7 @@ function handleGenerateLocationQR(params) {
 
     sheet.appendRow([
       token,
-      expireTime.toISOString(),
+      expireIso,
       targetProject.projectName,
       "On Location",
       targetProject.projectName,
@@ -5381,27 +5567,42 @@ function handleGenerateLocationQR(params) {
       createdBy,
       gpsStr
     ]);
-
-    return {
-      status: "success",
-      token: token,
-      projectId: targetProject.projectId,
-      projectName: targetProject.projectName,
-      callTime: targetProject.callTime,
-      workType: "On Location",
-      businessDate: biz.businessDateIso,
-      gps: gpsStr,
-      expireTime: expireTime.toISOString()
-    };
   } finally {
     lock.releaseLock();
   }
+
+  // แจ้งเตือนหลังบ้าน (Admin LINE OA) เฉพาะครั้งแรกที่เปิด QR ของโปรเจกต์นี้ในวันนี้
+  notifyAdminsLocationQROpened_({
+    businessDate: biz.businessDateIso,
+    projectId: targetProject.projectId,
+    projectName: targetProject.projectName,
+    callTime: targetProject.callTime,
+    empId: emp.empId,
+    leaderDisplay: leaderDisplay,
+    gps: gpsStr,
+    isCustom: isCustomMode
+  });
+
+  return {
+    status: "success",
+    token: token,
+    projectId: targetProject.projectId,
+    projectName: targetProject.projectName,
+    callTime: targetProject.callTime,
+    workType: "On Location",
+    businessDate: biz.businessDateIso,
+    createdBy: createdBy,
+    gps: gpsStr,
+    expireTime: expireIso
+  };
 }
 
 function handleLeaderSelfCheckin(body) {
   const b = body || {};
   const userId = String(b.userId || "").trim();
   const projectId = String(b.projectId || "").trim().toUpperCase();
+  const customProjectName = String(b.projectName || "").trim();
+  const customCallTime = formatProjectCallTime_(b.callTime || "") || "10:00";
   const lat = parseFloat(b.lat);
   const lng = parseFloat(b.lng);
 
@@ -5415,26 +5616,30 @@ function handleLeaderSelfCheckin(body) {
   if (isNaN(lat) || isNaN(lng)) {
     return { status: "error", message: "กรุณาเปิด GPS และอนุญาตการเข้าถึงตำแหน่งก่อนลงเวลา" };
   }
-  if (!projectId) {
-    return { status: "error", message: "ไม่พบรหัสโปรเจกต์ออกกอง" };
-  }
 
   const now = new Date();
   const biz = getBusinessDateAndYearMonth(now);
-  const todayProjects = getProjectsList_({ date: biz.businessDateIso });
   let targetProject = null;
-  for (let i = 0; i < todayProjects.length; i++) {
-    if (todayProjects[i].projectId === projectId) {
-      targetProject = todayProjects[i];
-      break;
-    }
-  }
 
-  if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
-    return {
-      status: "error",
-      message: "คุณไม่มีสิทธิ์ลงเวลาในฐานะหัวหน้ากองสำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
-    };
+  if (projectId && projectId !== "CUSTOM") {
+    const todayProjects = getProjectsList_({ date: biz.businessDateIso });
+    for (let i = 0; i < todayProjects.length; i++) {
+      if (todayProjects[i].projectId === projectId) {
+        targetProject = todayProjects[i];
+        break;
+      }
+    }
+    if (!targetProject || !isEmpAuthorizedForProject_(emp, targetProject)) {
+      return {
+        status: "error",
+        message: "คุณไม่มีสิทธิ์ลงเวลาในฐานะหัวหน้ากองสำหรับโปรเจกต์นี้ในวันที่ " + biz.businessDateIso
+      };
+    }
+  } else {
+    if (!isEmpCanCreateCustomQR_(emp) || !customProjectName) {
+      return { status: "error", message: "กรุณาระบุชื่อโปรเจกต์ออกกองก่อนลงเวลา" };
+    }
+    targetProject = findOrRegisterAdhocProject_(biz.businessDateIso, customProjectName, customCallTime, emp);
   }
 
   const curAtt = getEmployeeBusinessDayAttendance_(emp.empId, biz.businessDateIso);
