@@ -246,9 +246,15 @@
 
       if (!global.liff.isLoggedIn()) {
         const devUserId = getDevFallbackUserId();
+        let cachedUid = null;
+        try { cachedUid = global.sessionStorage ? global.sessionStorage.getItem('mesati_liff_user_id') : null; } catch (_) {}
+
         if (devUserId) {
           userId = devUserId;
           profile = { userId: devUserId, displayName: 'Dev User', pictureUrl: '' };
+        } else if (cachedUid) {
+          userId = cachedUid;
+          profile = { userId: cachedUid, displayName: '', pictureUrl: '' };
         } else if (loginIfNeeded) {
           global.liff.login({ redirectUri: global.location.href });
           return {
@@ -272,14 +278,41 @@
       } else {
         profile = await global.liff.getProfile();
         userId = profile && profile.userId ? profile.userId : null;
+        if (userId) {
+          try { if (global.sessionStorage) global.sessionStorage.setItem('mesati_liff_user_id', userId); } catch (_) {}
+        }
       }
     } catch (err) {
       const devUserId = getDevFallbackUserId();
+      let cachedUid = null;
+      try { cachedUid = global.sessionStorage ? global.sessionStorage.getItem('mesati_liff_user_id') : null; } catch (_) {}
+
       if (devUserId) {
         userId = devUserId;
         profile = { userId: devUserId, displayName: 'Dev User', pictureUrl: '' };
         isInClient = false;
+      } else if (cachedUid) {
+        userId = cachedUid;
+        profile = { userId: cachedUid, displayName: '', pictureUrl: '' };
+        isInClient = false;
       } else {
+        // If opened directly via plain URL inside LINE In-App Browser, bounce into LIFF URL
+        const isLineBrowser = /Line\//i.test((global.navigator && global.navigator.userAgent) || '');
+        const pageMatch = /\/(leave|wfh|correction|slip|location-qr)\.html$/i.exec(global.location.pathname || '');
+        if (isLineBrowser && pageMatch && liffId && loginIfNeeded) {
+          const qs = new URLSearchParams(global.location.search || '');
+          qs.set('page', pageMatch[1].toLowerCase());
+          global.location.replace('https://liff.line.me/' + liffId + '?' + qs.toString());
+          return {
+            userId: null,
+            profile: null,
+            emp: null,
+            status: 'liff_redirect',
+            isInClient: false,
+            redirecting: true
+          };
+        }
+
         const msg = err && err.message === 'LIFF_SDK_MISSING'
           ? 'กรุณาเปิดหน้านี้ผ่านแอป LINE เพื่อเข้าสู่ระบบ'
           : ('ไม่สามารถเชื่อมต่อ LINE LIFF ได้: ' + (err && err.message ? err.message : 'Unknown error'));

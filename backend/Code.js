@@ -541,7 +541,7 @@ function buildLeaveRequestSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลากิจ", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลากิจ") },
+                action: { type: "uri", label: "ลากิจ", uri: "https://liff.line.me/2013099942-yViZrXCF?page=leave&type=" + encodeURIComponent("ลากิจ") },
                 contents: [
                   { type: "text", text: "ลากิจ — Personal Leave", size: "sm", color: "#0F172A" }
                 ]
@@ -553,7 +553,7 @@ function buildLeaveRequestSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลาป่วย", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาป่วย") },
+                action: { type: "uri", label: "ลาป่วย", uri: "https://liff.line.me/2013099942-yViZrXCF?page=leave&type=" + encodeURIComponent("ลาป่วย") },
                 contents: [
                   { type: "text", text: "ลาป่วย — Sick Leave", size: "sm", color: "#0F172A" }
                 ]
@@ -565,7 +565,7 @@ function buildLeaveRequestSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "uri", label: "ลาพักร้อน", uri: baseUrl + "/leave.html?type=" + encodeURIComponent("ลาพักร้อน") },
+                action: { type: "uri", label: "ลาพักร้อน", uri: "https://liff.line.me/2013099942-yViZrXCF?page=leave&type=" + encodeURIComponent("ลาพักร้อน") },
                 contents: [
                   { type: "text", text: "ลาพักร้อน — Annual Leave", size: "sm", color: "#0F172A" }
                 ]

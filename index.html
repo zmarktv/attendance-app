@@ -1364,6 +1364,17 @@
 
         if (session.redirecting) return;
 
+        // Deep-link router for LIFF URLs (e.g., https://liff.line.me/<LIFF_ID>?page=leave&type=ลากิจ)
+        const postInitParams = new URLSearchParams(window.location.search);
+        const targetSubpage = (postInitParams.get('page') || '').trim().toLowerCase();
+        const allowedSubpages = ['leave', 'wfh', 'correction', 'slip', 'location-qr'];
+        if (allowedSubpages.indexOf(targetSubpage) !== -1) {
+          postInitParams.delete('page');
+          const nextQs = postInitParams.toString();
+          window.location.replace(targetSubpage + '.html' + (nextQs ? ('?' + nextQs) : ''));
+          return;
+        }
+
         currentUserId = session.userId || '';
         const profile = session.profile || {};
         setAvatar(profile.pictureUrl, (session.emp && session.emp.name) || profile.displayName);
