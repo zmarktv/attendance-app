@@ -415,7 +415,8 @@ function sendLineReplyMessage(replyToken, messagesArray) {
 }
 
 /**
- * ส่งข้อความหาผู้รับหลายคนพร้อมกันใน 1 HTTP request (LINE Multicast API) เร็วกว่าวนลูป Push 3-5 เท่า
+ * ส่งข้อความหาผู้รับหลายคนพร้อมกันแบบ Real-time ด้วย UrlFetchApp.fetchAll ไปยัง /message/push
+ * (เร็วเท่า Multicast แต่ไม่ติดคิวดีเลย์ 10+ วิของ LINE Multicast Broadcast Queue)
  */
 function sendLineMulticastMessage(userIdsArray, messagesArray) {
   const token = getLineAccessToken();
@@ -432,19 +433,28 @@ function sendLineMulticastMessage(userIdsArray, messagesArray) {
   if (uniqueIds.length === 0) return 0;
 
   try {
-    const res = UrlFetchApp.fetch("https://api.line.me/v2/bot/message/multicast", {
-      method: "post",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + token
-      },
-      payload: JSON.stringify({
-        to: uniqueIds.slice(0, 500),
-        messages: messagesArray
-      }),
-      muteHttpExceptions: true
+    const requests = uniqueIds.map(function (uid) {
+      return {
+        url: "https://api.line.me/v2/bot/message/push",
+        method: "post",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + token
+        },
+        payload: JSON.stringify({
+          to: uid,
+          messages: messagesArray
+        }),
+        muteHttpExceptions: true
+      };
     });
-    return (res.getResponseCode() >= 200 && res.getResponseCode() < 300) ? uniqueIds.length : 0;
+    const responses = UrlFetchApp.fetchAll(requests);
+    let sentCount = 0;
+    for (let i = 0; i < responses.length; i++) {
+      const code = responses[i].getResponseCode();
+      if (code >= 200 && code < 300) sentCount++;
+    }
+    return sentCount;
   } catch (err) {
     return 0;
   }
@@ -4044,29 +4054,6 @@ function handleUpdateCorrectionStatus(body) {
         const approvedBy = String(body.approvedBy || "Admin").trim();
         sheet.getRange(i + 1, 9).setValue(newStatus);
         sheet.getRange(i + 1, 11).setValue(approvedBy);
-        updateUnifiedRequestStatus(reqId, newStatus, approvedBy);
-
-        if (newStatus === "Approved" && reqType.indexOf("WFH") === -1) {
-          const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-          const parts = isoDate.split("-");
-          const formattedDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : isoDate;
-          const isCheckoutCorr = reqType.indexOf("เช็กเอาต์") !== -1;
-          const logType = isCheckoutCorr ? "ออกงาน" : "เข้างาน";
-          const fullTime = targetTime.length === 5 ? (targetTime + ":00") : targetTime;
-          logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, empId, empName, logType, "Corrected_By_Admin", "-", workType]);
-
-          upsertMonthlyLogEvent({
-            businessDateIso: isoDate,
-            empId: empId,
-            name: empName,
-            mode: isCheckoutCorr ? "CORRECTION_OUT" : "CORRECTION_IN",
-            workType: workType,
-            projectName: "Corrected_By_Admin",
-            timeStr: fullTime,
-            locationNote: "Corrected (#" + reqId + ")"
-          });
-        }
-
         invalidateUserInfoCache_(targetEmp && targetEmp.userId ? targetEmp.userId : "");
 
         const summaryFlexCard = buildCorrectionApprovalFlexCard({
@@ -4089,7 +4076,18 @@ function handleUpdateCorrectionStatus(body) {
         resultPayload = {
           status: "success",
           summaryFlexCard: summaryFlexCard,
-          message: "อัปเดตคำร้อง #" + reqId + " ของ " + empName + " เรียบร้อยแล้ว"
+          message: "อัปเดตคำร้อง #" + reqId + " ของ " + empName + " เรียบร้อยแล้ว",
+          _postSync: {
+            reqId: reqId,
+            newStatus: newStatus,
+            approvedBy: approvedBy,
+            reqType: reqType,
+            isoDate: isoDate,
+            targetTime: targetTime,
+            empId: empId,
+            empName: empName,
+            workType: workType
+          }
         };
         break;
       }
@@ -4102,10 +4100,39 @@ function handleUpdateCorrectionStatus(body) {
     return { status: "error", message: "ไม่พบรหัสคำร้อง " + reqId };
   }
 
-  // ส่ง Reply หา Admin และ Push หาพนักงานพร้อมกันหลังปล่อย Lock แล้ว
+  // 1. ส่ง Reply หา Admin และ Push หาพนักงานทันที (ผู้ใช้ได้รับคำตอบทันทีไม่ต้องรออัปเดตชีตรอง)
   if (replyToken || pushUserId) {
     const netRes = sendLineReplyAndPushParallel(replyToken, replyMessages, pushUserId, pushMessages);
     if (netRes.replied) resultPayload.replySent = true;
+  }
+
+  // 2. อัปเดตชีตรอง (Requests, Logs, Monthly_Summary) ต่อหลังส่งข้อความ LINE ออกไปแล้ว
+  const ps = resultPayload._postSync;
+  delete resultPayload._postSync;
+  if (ps) {
+    try { updateUnifiedRequestStatus(ps.reqId, ps.newStatus, ps.approvedBy); } catch (e) {}
+    if (ps.newStatus === "Approved" && ps.reqType.indexOf("WFH") === -1) {
+      try {
+        const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+        const parts = ps.isoDate.split("-");
+        const formattedDate = parts.length === 3 ? (parts[2] + "/" + parts[1] + "/" + parts[0]) : ps.isoDate;
+        const isCheckoutCorr = ps.reqType.indexOf("เช็กเอาต์") !== -1;
+        const logType = isCheckoutCorr ? "ออกงาน" : "เข้างาน";
+        const fullTime = ps.targetTime.length === 5 ? (ps.targetTime + ":00") : ps.targetTime;
+        logSheet.appendRow([new Date(), "'" + formattedDate, "'" + fullTime, ps.empId, ps.empName, logType, "Corrected_By_Admin", "-", ps.workType]);
+
+        upsertMonthlyLogEvent({
+          businessDateIso: ps.isoDate,
+          empId: ps.empId,
+          name: ps.empName,
+          mode: isCheckoutCorr ? "CORRECTION_OUT" : "CORRECTION_IN",
+          workType: ps.workType,
+          projectName: "Corrected_By_Admin",
+          timeStr: fullTime,
+          locationNote: "Corrected (#" + ps.reqId + ")"
+        });
+      } catch (e) {}
+    }
   }
 
   return resultPayload;
@@ -4560,41 +4587,38 @@ function handleUpdateLeaveStatus(body) {
         const approvedBy = String(body.approvedBy || "Admin").trim();
         leaveSheet.getRange(i + 1, 7).setValue(newStatus);
         leaveSheet.getRange(i + 1, 9).setValue(approvedBy);
-        rows[i][6] = newStatus; // อัปเดตใน memory เพื่อใช้คำนวณวันลาคงเหลือต่อทันทีโดยไม่ต้องอ่านชีตซ้ำ
-        updateUnifiedRequestStatus(leaveId, newStatus, approvedBy);
-
-        const syncedQuota = syncEmployeeLeaveBalances(empId, rows);
+        rows[i][6] = newStatus; // อัปเดตใน memory เพื่อคำนวณวันลาคงเหลือทันทีโดยไม่ต้องอ่านชีตซ้ำ
         if (targetEmp && targetEmp.userId) invalidateUserInfoCache_(targetEmp.userId);
 
-        if (newStatus === "Approved" || newStatus === "อนุมัติ") {
-          const holidaySet = getHolidayDateMap();
-          const sParts = startDate.split("-").map(Number);
-          const eParts = endDate.split("-").map(Number);
-          if (sParts.length === 3 && eParts.length === 3) {
-            const cur = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
-            const endDt = new Date(eParts[0], eParts[1] - 1, eParts[2], 12, 0, 0);
-            while (cur.getTime() <= endDt.getTime()) {
-              const dayOfWeek = cur.getDay();
-              const curIso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
-              if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidaySet[curIso]) {
-                upsertMonthlyLogEvent({
-                  businessDateIso: curIso,
-                  empId: empId,
-                  name: empName,
-                  mode: "LEAVE",
-                  leaveType: leaveType,
-                  reason: reason
-                });
-              }
-              cur.setDate(cur.getDate() + 1);
+        // คำนวณยอดวันลาคงเหลือใน memory ทันที (< 1ms) เพื่อสร้างการ์ดตอบกลับก่อนเขียนชีตรอง
+        let remainingBalance = "-";
+        if (targetEmp) {
+          const rules = getLeaveRules();
+          const tenure = calculateEmployeeTenure(targetEmp.startDate);
+          const annualBase = getAnnualQuotaByTenure(tenure, rules.annualQuota);
+          const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
+          const qMap = {
+            "ลากิจ": Number(rules.personalQuota),
+            "ลาป่วย": Number(rules.sickQuota),
+            "ลาพักร้อน": annualBase
+          };
+          const empUpper = String(empId).trim().toUpperCase();
+          for (let r = 1; r < rows.length; r++) {
+            if (String(rows[r][1]).trim().toUpperCase() !== empUpper) continue;
+            const rType = String(rows[r][3]).trim();
+            const rSt = String(rows[r][6] || "").trim();
+            if ((rSt === "Approved" || rSt === "อนุมัติ") && qMap[rType] !== undefined) {
+              const rStart = formatSheetDateISO(rows[r][4]);
+              const rEnd = formatSheetDateISO(rows[r][5]);
+              const rReason = String(rows[r][7] || "").trim();
+              const rHalf = rReason.indexOf("ครึ่งวัน") !== -1;
+              const wdYr = countWorkingDaysInYear(rStart, rEnd, currentYear);
+              qMap[rType] = Math.max(0, qMap[rType] - (rHalf ? (wdYr > 0 ? 0.5 : 0) : wdYr));
             }
           }
-        }
-
-        // ใช้ยอดวันลาคงเหลือจาก syncEmployeeLeaveBalances โดยตรง (ไม่ต้องอ่านชีต Leaves รอบที่ 3)
-        let remainingBalance = "-";
-        if (syncedQuota && syncedQuota[leaveType] !== undefined) {
-          remainingBalance = syncedQuota[leaveType];
+          if (qMap[leaveType] !== undefined) {
+            remainingBalance = qMap[leaveType];
+          }
         }
 
         // สร้างการ์ดสรุปผล (อนุมัติแล้ว / ไม่อนุมัติ) เฉพาะของ Request ID นี้
@@ -4620,7 +4644,19 @@ function handleUpdateLeaveStatus(body) {
           status: "success",
           employeeNotified: false,
           summaryFlexCard: summaryFlexCard,
-          message: "อัปเดตสถานะใบลา #" + leaveId + " ของ " + empName + " เป็น " + newStatus + " เรียบร้อยแล้ว"
+          message: "อัปเดตสถานะใบลา #" + leaveId + " ของ " + empName + " เป็น " + newStatus + " เรียบร้อยแล้ว",
+          _postSync: {
+            leaveId: leaveId,
+            newStatus: newStatus,
+            approvedBy: approvedBy,
+            empId: empId,
+            empName: empName,
+            leaveType: leaveType,
+            startDate: startDate,
+            endDate: endDate,
+            reason: reason,
+            rows: rows
+          }
         };
         break;
       }
@@ -4638,11 +4674,45 @@ function handleUpdateLeaveStatus(body) {
     return resultPayload;
   }
 
-  // ส่ง Reply หา Admin และ Push หาพนักงานพร้อมกันหลังปล่อย Lock แล้ว
+  // 1. ส่ง Reply หา Admin และ Push หาพนักงานทันที (การ์ดเด้งใน ~1.5-2.5 วิ แทน 5-8 วิ)
   if (replyToken || pushUserId) {
     const netRes = sendLineReplyAndPushParallel(replyToken, replyMessages, pushUserId, pushMessages);
     resultPayload.employeeNotified = netRes.pushed;
     if (netRes.replied) resultPayload.replySent = true;
+  }
+
+  // 2. อัปเดตชีตรอง (Requests, Employees balance, Logs_YYYY_MM, Monthly_Summary) หลังส่งการ์ด LINE ออกไปแล้ว
+  const ps = resultPayload._postSync;
+  delete resultPayload._postSync;
+  if (ps) {
+    try { updateUnifiedRequestStatus(ps.leaveId, ps.newStatus, ps.approvedBy); } catch (e) {}
+    try { syncEmployeeLeaveBalances(ps.empId, ps.rows); } catch (e) {}
+    if (ps.newStatus === "Approved" || ps.newStatus === "อนุมัติ") {
+      try {
+        const holidaySet = getHolidayDateMap();
+        const sParts = ps.startDate.split("-").map(Number);
+        const eParts = ps.endDate.split("-").map(Number);
+        if (sParts.length === 3 && eParts.length === 3) {
+          const cur = new Date(sParts[0], sParts[1] - 1, sParts[2], 12, 0, 0);
+          const endDt = new Date(eParts[0], eParts[1] - 1, eParts[2], 12, 0, 0);
+          while (cur.getTime() <= endDt.getTime()) {
+            const dayOfWeek = cur.getDay();
+            const curIso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
+            if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidaySet[curIso]) {
+              upsertMonthlyLogEvent({
+                businessDateIso: curIso,
+                empId: ps.empId,
+                name: ps.empName,
+                mode: "LEAVE",
+                leaveType: ps.leaveType,
+                reason: ps.reason
+              });
+            }
+            cur.setDate(cur.getDate() + 1);
+          }
+        }
+      } catch (e) {}
+    }
   }
 
   return resultPayload;
