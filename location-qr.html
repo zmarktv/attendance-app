@@ -256,16 +256,16 @@
           <p id="active-gps-pill" class="text-xs loc-subtext tabular-nums">GPS: -</p>
         </div>
 
-        <!-- 1-Tap Segmented Mode Switcher (Morning Check-in <-> Late-Night Check-out) -->
+        <!-- 1-Tap Segmented Mode Switcher (Morning Check-in <-> Evening/Late-Night Check-out) -->
         <div class="max-w-xs mx-auto">
-          <div class="ms-segmented" role="group" aria-label="สลับโหมดเข้ากองหรือเลิกกอง">
+          <div class="ms-segmented" role="group" aria-label="สลับโหมด QR เข้างานหรือออกงาน">
             <button type="button" id="quick-mode-in" class="ms-segmented-btn is-active" aria-pressed="true" onclick="setScanMode('เข้างาน', true)">
               <span id="icon-mode-in" class="inline-flex"></span>
-              <span>เข้ากอง</span>
+              <span>QR เข้างาน</span>
             </button>
             <button type="button" id="quick-mode-out" class="ms-segmented-btn" aria-pressed="false" onclick="setScanMode('ออกงาน', true)">
               <span id="icon-mode-out" class="inline-flex"></span>
-              <span>เลิกกอง</span>
+              <span>QR ออกงาน</span>
             </button>
           </div>
         </div>
@@ -296,25 +296,39 @@
         </div>
       </section>
 
-      <!-- Leader Self Check-in / Check-out Card -->
+      <!-- Leader Self Check-in / Check-out Card (Separate Flexible Buttons) -->
       <section class="loc-card p-5 space-y-3" aria-labelledby="leader-self-title">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h3 id="leader-self-title" class="text-sm font-bold ms-heading">ลงเวลาสำหรับหัวหน้ากอง (Project Leader)</h3>
+            <h3 id="leader-self-title" class="text-sm font-bold ms-heading">Self Check-in / Check-out (สำหรับผู้เปิด QR)</h3>
             <p id="leader-self-status-text" class="text-xs loc-subtext mt-0.5">ยังไม่ได้ลงเวลาเข้ากองในวันนี้</p>
           </div>
-          <span id="leader-emp-badge" class="ms-badge ms-badge-neutral text-xs">-</span>
+          <span id="leader-emp-badge" class="ms-badge ms-badge-neutral text-xs shrink-0">-</span>
         </div>
 
-        <button
-          type="button"
-          id="btn-leader-self-checkin"
-          onclick="handleLeaderSelfCheckinClick()"
-          class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block"
-        >
-          <span id="icon-leader-checkin" class="inline-flex"></span>
-          <span id="leader-self-btn-label">เช็กอินเข้ากองของฉัน</span>
-        </button>
+        <div class="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            id="btn-leader-self-in"
+            onclick="handleLeaderSelfCheckinClick('CHECK_IN')"
+            class="ms-btn ms-btn-success flex-col py-3.5 px-3 h-auto gap-1 rounded-2xl"
+          >
+            <span id="icon-leader-in" class="inline-flex"></span>
+            <span id="leader-self-in-label" class="font-semibold text-sm">Self Check-in</span>
+            <span id="leader-self-in-sub" class="text-xs opacity-90">เช็กอินเข้ากอง</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-leader-self-out"
+            onclick="handleLeaderSelfCheckinClick('CHECK_OUT')"
+            class="ms-btn ms-btn-danger flex-col py-3.5 px-3 h-auto gap-1 rounded-2xl"
+          >
+            <span id="icon-leader-out" class="inline-flex"></span>
+            <span id="leader-self-out-label" class="font-semibold text-sm">Self Check-out</span>
+            <span id="leader-self-out-sub" class="text-xs opacity-90">เช็กเอาต์เลิกกอง</span>
+          </button>
+        </div>
       </section>
     </div>
 
@@ -382,7 +396,8 @@
       setIcon('icon-gps', 'map-pin', 'w-7 h-7');
       setIcon('icon-mode-in', 'sun', 'w-4 h-4');
       setIcon('icon-mode-out', 'moon', 'w-4 h-4');
-      setIcon('icon-leader-checkin', 'check-circle', 'w-5 h-5');
+      setIcon('icon-leader-in', 'log-in', 'w-5 h-5');
+      setIcon('icon-leader-out', 'log-out', 'w-5 h-5');
     }
 
     function showView(viewId) {
@@ -497,40 +512,51 @@
 
     function renderLeaderSelfButton() {
       const statusText = document.getElementById('leader-self-status-text');
-      const btn = document.getElementById('btn-leader-self-checkin');
-      const label = document.getElementById('leader-self-btn-label');
+      const btnIn = document.getElementById('btn-leader-self-in');
+      const btnOut = document.getElementById('btn-leader-self-out');
+      const subIn = document.getElementById('leader-self-in-sub');
+      const subOut = document.getElementById('leader-self-out-sub');
       const empBadge = document.getElementById('leader-emp-badge');
 
       if (empBadge && currentEmp) {
         empBadge.textContent = currentEmp.displayName || currentEmp.empId;
       }
 
-      if (todayAttendance && todayAttendance.hasCheckIn && todayAttendance.hasCheckOut) {
-        if (statusText) {
-          statusText.textContent =
-            'เข้ากอง ' + todayAttendance.checkInTime.slice(0, 5) + ' น. • เลิกกอง ' + todayAttendance.checkOutTime.slice(0, 5) + ' น.';
+      const hasIn = Boolean(todayAttendance && todayAttendance.hasCheckIn);
+      const hasOut = Boolean(todayAttendance && todayAttendance.hasCheckOut);
+      const inTime = hasIn ? todayAttendance.checkInTime.slice(0, 5) : '';
+      const outTime = hasOut ? todayAttendance.checkOutTime.slice(0, 5) : '';
+
+      if (statusText) {
+        if (hasIn && hasOut) {
+          statusText.textContent = 'เข้ากอง ' + inTime + ' น. • เลิกกอง ' + outTime + ' น.';
+        } else if (hasIn) {
+          statusText.textContent = 'เช็กอินแล้วเมื่อ ' + inTime + ' น. (พร้อมกด Self Check-out ตอนเลิกกอง)';
+        } else if (hasOut) {
+          statusText.textContent = 'เช็กเอาต์แล้วเมื่อ ' + outTime + ' น.';
+        } else {
+          statusText.textContent = 'ยังไม่ได้ลงเวลาสำหรับวันที่ ' + (currentBusinessDate || 'วันนี้');
         }
-        if (label) label.textContent = 'ลงเวลาเข้า-ออกกองวันนี้ครบแล้ว';
-        if (btn) {
-          btn.disabled = true;
-          btn.className = 'ms-btn ms-btn-secondary ms-btn-lg ms-btn-block opacity-70';
-        }
-      } else if (todayAttendance && todayAttendance.hasCheckIn) {
-        if (statusText) {
-          statusText.textContent = 'เช็กอินเข้ากองแล้วเมื่อ ' + todayAttendance.checkInTime.slice(0, 5) + ' น.';
-        }
-        if (label) label.textContent = 'เช็กเอาต์เลิกกองของฉัน';
-        if (btn) {
-          btn.disabled = false;
-          btn.className = 'ms-btn ms-btn-danger ms-btn-lg ms-btn-block';
-        }
-      } else {
-        if (statusText) statusText.textContent = 'ยังไม่ได้เช็กอินเข้ากองสำหรับวันที่ ' + (currentBusinessDate || 'วันนี้');
-        if (label) label.textContent = 'เช็กอินเข้ากองของฉัน';
-        if (btn) {
-          btn.disabled = !selectedProject;
-          btn.className = 'ms-btn ms-btn-primary ms-btn-lg ms-btn-block';
-        }
+      }
+
+      if (btnIn) {
+        btnIn.disabled = !selectedProject || hasIn;
+        btnIn.className = hasIn
+          ? 'ms-btn ms-btn-secondary flex-col py-3.5 px-3 h-auto gap-1 rounded-2xl opacity-70'
+          : 'ms-btn ms-btn-success flex-col py-3.5 px-3 h-auto gap-1 rounded-2xl';
+      }
+      if (subIn) {
+        subIn.textContent = hasIn ? ('✓ เข้าแล้ว ' + inTime + ' น.') : 'เช็กอินเข้ากอง';
+      }
+
+      if (btnOut) {
+        btnOut.disabled = !selectedProject || hasOut;
+        btnOut.className = hasOut
+          ? 'ms-btn ms-btn-secondary flex-col py-3.5 px-3 h-auto gap-1 rounded-2xl opacity-70'
+          : 'ms-btn ms-btn-danger flex-col py-3.5 px-3 h-auto gap-1 rounded-2xl';
+      }
+      if (subOut) {
+        subOut.textContent = hasOut ? ('✓ ออกแล้ว ' + outTime + ' น.') : 'เช็กเอาต์เลิกกอง';
       }
     }
 
@@ -597,6 +623,7 @@
           projectId: selectedProject.projectId || 'CUSTOM',
           projectName: selectedProject.projectName || '',
           callTime: selectedProject.callTime || '10:00',
+          mode: currentMode,
           lat: currentGps.lat,
           lng: currentGps.lng
         };
@@ -625,7 +652,7 @@
         qrObj.makeCode(scanUrl);
 
         if (showToastOnUpdate) {
-          MesatiUI.showToast('อัปเดต QR Code กองถ่ายเรียบร้อยแล้ว', 'success', 2200);
+          MesatiUI.showToast('อัปเดต QR ' + currentMode + ' กองถ่ายเรียบร้อยแล้ว', 'success', 2200);
         }
       } catch (err) {
         console.error('Location QR error:', err);
@@ -637,19 +664,21 @@
       }
     }
 
-    async function handleLeaderSelfCheckinClick() {
+    async function handleLeaderSelfCheckinClick(explicitMode) {
       if (!selectedProject || !currentUserId) {
         MesatiUI.showToast('กรุณาระบุชื่อโปรเจกต์ออกกองก่อนลงเวลา', 'warning');
         return;
       }
-      const btn = document.getElementById('btn-leader-self-checkin');
-      MesatiUI.setButtonLoading(btn, true, 'กำลังบันทึกเวลา...');
+      const mode = (explicitMode === 'CHECK_IN' || explicitMode === 'CHECK_OUT')
+        ? explicitMode
+        : ((todayAttendance && todayAttendance.hasCheckIn) ? 'CHECK_OUT' : 'CHECK_IN');
+      const btn = document.getElementById(mode === 'CHECK_OUT' ? 'btn-leader-self-out' : 'btn-leader-self-in');
+      MesatiUI.setButtonLoading(btn, true, 'กำลังบันทึก...');
       try {
         const freshGps = await getBrowserGps();
         currentGps = freshGps;
         renderSelectedProjectHeader();
 
-        const mode = (todayAttendance && todayAttendance.hasCheckIn) ? 'CHECK_OUT' : 'CHECK_IN';
         const res = await MesatiSession.apiPost({
           action: 'leaderSelfCheckin',
           userId: currentUserId,
@@ -885,8 +914,9 @@
     initQrInstance();
     try {
       applyTheme(localStorage.getItem(STORAGE_KEYS.theme) || 'light');
-      const savedMode = localStorage.getItem(STORAGE_KEYS.mode) || 'เข้างาน';
-      setScanMode(savedMode, false);
+      const curHour = new Date().getHours();
+      const smartDefaultMode = (curHour >= 15 || curHour < 3) ? 'ออกงาน' : 'เข้างาน';
+      setScanMode(smartDefaultMode, false);
     } catch (_) {
       applyTheme('light');
       setScanMode('เข้างาน', false);

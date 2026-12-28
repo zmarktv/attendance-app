@@ -5247,7 +5247,7 @@ function isEmpAuthorizedForProject_(emp, project) {
   if (String(emp.status || "Active").trim() !== "Active") return false;
   if (String(project.status || "").trim() !== "Active") return false;
   const role = String(emp.role || "").trim().toLowerCase();
-  if (role === "admin" || role === "super admin" || role === "hr") return true;
+  if (role === "admin" || role === "super admin" || role === "hr" || role === "project leader" || role === "leader") return true;
   return String(project.leaderEmpId || "").trim().toUpperCase() === String(emp.empId || "").trim().toUpperCase();
 }
 
@@ -5263,15 +5263,11 @@ function findOrRegisterAdhocProject_(businessDateIso, projectName, callTime, emp
   const cleanTime = formatProjectCallTime_(callTime) || "10:00";
   const empIdUpper = String((emp && emp.empId) || "").trim().toUpperCase();
 
-  // 1. Check cached Projects first to avoid unnecessary writes on every 30s QR refresh
+  // 1. Check cached Projects first (match same project name today so another Leader can reuse it)
   const existing = getProjectsList_({ date: businessDateIso });
   for (let i = 0; i < existing.length; i++) {
     const p = existing[i];
-    if (
-      p.status === "Active" &&
-      p.projectName.toLowerCase() === cleanName.toLowerCase() &&
-      String(p.leaderEmpId || "").toUpperCase() === empIdUpper
-    ) {
+    if (p.status === "Active" && p.projectName.toLowerCase() === cleanName.toLowerCase()) {
       return p;
     }
   }
@@ -5294,7 +5290,7 @@ function findOrRegisterAdhocProject_(businessDateIso, projectName, callTime, emp
       const rName = String(rows[i][2] || "").trim();
       const rLeader = String(rows[i][4] || "").trim().toUpperCase();
       const rStatus = String(rows[i][5] || "Active").trim();
-      if (rDate === businessDateIso && rName.toLowerCase() === cleanName.toLowerCase() && rLeader === empIdUpper && rStatus === "Active") {
+      if (rDate === businessDateIso && rName.toLowerCase() === cleanName.toLowerCase() && rStatus === "Active") {
         return {
           projectId: pid,
           projectDate: rDate,
@@ -5326,10 +5322,11 @@ function findOrRegisterAdhocProject_(businessDateIso, projectName, callTime, emp
 
 function notifyAdminsLocationQROpened_(info) {
   try {
+    const qrMode = info.qrMode === "ออกงาน" ? "ออกงาน" : "เข้างาน";
     const cache = CacheService.getScriptCache();
-    const rawKey = "LOC_QR_NOTIFIED_" + info.businessDate + "_" + info.empId + "_" + info.projectName;
+    const rawKey = "LOC_QR_NOTIFIED_" + info.businessDate + "_" + info.empId + "_" + qrMode + "_" + info.projectName;
     const cacheKey = rawKey.slice(0, 200);
-    if (cache.get(cacheKey) === "1") return 0; // แจ้งเตือนเฉพาะครั้งแรกที่เปิดกอง (กันส่งซ้ำทุก 30 วิ)
+    if (cache.get(cacheKey) === "1") return 0; // แจ้งเตือนเฉพาะครั้งแรกต่อคน/โหมด/โปรเจกต์ (กันส่งซ้ำทุก 30 วิ)
     cache.put(cacheKey, "1", 21600); // 6 ชั่วโมง
 
     const adminIds = getAdminLineUserIds();
@@ -5337,18 +5334,20 @@ function notifyAdminsLocationQROpened_(info) {
 
     const mapsUrl = "https://www.google.com/maps?q=" + encodeURIComponent(info.gps);
     const modeLabel = info.isCustom ? "ตั้งชื่อโปรเจกต์เอง (Custom)" : "จากตารางออกกอง (Scheduled)";
+    const qrActionLabel = qrMode === "ออกงาน" ? "🌙 ออกงาน (Check-out)" : "☀️ เข้างาน (Check-in)";
+    const headerBg = qrMode === "ออกงาน" ? "#881337" : "#0F172A";
     const flexMsg = {
       type: "flex",
-      altText: "📍 เปิด QR ออกกอง: " + info.projectName + " โดย " + info.leaderDisplay + " [" + info.empId + "]",
+      altText: "📍 เปิด QR " + qrMode + " กองถ่าย: " + info.projectName + " โดย " + info.leaderDisplay + " [" + info.empId + "]",
       contents: {
         type: "bubble",
         header: {
           type: "box",
           layout: "vertical",
-          backgroundColor: "#0F172A",
+          backgroundColor: headerBg,
           paddingAll: "16px",
           contents: [
-            { type: "text", text: "MESATI ON LOCATION • เปิด QR กองถ่าย", color: "#F4B400", size: "xxs", weight: "bold" },
+            { type: "text", text: "MESATI ON LOCATION • เปิด QR " + qrMode, color: "#F4B400", size: "xxs", weight: "bold" },
             { type: "text", text: info.projectName, color: "#FFFFFF", size: "md", weight: "bold", margin: "xs", wrap: true }
           ]
         },
@@ -5358,6 +5357,13 @@ function notifyAdminsLocationQROpened_(info) {
           spacing: "sm",
           paddingAll: "16px",
           contents: [
+            {
+              type: "box", layout: "baseline",
+              contents: [
+                { type: "text", text: "ประเภท QR", color: "#64748B", size: "xs", flex: 3 },
+                { type: "text", text: qrActionLabel, color: qrMode === "ออกงาน" ? "#BE123C" : "#15803D", size: "xs", weight: "bold", flex: 5 }
+              ]
+            },
             {
               type: "box", layout: "baseline",
               contents: [
@@ -5489,6 +5495,7 @@ function handleGenerateLocationQR(params) {
   const projectId = String(p.projectId || "").trim().toUpperCase();
   const customProjectName = String(p.projectName || "").trim();
   const customCallTime = formatProjectCallTime_(p.callTime || "") || "10:00";
+  const qrMode = String(p.mode || "เข้างาน").trim() === "ออกงาน" ? "ออกงาน" : "เข้างาน";
   const lat = parseFloat(p.lat);
   const lng = parseFloat(p.lng);
 
@@ -5537,7 +5544,7 @@ function handleGenerateLocationQR(params) {
 
   const gpsStr = lat.toFixed(6) + "," + lng.toFixed(6);
   const leaderDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
-  const createdBy = emp.empId + " - " + leaderDisplay + " (" + (emp.role || "Project Leader") + ")";
+  const createdBy = emp.empId + " - " + leaderDisplay + " [" + qrMode + "]";
   const token = p.clientToken ? String(p.clientToken).trim() : ("LOC-" + Utilities.getUuid().slice(0, 8).toUpperCase());
 
   const lock = LockService.getScriptLock();
@@ -5571,7 +5578,7 @@ function handleGenerateLocationQR(params) {
     lock.releaseLock();
   }
 
-  // แจ้งเตือนหลังบ้าน (Admin LINE OA) เฉพาะครั้งแรกที่เปิด QR ของโปรเจกต์นี้ในวันนี้
+  // แจ้งเตือนหลังบ้าน (Admin LINE OA) เฉพาะครั้งแรกต่อคน/โหมด/โปรเจกต์ในวันนี้
   notifyAdminsLocationQROpened_({
     businessDate: biz.businessDateIso,
     projectId: targetProject.projectId,
@@ -5580,6 +5587,7 @@ function handleGenerateLocationQR(params) {
     empId: emp.empId,
     leaderDisplay: leaderDisplay,
     gps: gpsStr,
+    qrMode: qrMode,
     isCustom: isCustomMode
   });
 
@@ -5589,6 +5597,7 @@ function handleGenerateLocationQR(params) {
     projectId: targetProject.projectId,
     projectName: targetProject.projectName,
     callTime: targetProject.callTime,
+    qrMode: qrMode,
     workType: "On Location",
     businessDate: biz.businessDateIso,
     createdBy: createdBy,
