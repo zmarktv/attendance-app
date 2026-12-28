@@ -219,7 +219,7 @@ function doGet(e) {
     const action = String(params.action || "").trim();
 
     if (action === "ping") {
-      return jsonResponse({ status: "ok", ts: Date.now(), version: "20261228c" });
+      return jsonResponse({ status: "ok", ts: Date.now(), version: "20261228d" });
     }
     if (action === "getUserInfo") {
       const tokCheck = verifyLiffIdToken_(params);
@@ -296,6 +296,36 @@ function doGet(e) {
     }
     if (action === "getLeaveRules") {
       return jsonResponse({ status: "success", leaveRules: getLeaveRules() });
+    }
+    if (action === "getMyAttendanceHistory") {
+      const tokCheck = verifyLiffIdToken_(params);
+      if (!tokCheck.valid) return jsonResponse(tokCheck);
+      return jsonResponse(handleGetMyAttendanceHistory(tokCheck.sub || params.userId, params.yearMonth || params.month));
+    }
+    if (action === "getDailyOverview") {
+      const auth = verifyAdminAuth(params, "HR");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetDailyOverview(params));
+    }
+    if (action === "getAttendanceLogs") {
+      const auth = verifyAdminAuth(params, "HR");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetAttendanceLogs(params));
+    }
+    if (action === "getMonthlyReport") {
+      const auth = verifyAdminAuth(params, "HR");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetMonthlyReport(params));
+    }
+    if (action === "getPayrollMonth") {
+      const auth = verifyAdminAuth(params, "HR");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetPayrollMonth(params));
+    }
+    if (action === "getAuditLogs") {
+      const auth = verifyAdminAuth(params, "SUPER_ADMIN");
+      if (!auth.authorized) return jsonResponse(auth);
+      return jsonResponse(handleGetAuditLogs(params));
     }
 
     return jsonResponse({ status: "ok", message: "MESATI — Smart HR System API is running" });
@@ -397,7 +427,17 @@ function doPost(e) {
       deleteHoliday: function (auth) { return handleDeleteHoliday(body, auth); },
       seedThaiHolidays: function (auth) { return handleSeedThaiHolidays(body, auth); },
       sendMissingCheckinReminders: function () { return handleSendMissingCheckinReminders(); },
-      sendMissingCheckoutReminders: function () { return handleSendMissingCheckoutReminders(); }
+      sendMissingCheckoutReminders: function () { return handleSendMissingCheckoutReminders(); },
+      getDailyOverview: function () { return handleGetDailyOverview(body); },
+      getAttendanceLogs: function () { return handleGetAttendanceLogs(body); },
+      getMonthlyReport: function () { return handleGetMonthlyReport(body); },
+      adjustAttendanceLog: function (auth) { return handleAdjustAttendanceLog(body, auth); },
+      adjustLeaveBalance: function (auth) { return handleAdjustLeaveBalance(body, auth); },
+      getPayrollMonth: function () { return handleGetPayrollMonth(body); },
+      generatePayrollMonth: function (auth) { return handleGeneratePayrollMonth(body, auth); },
+      savePayrollRow: function (auth) { return handleSavePayrollRow(body, auth); },
+      importPayrollRows: function (auth) { return handleImportPayrollRows(body, auth); },
+      publishPayrollMonth: function (auth) { return handlePublishPayrollMonth(body, auth); }
     };
 
     if (hrActions[action]) {
@@ -418,7 +458,8 @@ function doPost(e) {
       saveSystemSettings: function (auth) { return handleSaveSystemSettings(body, auth); },
       getAdminUsers: function () { return handleGetAdminUsers(); },
       saveAdminUser: function (auth) { return handleSaveAdminUser(body, auth); },
-      deleteAdminUser: function (auth) { return handleDeleteAdminUser(body, auth); }
+      deleteAdminUser: function (auth) { return handleDeleteAdminUser(body, auth); },
+      getAuditLogs: function () { return handleGetAuditLogs(body); }
     };
 
     if (superAdminActions[action]) {
@@ -2507,6 +2548,25 @@ function recalculateMonthlySummary(empId, yearMonth) {
   };
 }
 
+function getLeaveBalanceAdjustment_(empId, year) {
+  const zero = { personal: 0, sick: 0, annual: 0 };
+  const cleanEmp = String(empId || "").trim().toUpperCase();
+  const cleanYear = String(year || Utilities.formatDate(new Date(), TIMEZONE, "yyyy")).trim();
+  if (!cleanEmp || !cleanYear) return zero;
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty("LEAVE_BAL_ADJ_" + cleanYear + "_" + cleanEmp);
+    if (!raw) return zero;
+    const parsed = JSON.parse(raw);
+    return {
+      personal: Number(parsed.personal || 0) || 0,
+      sick: Number(parsed.sick || 0) || 0,
+      annual: Number(parsed.annual || 0) || 0
+    };
+  } catch (e) {
+    return zero;
+  }
+}
+
 function syncEmployeeLeaveBalances(empId, preloadedLeaveRows) {
   const emp = findEmployeeByEmpId(empId);
   if (!emp) return null;
@@ -2515,10 +2575,11 @@ function syncEmployeeLeaveBalances(empId, preloadedLeaveRows) {
   const tenure = calculateEmployeeTenure(emp.startDate);
   const annualBase = getAnnualQuotaByTenure(tenure, rules.annualQuota);
   const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
+  const adj = getLeaveBalanceAdjustment_(empId, currentYear);
   const baseQuota = {
-    "ลากิจ": Number(rules.personalQuota),
-    "ลาป่วย": Number(rules.sickQuota),
-    "ลาพักร้อน": annualBase
+    "ลากิจ": Math.max(0, Number(rules.personalQuota) + adj.personal),
+    "ลาป่วย": Math.max(0, Number(rules.sickQuota) + adj.sick),
+    "ลาพักร้อน": Math.max(0, annualBase + adj.annual)
   };
   let rows = preloadedLeaveRows;
   if (!Array.isArray(rows)) {
@@ -2675,14 +2736,14 @@ function getAnnualLeaveBalance(emp) {
   const rules = getLeaveRules();
   const eligInfo = evaluateLeaveEligibility(emp, rules);
   const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
-  const baseQuota = {
-    "ลากิจ": Number(rules.personalQuota),
-    "ลาป่วย": Number(rules.sickQuota),
-    "ลาพักร้อน": annualBase
-  };
-
   const todayIso = Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd");
   const currentYear = todayIso.slice(0, 4);
+  const adj = getLeaveBalanceAdjustment_(emp.empId, currentYear);
+  const baseQuota = {
+    "ลากิจ": Math.max(0, Number(rules.personalQuota) + adj.personal),
+    "ลาป่วย": Math.max(0, Number(rules.sickQuota) + adj.sick),
+    "ลาพักร้อน": Math.max(0, annualBase + adj.annual)
+  };
   const quota = Object.assign({}, baseQuota);
 
   try {
@@ -4935,10 +4996,11 @@ function handleUpdateLeaveStatus(body) {
           const tenure = calculateEmployeeTenure(targetEmp.startDate);
           const annualBase = getAnnualQuotaByTenure(tenure, rules.annualQuota);
           const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
+          const adj = getLeaveBalanceAdjustment_(empId, currentYear);
           const qMap = {
-            "ลากิจ": Number(rules.personalQuota),
-            "ลาป่วย": Number(rules.sickQuota),
-            "ลาพักร้อน": annualBase
+            "ลากิจ": Math.max(0, Number(rules.personalQuota) + adj.personal),
+            "ลาป่วย": Math.max(0, Number(rules.sickQuota) + adj.sick),
+            "ลาพักร้อน": Math.max(0, annualBase + adj.annual)
           };
           const empUpper = String(empId).trim().toUpperCase();
           for (let r = 1; r < rows.length; r++) {
@@ -5398,41 +5460,136 @@ function handleVerifyPin(body) {
     return (l.status === "Approved" || l.status === "อนุมัติ") && String(l.startDate || "").slice(0, 4) === currentYear;
   }).length;
 
+  const empDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
+  const empIdUpper = String(emp.empId || "").trim().toUpperCase();
+
+  // Read Published e-Slips from Payroll_Monthly
+  const publishedSlips = [];
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const pSheet = ss.getSheetByName("Payroll_Monthly");
+  if (pSheet && pSheet.getLastRow() > 1) {
+    const pRows = pSheet.getDataRange().getValues();
+    for (let i = 1; i < pRows.length; i++) {
+      const rYm = formatPayrollYearMonth_(pRows[i][0]);
+      const rEmp = String(pRows[i][1] || "").trim().toUpperCase();
+      const rStatus = String(pRows[i][15] || "").trim();
+      if (rEmp !== empIdUpper || rStatus !== "Published" || !rYm) continue;
+      const baseSal = Number(pRows[i][4] || 0);
+      const allow = Number(pRows[i][5] || 0);
+      const otBonus = Number(pRows[i][6] || 0);
+      const otherInc = Number(pRows[i][7] || 0);
+      const lateMins = Number(pRows[i][8] || 0);
+      const lateDed = Number(pRows[i][9] || 0);
+      const absentDed = Number(pRows[i][10] || 0);
+      const ssoVal = Number(pRows[i][11] || 0);
+      const taxVal = Number(pRows[i][12] || 0);
+      const otherDed = Number(pRows[i][13] || 0);
+      const netVal = Number(pRows[i][14] || 0);
+      const ymParts = rYm.split("-");
+      const mIdx = Math.max(0, Math.min(11, parseInt(ymParts[1], 10) - 1));
+      const periodLabel = THAI_MONTHS[mIdx] + " " + (parseInt(ymParts[0], 10) + 543);
+      publishedSlips.push({
+        yearMonth: rYm,
+        period: periodLabel,
+        empId: emp.empId,
+        name: String(pRows[i][2] || emp.name || ""),
+        nickname: emp.nickname || "",
+        displayName: empDisplay,
+        role: emp.role,
+        department: String(pRows[i][3] || emp.department || ""),
+        workDays: (rYm === stats.yearMonth) ? stats.totalDays : undefined,
+        lateMinutes: lateMins,
+        leaveCount: approvedLeaves,
+        baseSalary: baseSal,
+        allowance: allow,
+        otBonus: otBonus,
+        otherIncome: otherInc,
+        lateDeduction: lateDed,
+        absentDeduction: absentDed,
+        sso: ssoVal,
+        tax: taxVal,
+        otherDeduction: otherDed,
+        netPay: netVal,
+        status: "Published",
+        publishedAt: String(pRows[i][16] || ""),
+        note: String(pRows[i][17] || ""),
+        isDraftEstimate: false
+      });
+    }
+  }
+
+  publishedSlips.sort(function(a, b) {
+    return b.yearMonth.localeCompare(a.yearMonth);
+  });
+
+  if (publishedSlips.length > 0) {
+    // Enrich workDays for each published month quickly from Monthly_Summary if present
+    const sumSheet = ss.getSheetByName("Monthly_Summary");
+    const wdMap = {};
+    if (sumSheet && sumSheet.getLastRow() > 1) {
+      const sRows = sumSheet.getDataRange().getValues();
+      for (let i = 1; i < sRows.length; i++) {
+        if (String(sRows[i][1] || "").trim().toUpperCase() === empIdUpper) {
+          wdMap[String(sRows[i][0] || "").trim().slice(0, 7)] = Number(sRows[i][2] || 0);
+        }
+      }
+    }
+    publishedSlips.forEach(function(s) {
+      if (wdMap[s.yearMonth] !== undefined) s.workDays = wdMap[s.yearMonth];
+      else if (s.workDays === undefined) s.workDays = 0;
+    });
+
+    appendAuditLog_({ displayName: empDisplay, role: emp.role || "Employee" }, "VIEW_ESLIP", emp.empId, "", { count: publishedSlips.length, latest: publishedSlips[0].yearMonth }, "");
+    return {
+      status: "success",
+      slip: publishedSlips[0],
+      slips: publishedSlips,
+      hasPublished: true
+    };
+  }
+
+  // Fallback draft estimate when no Published payroll row exists yet
   const baseSalary = Number(emp.baseSalary || 0);
   const allowance = Number(emp.allowance || 0);
-  const sso = Math.min(875, Math.round(Math.min(Math.max(0, baseSalary), 17500) * 0.05));
+  const sso = calcThaiSso2026_(baseSalary);
   const tax = 0;
-  const netPay = Math.max(0, baseSalary + allowance - sso - tax);
+  const netPay = calcNetPay_({ baseSalary: baseSalary, allowance: allowance, sso: sso, tax: tax });
+  const ymNow = Utilities.formatDate(now, TIMEZONE, "yyyy-MM");
   const periodStr = THAI_MONTHS[now.getMonth()] + " " + (now.getFullYear() + 543);
-  const empDisplay = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
+  const estimateSlip = {
+    yearMonth: ymNow,
+    empId: emp.empId,
+    name: emp.name,
+    nickname: emp.nickname || "",
+    displayName: empDisplay,
+    role: emp.role,
+    department: emp.department || "",
+    period: periodStr,
+    workDays: stats.totalDays,
+    lateMinutes: stats.lateMinutes || 0,
+    leaveCount: approvedLeaves,
+    baseSalary: baseSalary,
+    allowance: allowance,
+    otBonus: 0,
+    otherIncome: 0,
+    lateDeduction: 0,
+    absentDeduction: 0,
+    sso: sso,
+    tax: tax,
+    otherDeduction: 0,
+    netPay: netPay,
+    status: "Estimate",
+    note: "",
+    isDraftEstimate: true
+  };
 
-  appendAuditLog_({ displayName: empDisplay, role: emp.role || "Employee" }, "VIEW_ESLIP", emp.empId, "", { period: periodStr }, "");
+  appendAuditLog_({ displayName: empDisplay, role: emp.role || "Employee" }, "VIEW_ESLIP", emp.empId, "", { period: periodStr, estimate: true }, "");
 
   return {
     status: "success",
-    slip: {
-      empId: emp.empId,
-      name: emp.name,
-      nickname: emp.nickname || "",
-      displayName: empDisplay,
-      role: emp.role,
-      department: emp.department || "",
-      period: periodStr,
-      workDays: stats.totalDays,
-      lateMinutes: stats.lateMinutes || 0,
-      leaveCount: approvedLeaves,
-      baseSalary: baseSalary,
-      allowance: allowance,
-      otBonus: 0,
-      otherIncome: 0,
-      lateDeduction: 0,
-      absentDeduction: 0,
-      sso: sso,
-      tax: tax,
-      otherDeduction: 0,
-      netPay: netPay,
-      isDraftEstimate: true
-    }
+    slip: estimateSlip,
+    slips: [estimateSlip],
+    hasPublished: false
   };
 }
 
@@ -7466,6 +7623,1301 @@ function handleRequestCancelApprovedLeave_(body) {
     notifyAdminsCancelLeaveRequest(cancelNotifyPayload);
   }
   return res;
+}
+
+// ============================================================================
+// 📊 PHASE 2: Historical Data Engine, Manual Adjustments, Payroll e-Slip & Audit
+// ============================================================================
+
+function formatPayrollYearMonth_(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, TIMEZONE, "yyyy-MM");
+  }
+  const s = String(val || "").replace(/^'/, "").trim();
+  if (/^\d{4}-\d{2}/.test(s)) return s.slice(0, 7);
+  if (/^\d{4}\/\d{2}/.test(s)) return s.slice(0, 7).replace("/", "-");
+  return "";
+}
+
+function calcThaiSso2026_(baseSalary) {
+  const base = Math.max(0, Number(baseSalary || 0));
+  return Math.min(875, Math.round(Math.min(base, 17500) * 0.05));
+}
+
+function calcNetPay_(r) {
+  const earn = Number(r.baseSalary || 0) + Number(r.allowance || 0) + Number(r.otBonus || 0) + Number(r.otherIncome || 0);
+  const ded = Number(r.lateDeduction || 0) + Number(r.absentDeduction || 0) + Number(r.sso || 0) + Number(r.tax || 0) + Number(r.otherDeduction || 0);
+  return Math.max(0, Math.round((earn - ded) * 100) / 100);
+}
+
+function listMonthKeysBetween_(startIso, endIso) {
+  const s = String(startIso || "").slice(0, 7);
+  const e = String(endIso || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(s) || !/^\d{4}-\d{2}$/.test(e)) {
+    return [Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM")];
+  }
+  let sy = parseInt(s.slice(0, 4), 10), sm = parseInt(s.slice(5, 7), 10);
+  const ey = parseInt(e.slice(0, 4), 10), em = parseInt(e.slice(5, 7), 10);
+  if (sy > ey || (sy === ey && sm > em)) return [e];
+  const out = [];
+  while ((sy < ey || (sy === ey && sm <= em)) && out.length < 36) {
+    out.push(sy + "-" + ("0" + sm).slice(-2));
+    sm++;
+    if (sm > 12) { sm = 1; sy++; }
+  }
+  return out;
+}
+
+function listAvailableLogMonths_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = ss.getSheets();
+  const curYm = getBusinessDateAndYearMonth(new Date()).yearMonth;
+  const set = {};
+  set[curYm] = true;
+  for (let i = 0; i < sheets.length; i++) {
+    const nm = sheets[i].getName();
+    const m = nm.match(/^Logs_(\d{4})_(\d{2})$/);
+    if (m) set[m[1] + "-" + m[2]] = true;
+  }
+  return Object.keys(set).sort(function(a, b) { return b.localeCompare(a); });
+}
+
+function readMonthlyLogsRange_(startIso, endIso) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const months = listMonthKeysBetween_(startIso, endIso);
+  const results = [];
+  const missingMonths = [];
+
+  for (let mi = 0; mi < months.length; mi++) {
+    const ym = months[mi];
+    const sheet = ss.getSheetByName("Logs_" + ym.replace("-", "_"));
+    if (!sheet) {
+      missingMonths.push(ym);
+      continue;
+    }
+    if (sheet.getLastRow() <= 1) continue;
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const bDate = formatSheetDateISO(rows[i][0]);
+      if (!bDate) continue;
+      if (startIso && bDate < startIso) continue;
+      if (endIso && bDate > endIso) continue;
+      const status = String(rows[i][7] || "").trim();
+      const rawWt = String(rows[i][3] || "").trim();
+      const workType = (rawWt.toLowerCase() === "leave" || status === "Leave") ? "Leave" : normalizeWorkType_(rawWt || "Office");
+      results.push({
+        businessDate: bDate,
+        empId: String(rows[i][1] || "").trim(),
+        name: String(rows[i][2] || "").trim(),
+        workType: workType,
+        projectName: String(rows[i][4] || "").trim(),
+        checkIn: formatSheetTime(rows[i][5]),
+        checkOut: formatSheetTime(rows[i][6]),
+        status: status,
+        lateMinutes: Number(rows[i][8] || 0),
+        isEarlyBird: String(rows[i][9] || "").toUpperCase() === "TRUE" || rows[i][9] === true,
+        isExtraEffort: String(rows[i][10] || "").toUpperCase() === "TRUE" || rows[i][10] === true,
+        locationNote: String(rows[i][11] || "").trim()
+      });
+    }
+  }
+
+  // Fallback to legacy "Logs" sheet ONLY for months missing Logs_YYYY_MM
+  if (missingMonths.length > 0) {
+    const legacy = ss.getSheetByName("Logs");
+    if (legacy && legacy.getLastRow() > 1) {
+      const mSet = {};
+      missingMonths.forEach(function(m) { mSet[m] = true; });
+      const lRows = legacy.getDataRange().getValues();
+      const aggMap = {};
+      for (let i = 1; i < lRows.length; i++) {
+        const bDate = formatSheetDateISO(lRows[i][1]);
+        if (!bDate || !mSet[bDate.slice(0, 7)]) continue;
+        if (startIso && bDate < startIso) continue;
+        if (endIso && bDate > endIso) continue;
+        const empId = String(lRows[i][3] || "").trim();
+        if (!empId) continue;
+        const key = bDate + "|" + empId.toUpperCase();
+        const t = formatSheetTime(lRows[i][2]);
+        const typ = String(lRows[i][5] || "").trim();
+        const wt = normalizeWorkType_(lRows[i][8] || "Office");
+        if (!aggMap[key]) {
+          aggMap[key] = {
+            businessDate: bDate,
+            empId: empId,
+            name: String(lRows[i][4] || "").trim(),
+            workType: wt,
+            projectName: String(lRows[i][6] || "").trim(),
+            checkIn: "",
+            checkOut: "",
+            status: "Legacy",
+            lateMinutes: 0,
+            isEarlyBird: false,
+            isExtraEffort: false,
+            locationNote: String(lRows[i][7] || "").trim()
+          };
+        }
+        if (typ.indexOf("เข้า") !== -1 || typ.toLowerCase().indexOf("in") !== -1) {
+          if (!aggMap[key].checkIn || t < aggMap[key].checkIn) aggMap[key].checkIn = t;
+        } else if (typ.indexOf("ออก") !== -1 || typ.toLowerCase().indexOf("out") !== -1) {
+          if (!aggMap[key].checkOut || t > aggMap[key].checkOut) aggMap[key].checkOut = t;
+        }
+      }
+      Object.keys(aggMap).forEach(function(k) { results.push(aggMap[k]); });
+    }
+  }
+
+  return results;
+}
+
+function getHolidayInfoForDate_(dateIso) {
+  const map = getHolidayDateMap();
+  const holidayName = map[dateIso] || "";
+  const dt = new Date(dateIso + "T12:00:00+07:00");
+  const dow = isNaN(dt.getTime()) ? -1 : dt.getDay();
+  const isWeekend = (dow === 0 || dow === 6);
+  return {
+    isWeekend: isWeekend,
+    isHoliday: Boolean(holidayName),
+    holidayName: holidayName,
+    dayOfWeek: dow,
+    isWorkingDay: !isWeekend && !holidayName
+  };
+}
+
+function readAllLeavesRows_() {
+  const sheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+  if (sheet.getLastRow() <= 1) return [];
+  const rows = sheet.getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const id = String(rows[i][0] || "").trim();
+    if (!id) continue;
+    out.push({
+      leaveId: id,
+      empId: String(rows[i][1] || "").trim().toUpperCase(),
+      name: String(rows[i][2] || "").trim(),
+      leaveType: String(rows[i][3] || "").trim(),
+      startDate: formatSheetDateISO(rows[i][4]),
+      endDate: formatSheetDateISO(rows[i][5]),
+      status: String(rows[i][6] || "").trim(),
+      reason: String(rows[i][7] || "").trim(),
+      approvedBy: String(rows[i][8] || "").trim()
+    });
+  }
+  return out;
+}
+
+function countWorkingDaysBetweenClamped_(startIso, endIso, minIso, maxIso, holidayMap) {
+  const sStr = (startIso > minIso) ? startIso : minIso;
+  const eStr = (endIso < maxIso) ? endIso : maxIso;
+  if (!sStr || !eStr || sStr > eStr) return 0;
+  const start = new Date(sStr + "T12:00:00+07:00");
+  const end = new Date(eStr + "T12:00:00+07:00");
+  let count = 0;
+  const cur = new Date(start.getTime());
+  while (cur <= end) {
+    const dow = cur.getDay();
+    const iso = Utilities.formatDate(cur, TIMEZONE, "yyyy-MM-dd");
+    if (dow !== 0 && dow !== 6 && !(holidayMap && holidayMap[iso])) {
+      count++;
+    }
+    cur.setDate(cur.getDate() + 1);
+  }
+  return count;
+}
+
+function handleGetDailyOverview(params) {
+  const p = params || {};
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const dateIso = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || "").trim())
+    ? String(p.date).trim()
+    : biz.businessDateIso;
+
+  const dayInfo = getHolidayInfoForDate_(dateIso);
+  const emps = getCachedEmployeesList_();
+  const empMap = {};
+  emps.forEach(function(e) {
+    empMap[String(e.empId || "").trim().toUpperCase()] = e;
+  });
+
+  const logs = readMonthlyLogsRange_(dateIso, dateIso);
+  const logByEmp = {};
+  logs.forEach(function(l) {
+    logByEmp[l.empId.toUpperCase()] = l;
+  });
+
+  const projects = getProjectsList_({ date: dateIso });
+  const leavesAll = readAllLeavesRows_();
+  const leaveByEmp = {};
+  leavesAll.forEach(function(l) {
+    if ((l.status === "Approved" || l.status === "อนุมัติ") && l.startDate && l.endDate && l.startDate <= dateIso && dateIso <= l.endDate) {
+      leaveByEmp[l.empId] = l;
+    }
+  });
+
+  const isToday = (dateIso === biz.businessDateIso);
+  const items = [];
+  const kpi = {
+    totalStaff: 0, present: 0, office: 0, wfh: 0, onLocation: 0,
+    earlyBird: 0, late: 0, extraEffort: 0, leave: 0, missingCheckout: 0, missingCheckin: 0, absent: 0
+  };
+
+  emps.forEach(function(emp) {
+    const idU = String(emp.empId || "").trim().toUpperCase();
+    const log = logByEmp[idU] || null;
+    const lv = leaveByEmp[idU] || null;
+    const active = isActiveEmployee_(emp);
+    if (!active && !log && !lv) return;
+
+    kpi.totalStaff++;
+    const displayName = emp.displayName || formatEmpDisplayName(emp.name, emp.nickname);
+    let state = "absent";
+    if (log && log.status !== "Leave" && (log.checkIn || log.checkOut)) {
+      state = "present";
+      kpi.present++;
+      if (log.workType === "WFH") kpi.wfh++;
+      else if (log.workType === "On Location") kpi.onLocation++;
+      else kpi.office++;
+      if (log.isEarlyBird) kpi.earlyBird++;
+      if (log.lateMinutes > 0 || log.status === "Late Check-in") kpi.late++;
+      if (log.isExtraEffort) kpi.extraEffort++;
+      if (!log.checkIn && log.checkOut) kpi.missingCheckin++;
+      if (log.checkIn && !log.checkOut && !isToday) kpi.missingCheckout++;
+    } else if (lv || (log && log.status === "Leave")) {
+      state = "leave";
+      kpi.leave++;
+    } else if (dayInfo.isWorkingDay) {
+      kpi.absent++;
+    } else {
+      state = "dayoff";
+    }
+
+    items.push({
+      empId: emp.empId,
+      name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: displayName,
+      department: emp.department || "",
+      role: emp.role || "Employee",
+      empStatus: emp.status || "Active",
+      state: state,
+      workType: log ? log.workType : (lv ? "Leave" : ""),
+      projectName: log ? log.projectName : (lv ? lv.leaveType : ""),
+      checkIn: log ? log.checkIn : "",
+      checkOut: log ? log.checkOut : "",
+      logStatus: log ? log.status : (lv ? ("Leave: " + lv.leaveType) : (dayInfo.isWorkingDay ? "Absent" : (dayInfo.isHoliday ? "Holiday" : "Weekend"))),
+      lateMinutes: log ? log.lateMinutes : 0,
+      isEarlyBird: log ? log.isEarlyBird : false,
+      isExtraEffort: log ? log.isExtraEffort : false,
+      locationNote: log ? log.locationNote : "",
+      leaveType: lv ? lv.leaveType : "",
+      leaveReason: lv ? lv.reason : ""
+    });
+  });
+
+  // Sort: present late/missing first? Clean EmpID sort
+  items.sort(function(a, b) {
+    return String(a.empId || "").localeCompare(String(b.empId || ""), undefined, { numeric: true });
+  });
+
+  return {
+    status: "success",
+    date: dateIso,
+    dayInfo: dayInfo,
+    projects: projects,
+    kpi: kpi,
+    rows: items,
+    availableMonths: listAvailableLogMonths_()
+  };
+}
+
+function handleGetAttendanceLogs(params) {
+  const p = params || {};
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const defaultYm = biz.yearMonth;
+  let startDate = String(p.startDate || "").trim();
+  let endDate = String(p.endDate || "").trim();
+  if (!startDate && p.month && /^\d{4}-\d{2}$/.test(String(p.month).trim())) {
+    const m = String(p.month).trim();
+    const y = parseInt(m.slice(0, 4), 10), mo = parseInt(m.slice(5, 7), 10);
+    const lastDay = new Date(y, mo, 0).getDate();
+    startDate = m + "-01";
+    endDate = m + "-" + ("0" + lastDay).slice(-2);
+  }
+  if (!startDate) startDate = defaultYm + "-01";
+  if (!endDate) endDate = biz.businessDateIso;
+
+  const filterWtRaw = String(p.workType || "").trim();
+  const filterWt = filterWtRaw ? (filterWtRaw.toLowerCase() === "leave" ? "Leave" : normalizeWorkType_(filterWtRaw)) : "";
+  const filterDept = String(p.department || "").trim().toLowerCase();
+  const filterStatus = String(p.status || "").trim().toLowerCase();
+  const filterEmpId = String(p.empId || "").trim().toUpperCase();
+  const search = String(p.search || "").trim().toLowerCase();
+  const exportAll = (p.exportAll === true || String(p.exportAll || "").toLowerCase() === "true" || String(p.exportAll || "") === "1");
+
+  const emps = getCachedEmployeesList_();
+  const empMap = {};
+  emps.forEach(function(e) {
+    empMap[String(e.empId || "").trim().toUpperCase()] = e;
+  });
+
+  const rawLogs = readMonthlyLogsRange_(startDate, endDate);
+  const filtered = [];
+  for (let i = 0; i < rawLogs.length; i++) {
+    const l = rawLogs[i];
+    const emp = empMap[l.empId.toUpperCase()] || null;
+    const dept = emp ? String(emp.department || "") : "";
+    const displayName = emp ? (emp.displayName || formatEmpDisplayName(emp.name, emp.nickname)) : l.name;
+
+    if (filterEmpId && l.empId.toUpperCase() !== filterEmpId) continue;
+    if (filterWt && l.workType !== filterWt) continue;
+    if (filterDept && dept.toLowerCase() !== filterDept) continue;
+    if (filterStatus) {
+      if (filterStatus === "late") {
+        if (!(l.lateMinutes > 0 || l.status === "Late Check-in")) continue;
+      } else if (filterStatus === "earlybird") {
+        if (!l.isEarlyBird) continue;
+      } else if (filterStatus === "extraeffort") {
+        if (!l.isExtraEffort) continue;
+      } else if (filterStatus === "missingout") {
+        if (!(l.checkIn && !l.checkOut && l.businessDate !== biz.businessDateIso)) continue;
+      } else if (filterStatus === "missingin") {
+        if (!(!l.checkIn && l.checkOut)) continue;
+      } else if (l.status.toLowerCase().indexOf(filterStatus) === -1) {
+        continue;
+      }
+    }
+    if (search) {
+      const hay = (l.empId + " " + displayName + " " + l.name + " " + dept + " " + l.projectName + " " + l.locationNote).toLowerCase();
+      if (hay.indexOf(search) === -1) continue;
+    }
+
+    filtered.push({
+      businessDate: l.businessDate,
+      empId: l.empId,
+      name: l.name,
+      displayName: displayName,
+      department: dept,
+      workType: l.workType,
+      projectName: l.projectName,
+      checkIn: l.checkIn,
+      checkOut: l.checkOut,
+      status: l.status,
+      lateMinutes: l.lateMinutes,
+      isEarlyBird: l.isEarlyBird,
+      isExtraEffort: l.isExtraEffort,
+      locationNote: l.locationNote
+    });
+  }
+
+  filtered.sort(function(a, b) {
+    if (a.businessDate !== b.businessDate) return b.businessDate.localeCompare(a.businessDate);
+    return String(a.empId || "").localeCompare(String(b.empId || ""), undefined, { numeric: true });
+  });
+
+  const total = filtered.length;
+  const pageSize = exportAll ? Math.max(1, total) : Math.max(10, Math.min(200, Number(p.pageSize || 50)));
+  const page = exportAll ? 1 : Math.max(1, Number(p.page || 1));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = exportAll ? 0 : (safePage - 1) * pageSize;
+  const pageRows = exportAll ? filtered : filtered.slice(startIdx, startIdx + pageSize);
+
+  return {
+    status: "success",
+    startDate: startDate,
+    endDate: endDate,
+    total: total,
+    page: safePage,
+    pageSize: pageSize,
+    totalPages: totalPages,
+    logs: pageRows,
+    availableMonths: listAvailableLogMonths_()
+  };
+}
+
+function handleGetMonthlyReport(params) {
+  const p = params || {};
+  const biz = getBusinessDateAndYearMonth(new Date());
+  let ym = String(p.month || p.yearMonth || "").trim();
+  let startDate = String(p.startDate || "").trim();
+  let endDate = String(p.endDate || "").trim();
+
+  if (!startDate || !endDate) {
+    if (!/^\d{4}-\d{2}$/.test(ym)) ym = biz.yearMonth;
+    const y = parseInt(ym.slice(0, 4), 10), mo = parseInt(ym.slice(5, 7), 10);
+    const lastDay = new Date(y, mo, 0).getDate();
+    startDate = ym + "-01";
+    endDate = ym + "-" + ("0" + lastDay).slice(-2);
+  } else {
+    ym = startDate.slice(0, 7);
+  }
+
+  const holidayMap = getHolidayDateMap();
+  const emps = getCachedEmployeesList_();
+  const logs = readMonthlyLogsRange_(startDate, endDate);
+  const logsByEmp = {};
+  logs.forEach(function(l) {
+    const idU = l.empId.toUpperCase();
+    if (!logsByEmp[idU]) logsByEmp[idU] = [];
+    logsByEmp[idU].push(l);
+  });
+
+  const leavesAll = readAllLeavesRows_();
+  const rules = getLeaveRules();
+  const todayIso = biz.businessDateIso;
+  const currentYear = todayIso.slice(0, 4);
+
+  // Build leave usage map per employee: clamped to [startDate, endDate] AND full-year for balance
+  const leaveRangeByEmp = {};
+  const leaveYearByEmp = {};
+  leavesAll.forEach(function(l) {
+    if (l.status !== "Approved" && l.status !== "อนุมัติ") return;
+    if (!l.startDate || !l.endDate) return;
+    const isHalf = String(l.reason || "").indexOf("ครึ่งวัน") !== -1;
+
+    // In-report range (clamped strictly to [startDate, endDate])
+    const daysInRange = countWorkingDaysBetweenClamped_(l.startDate, l.endDate, startDate, endDate, holidayMap);
+    if (daysInRange > 0) {
+      const val = isHalf ? 0.5 : daysInRange;
+      if (!leaveRangeByEmp[l.empId]) leaveRangeByEmp[l.empId] = { personal: 0, sick: 0, annual: 0, other: 0, total: 0 };
+      if (l.leaveType === "ลากิจ") leaveRangeByEmp[l.empId].personal += val;
+      else if (l.leaveType === "ลาป่วย") leaveRangeByEmp[l.empId].sick += val;
+      else if (l.leaveType === "ลาพักร้อน") leaveRangeByEmp[l.empId].annual += val;
+      else leaveRangeByEmp[l.empId].other += val;
+      leaveRangeByEmp[l.empId].total += val;
+    }
+
+    // Current year for live remaining leave balance
+    const daysInYr = countWorkingDaysInYear(l.startDate, l.endDate, currentYear);
+    if (daysInYr > 0) {
+      const valYr = isHalf ? 0.5 : daysInYr;
+      if (!leaveYearByEmp[l.empId]) leaveYearByEmp[l.empId] = { "ลากิจ": 0, "ลาป่วย": 0, "ลาพักร้อน": 0 };
+      if (leaveYearByEmp[l.empId][l.leaveType] !== undefined) leaveYearByEmp[l.empId][l.leaveType] += valYr;
+    }
+  });
+
+  const rows = [];
+  const deptFilter = String(p.department || "").trim().toLowerCase();
+  const workingDaysInRange = countWorkingDaysBetweenClamped_(startDate, endDate, startDate, endDate, holidayMap);
+
+  emps.forEach(function(emp) {
+    const idU = String(emp.empId || "").trim().toUpperCase();
+    const empLogs = logsByEmp[idU] || [];
+    const empLv = leaveRangeByEmp[idU] || { personal: 0, sick: 0, annual: 0, other: 0, total: 0 };
+    const active = isActiveEmployee_(emp);
+    if (!active && empLogs.length === 0 && empLv.total === 0) return;
+    if (deptFilter && String(emp.department || "").toLowerCase() !== deptFilter) return;
+
+    let workDays = 0, officeDays = 0, wfhDays = 0, onLocDays = 0;
+    let earlyBird = 0, lateCount = 0, lateMinutes = 0, extraEffort = 0, missingIn = 0, missingOut = 0;
+
+    empLogs.forEach(function(l) {
+      if (l.status === "Leave") return;
+      if (l.checkIn || l.checkOut) {
+        workDays++;
+        if (l.workType === "WFH") wfhDays++;
+        else if (l.workType === "On Location") onLocDays++;
+        else officeDays++;
+      }
+      if (l.isEarlyBird) earlyBird++;
+      if (l.lateMinutes > 0 || l.status === "Late Check-in") {
+        lateCount++;
+        lateMinutes += Number(l.lateMinutes || 0);
+      }
+      if (l.isExtraEffort) extraEffort++;
+      if (!l.checkIn && l.checkOut) missingIn++;
+      if (l.checkIn && !l.checkOut && l.businessDate !== todayIso) missingOut++;
+    });
+
+    const elig = evaluateLeaveEligibility(emp, rules);
+    const annualBase = getAnnualQuotaByTenure(elig.tenure, rules.annualQuota);
+    const adj = getLeaveBalanceAdjustment_(emp.empId, currentYear);
+    const baseP = Math.max(0, Number(rules.personalQuota) + adj.personal);
+    const baseS = Math.max(0, Number(rules.sickQuota) + adj.sick);
+    const baseA = Math.max(0, annualBase + adj.annual);
+    const usedYr = leaveYearByEmp[idU] || { "ลากิจ": 0, "ลาป่วย": 0, "ลาพักร้อน": 0 };
+
+    rows.push({
+      empId: emp.empId,
+      name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
+      department: emp.department || "",
+      role: emp.role || "Employee",
+      empStatus: emp.status || "Active",
+      workDays: workDays,
+      officeDays: officeDays,
+      wfhDays: wfhDays,
+      onLocationDays: onLocDays,
+      earlyBirdCount: earlyBird,
+      lateCount: lateCount,
+      lateMinutes: lateMinutes,
+      extraEffortCount: extraEffort,
+      missingInCount: missingIn,
+      missingOutCount: missingOut,
+      leavePersonal: empLv.personal,
+      leaveSick: empLv.sick,
+      leaveAnnual: empLv.annual,
+      leaveOther: empLv.other,
+      leaveTotal: empLv.total,
+      balPersonal: Math.max(0, baseP - usedYr["ลากิจ"]),
+      balSick: Math.max(0, baseS - usedYr["ลาป่วย"]),
+      balAnnual: Math.max(0, baseA - usedYr["ลาพักร้อน"]),
+      basePersonal: baseP,
+      baseSick: baseS,
+      baseAnnual: baseA,
+      tenureLabel: (elig.tenure && elig.tenure.label) || ""
+    });
+  });
+
+  rows.sort(function(a, b) {
+    return String(a.empId || "").localeCompare(String(b.empId || ""), undefined, { numeric: true });
+  });
+
+  return {
+    status: "success",
+    yearMonth: ym,
+    startDate: startDate,
+    endDate: endDate,
+    workingDaysInRange: workingDaysInRange,
+    rows: rows,
+    availableMonths: listAvailableLogMonths_()
+  };
+}
+
+function handleGetMyAttendanceHistory(userId, yearMonthOpt) {
+  const uid = String(userId || "").trim();
+  const emp = findEmployeeByUserId(uid);
+  if (!emp) return { status: "unregistered", message: "ไม่พบข้อมูลพนักงาน" };
+  if (!isActiveEmployee_(emp)) return { status: "inactive", message: "บัญชีนี้ถูกระงับหรือพ้นสภาพพนักงานแล้ว" };
+
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const ym = (yearMonthOpt && /^\d{4}-\d{2}$/.test(String(yearMonthOpt).trim()))
+    ? String(yearMonthOpt).trim()
+    : biz.yearMonth;
+
+  const y = parseInt(ym.slice(0, 4), 10), mo = parseInt(ym.slice(5, 7), 10);
+  const lastDay = new Date(y, mo, 0).getDate();
+  const startIso = ym + "-01";
+  const endIso = ym + "-" + ("0" + lastDay).slice(-2);
+
+  const idU = String(emp.empId || "").trim().toUpperCase();
+  const allLogs = readMonthlyLogsRange_(startIso, endIso).filter(function(l) {
+    return l.empId.toUpperCase() === idU;
+  });
+  allLogs.sort(function(a, b) { return b.businessDate.localeCompare(a.businessDate); });
+
+  let workDays = 0, earlyBird = 0, lateCount = 0, lateMinutes = 0, extraEffort = 0, missingOut = 0, leaveDays = 0;
+  allLogs.forEach(function(l) {
+    if (l.status === "Leave") { leaveDays++; return; }
+    if (l.checkIn || l.checkOut) workDays++;
+    if (l.isEarlyBird) earlyBird++;
+    if (l.lateMinutes > 0 || l.status === "Late Check-in") { lateCount++; lateMinutes += Number(l.lateMinutes || 0); }
+    if (l.isExtraEffort) extraEffort++;
+    if (l.checkIn && !l.checkOut && l.businessDate !== biz.businessDateIso) missingOut++;
+  });
+
+  return {
+    status: "success",
+    yearMonth: ym,
+    availableMonths: listAvailableLogMonths_(),
+    stats: {
+      totalDays: workDays,
+      earlyBirdCount: earlyBird,
+      lateCount: lateCount,
+      lateMinutes: lateMinutes,
+      extraEffortCount: extraEffort,
+      missingCheckoutCount: missingOut,
+      leaveDays: leaveDays
+    },
+    logs: allLogs
+  };
+}
+
+function handleAdjustAttendanceLog(body, auth) {
+  const b = body || {};
+  const empId = String(b.empId || "").trim();
+  const dateIso = String(b.date || b.businessDate || "").trim();
+  const reason = sanitizeSheetCell_(String(b.reason || "").trim());
+  if (!empId || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+    return { status: "error", message: "กรุณาระบุรหัสพนักงานและวันที่ (YYYY-MM-DD) ให้ถูกต้อง" };
+  }
+  if (!reason || reason.length < 3) {
+    return { status: "error", message: "กรุณาระบุเหตุผลในการแก้ไขเวลาทำงาน (อย่างน้อย 3 ตัวอักษร)" };
+  }
+
+  const emp = findEmployeeByEmpId(empId);
+  if (!emp) return { status: "error", message: "ไม่พบพนักงานรหัส " + empId };
+
+  const actor = (auth && auth.displayName) || "HR";
+  const timeRe = /^\d{1,2}:\d{2}(:\d{2})?$/;
+  const rawIn = String(b.checkIn || "").trim();
+  const rawOut = String(b.checkOut || "").trim();
+  const newIn = rawIn ? (timeRe.test(rawIn) ? normalizeTimeHMS(rawIn, "") : "__INVALID__") : "";
+  const newOut = rawOut ? (timeRe.test(rawOut) ? normalizeTimeHMS(rawOut, "") : "__INVALID__") : "";
+  if (newIn === "__INVALID__" || newOut === "__INVALID__") {
+    return { status: "error", message: "รูปแบบเวลาไม่ถูกต้อง (กรุณาใช้ HH:mm)" };
+  }
+
+  const res = withScriptLock_(function () {
+    const sheet = getMonthlyLogSheet(dateIso);
+    const rows = sheet.getDataRange().getValues();
+    let rowIdx = -1;
+    let before = null;
+    for (let i = 1; i < rows.length; i++) {
+      if (formatSheetDateISO(rows[i][0]) === dateIso && String(rows[i][1] || "").trim().toUpperCase() === empId.toUpperCase()) {
+        rowIdx = i + 1;
+        before = {
+          workType: String(rows[i][3] || ""),
+          projectName: String(rows[i][4] || ""),
+          checkIn: formatSheetTime(rows[i][5]),
+          checkOut: formatSheetTime(rows[i][6]),
+          status: String(rows[i][7] || ""),
+          lateMinutes: Number(rows[i][8] || 0),
+          locationNote: String(rows[i][11] || "")
+        };
+        break;
+      }
+    }
+
+    const rawWt = String(b.workType || (before && before.workType) || "Office").trim();
+    const workType = rawWt.toLowerCase() === "leave" ? "Leave" : normalizeWorkType_(rawWt);
+    const projectName = sanitizeSheetCell_(String(b.projectName !== undefined ? b.projectName : ((before && before.projectName) || workType)).trim());
+
+    let finalStatus = String(b.status || "").trim();
+    let lateMins = 0;
+    let isEarly = false;
+    let isExtra = false;
+
+    if (workType === "Leave" || finalStatus === "Leave") {
+      finalStatus = "Leave";
+    } else {
+      // If On Location and project matches a scheduled project, use its Call_Time
+      let customStart = "";
+      if (workType === "On Location" && projectName) {
+        const dayProjs = getProjectsList_({ date: dateIso });
+        for (let p = 0; p < dayProjs.length; p++) {
+          if (dayProjs[p].projectName.toLowerCase() === projectName.toLowerCase()) {
+            customStart = dayProjs[p].callTime;
+            break;
+          }
+        }
+      }
+      if (newIn) {
+        const inM = evaluateCheckinMetrics(newIn, customStart);
+        lateMins = inM.lateMinutes;
+        isEarly = inM.isEarlyBird;
+        if (!finalStatus) finalStatus = inM.status;
+      } else if (newOut) {
+        if (!finalStatus) finalStatus = "Missing Check-in";
+      } else if (!finalStatus) {
+        finalStatus = "Adjusted";
+      }
+      if (newOut) {
+        const outM = evaluateCheckoutMetrics(newOut);
+        isExtra = outM.isExtraEffort;
+      }
+    }
+
+    const stampNote = "[HR-Adjusted by " + actor + "] " + reason;
+    const prevNote = before ? before.locationNote : "";
+    const mergedNote = sanitizeSheetCell_(b.locationNote ? String(b.locationNote).trim() + " | " + stampNote : (prevNote ? prevNote + " | " + stampNote : stampNote));
+
+    const rowVals = [
+      "'" + dateIso,
+      emp.empId,
+      emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
+      workType,
+      projectName,
+      newIn ? ("'" + newIn) : "",
+      newOut ? ("'" + newOut) : "",
+      finalStatus,
+      lateMins,
+      isEarly ? "TRUE" : "FALSE",
+      isExtra ? "TRUE" : "FALSE",
+      mergedNote
+    ];
+
+    if (rowIdx !== -1) {
+      sheet.getRange(rowIdx, 1, 1, 12).setValues([rowVals]);
+    } else {
+      sheet.appendRow(rowVals);
+    }
+
+    const after = {
+      workType: workType, projectName: projectName, checkIn: newIn, checkOut: newOut,
+      status: finalStatus, lateMinutes: lateMins, isEarlyBird: isEarly, isExtraEffort: isExtra
+    };
+    appendAuditLog_(auth, "ADJUST_ATTENDANCE_LOG", emp.empId + " @ " + dateIso, before, after, reason);
+    return { status: "success", message: "บันทึกการแก้ไขเวลาทำงานเรียบร้อยแล้ว", after: after };
+  });
+
+  if (res.status === "success") {
+    recalculateMonthlySummary(emp.empId, dateIso.slice(0, 7));
+    invalidateUserInfoCache_(emp.userId || "");
+  }
+  return res;
+}
+
+function handleAdjustLeaveBalance(body, auth) {
+  const b = body || {};
+  const empId = String(b.empId || "").trim().toUpperCase();
+  const reason = sanitizeSheetCell_(String(b.reason || "").trim());
+  if (!empId) return { status: "error", message: "กรุณาระบุรหัสพนักงาน" };
+  if (!reason || reason.length < 3) return { status: "error", message: "กรุณาระบุเหตุผลในการปรับวันลาคงเหลือ (อย่างน้อย 3 ตัวอักษร)" };
+
+  const personal = Number(b.personal);
+  const sick = Number(b.sick);
+  const annual = Number(b.annual);
+  if (isNaN(personal) || isNaN(sick) || isNaN(annual) || personal < 0 || sick < 0 || annual < 0) {
+    return { status: "error", message: "จำนวนวันลาต้องเป็นตัวเลข >= 0" };
+  }
+
+  return withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1] || "").trim().toUpperCase() === empId) {
+        const before = {
+          personal: Number(rows[i][11] || 0),
+          sick: Number(rows[i][12] || 0),
+          annual: Number(rows[i][13] || 0)
+        };
+        const currentYear = Utilities.formatDate(new Date(), TIMEZONE, "yyyy");
+        const empObj = {
+          empId: empId,
+          startDate: formatSheetDateISO(rows[i][9])
+        };
+        const rules = getLeaveRules();
+        const eligInfo = evaluateLeaveEligibility(empObj, rules);
+        const annualBase = getAnnualQuotaByTenure(eligInfo.tenure, rules.annualQuota);
+        const leavesAll = readAllLeavesRows_();
+        let usedP = 0, usedS = 0, usedA = 0;
+        for (let r = 0; r < leavesAll.length; r++) {
+          const lv = leavesAll[r];
+          if (lv.empId !== empId) continue;
+          if (lv.status !== "Approved" && lv.status !== "อนุมัติ") continue;
+          const isHalf = String(lv.reason || "").indexOf("ครึ่งวัน") !== -1;
+          const wdYr = countWorkingDaysInYear(lv.startDate, lv.endDate, currentYear);
+          const days = isHalf ? (wdYr > 0 ? 0.5 : 0) : wdYr;
+          if (lv.leaveType === "ลากิจ") usedP += days;
+          else if (lv.leaveType === "ลาป่วย") usedS += days;
+          else if (lv.leaveType === "ลาพักร้อน") usedA += days;
+        }
+        const unadjP = Number(rules.personalQuota) - usedP;
+        const unadjS = Number(rules.sickQuota) - usedS;
+        const unadjA = annualBase - usedA;
+        const delta = {
+          personal: Math.round((personal - unadjP) * 100) / 100,
+          sick: Math.round((sick - unadjS) * 100) / 100,
+          annual: Math.round((annual - unadjA) * 100) / 100
+        };
+        PropertiesService.getScriptProperties().setProperty("LEAVE_BAL_ADJ_" + currentYear + "_" + empId, JSON.stringify(delta));
+
+        sheet.getRange(i + 1, 12, 1, 3).setValues([[personal, sick, annual]]);
+        const uid = String(rows[i][0] || "").trim();
+        invalidateCache(["CACHE_EMPLOYEES", "CACHE_ADMIN_DATA"]);
+        invalidateUserInfoCache_(uid);
+        appendAuditLog_(auth, "ADJUST_LEAVE_BALANCE", empId, before, { personal: personal, sick: sick, annual: annual, delta: delta }, reason);
+        return {
+          status: "success",
+          message: "ปรับปรุงสิทธิ์วันลาคงเหลือของ " + empId + " เรียบร้อยแล้ว",
+          balance: { personal: personal, sick: sick, annual: annual },
+          delta: delta
+        };
+      }
+    }
+    return { status: "error", message: "ไม่พบพนักงานรหัส " + empId };
+  });
+}
+
+function buildPayrollPublishFlexCard_(periodLabel, empDisplay, netPay) {
+  const slipUrl = getLiffUrl_("slip");
+  return {
+    type: "flex",
+    altText: "สลิปเงินเดือนประจำเดือน " + periodLabel + " พร้อมให้ตรวจสอบแล้ว",
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#222222",
+        paddingAll: "16px",
+        contents: [
+          { type: "text", text: "MESATI e-Slip", color: "#F4B400", weight: "bold", size: "xs" },
+          { type: "text", text: "สลิปเงินเดือนออกแล้ว", color: "#FFFFFF", weight: "bold", size: "lg", margin: "xs" },
+          { type: "text", text: "ประจำเดือน " + periodLabel, color: "#D4D4D8", size: "xs", margin: "xs" }
+        ]
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "16px",
+        spacing: "sm",
+        contents: [
+          { type: "text", text: empDisplay, weight: "bold", size: "sm", color: "#222222" },
+          { type: "text", text: "สลิปเงินเดือนประจำงวด " + periodLabel + " พร้อมให้เปิดดูแล้ว กรุณากดปุ่มด้านล่างและกรอกรหัส PIN เพื่อยืนยันตัวตน", size: "xs", color: "#52525B", wrap: true },
+          {
+            type: "box", layout: "horizontal", margin: "md", paddingAll: "12px", backgroundColor: "#FFF9E6", cornerRadius: "8px",
+            contents: [
+              { type: "text", text: "สถานะ", size: "xs", color: "#71717A", flex: 2 },
+              { type: "text", text: "เผยแพร่แล้ว (Published)", size: "xs", color: "#15803D", weight: "bold", align: "end", flex: 3 }
+            ]
+          }
+        ]
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#F4B400",
+            action: { type: "uri", label: "เปิดดูสลิปเงินเดือน", uri: slipUrl }
+          }
+        ]
+      }
+    }
+  };
+}
+
+function handleGetPayrollMonth(params) {
+  const p = params || {};
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const ym = /^\d{4}-\d{2}$/.test(String(p.yearMonth || p.month || "").trim())
+    ? String(p.yearMonth || p.month).trim()
+    : biz.yearMonth;
+
+  const sheet = getOrCreateSheet("Payroll_Monthly", PAYROLL_HEADERS);
+  const rows = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+  const list = [];
+  const availSet = {};
+  availSet[biz.yearMonth] = true;
+  availSet[ym] = true;
+
+  let totalBase = 0, totalAllow = 0, totalOt = 0, totalOtherInc = 0, totalDeduct = 0, totalNet = 0;
+  let draftCount = 0, publishedCount = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const rYm = formatPayrollYearMonth_(rows[i][0]);
+    if (rYm) availSet[rYm] = true;
+    if (rYm !== ym) continue;
+    const item = {
+      yearMonth: rYm,
+      empId: String(rows[i][1] || "").trim(),
+      name: String(rows[i][2] || "").trim(),
+      department: String(rows[i][3] || "").trim(),
+      baseSalary: Number(rows[i][4] || 0),
+      allowance: Number(rows[i][5] || 0),
+      otBonus: Number(rows[i][6] || 0),
+      otherIncome: Number(rows[i][7] || 0),
+      lateMinutes: Number(rows[i][8] || 0),
+      lateDeduction: Number(rows[i][9] || 0),
+      absentDeduction: Number(rows[i][10] || 0),
+      sso: Number(rows[i][11] || 0),
+      tax: Number(rows[i][12] || 0),
+      otherDeduction: Number(rows[i][13] || 0),
+      netPay: Number(rows[i][14] || 0),
+      status: String(rows[i][15] || "Draft").trim() || "Draft",
+      publishedAt: String(rows[i][16] || "").trim(),
+      note: String(rows[i][17] || "").trim(),
+      updatedBy: String(rows[i][18] || "").trim()
+    };
+    totalBase += item.baseSalary;
+    totalAllow += item.allowance;
+    totalOt += item.otBonus;
+    totalOtherInc += item.otherIncome;
+    totalDeduct += item.lateDeduction + item.absentDeduction + item.sso + item.tax + item.otherDeduction;
+    totalNet += item.netPay;
+    if (item.status === "Published") publishedCount++;
+    else draftCount++;
+    list.push(item);
+  }
+
+  list.sort(function(a, b) {
+    return String(a.empId || "").localeCompare(String(b.empId || ""), undefined, { numeric: true });
+  });
+
+  return {
+    status: "success",
+    yearMonth: ym,
+    availableMonths: Object.keys(availSet).sort(function(a, b) { return b.localeCompare(a); }),
+    summary: {
+      count: list.length,
+      draftCount: draftCount,
+      publishedCount: publishedCount,
+      totalBase: totalBase,
+      totalAllowance: totalAllow,
+      totalOtBonus: totalOt,
+      totalOtherIncome: totalOtherInc,
+      totalDeduction: totalDeduct,
+      totalNetPay: totalNet
+    },
+    rows: list
+  };
+}
+
+function handleGeneratePayrollMonth(body, auth) {
+  const b = body || {};
+  const biz = getBusinessDateAndYearMonth(new Date());
+  const ym = /^\d{4}-\d{2}$/.test(String(b.yearMonth || b.month || "").trim())
+    ? String(b.yearMonth || b.month).trim()
+    : biz.yearMonth;
+  const overwriteDrafts = Boolean(b.overwriteDrafts);
+  const actor = (auth && auth.displayName) || "HR";
+
+  const y = parseInt(ym.slice(0, 4), 10), mo = parseInt(ym.slice(5, 7), 10);
+  const lastDay = new Date(y, mo, 0).getDate();
+  const logs = readMonthlyLogsRange_(ym + "-01", ym + "-" + ("0" + lastDay).slice(-2));
+  const lateByEmp = {};
+  const workedSet = {};
+  logs.forEach(function(l) {
+    const idU = l.empId.toUpperCase();
+    workedSet[idU] = true;
+    if (l.status !== "Leave") {
+      lateByEmp[idU] = (lateByEmp[idU] || 0) + Number(l.lateMinutes || 0);
+    }
+  });
+
+  const emps = getCachedEmployeesList_();
+  let created = 0, updated = 0, skipped = 0;
+
+  withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Payroll_Monthly", PAYROLL_HEADERS);
+    if (sheet.getFrozenRows() === 0) sheet.setFrozenRows(1);
+    const existing = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+    const idxMap = {};
+    for (let i = 1; i < existing.length; i++) {
+      const rYm = formatPayrollYearMonth_(existing[i][0]);
+      const rEmp = String(existing[i][1] || "").trim().toUpperCase();
+      if (rYm === ym && rEmp) {
+        idxMap[rEmp] = { rowNum: i + 1, status: String(existing[i][15] || "Draft").trim() };
+      }
+    }
+
+    const toAppend = [];
+    emps.forEach(function(emp) {
+      const idU = String(emp.empId || "").trim().toUpperCase();
+      if (!isActiveEmployee_(emp) && !workedSet[idU]) return;
+      const baseSalary = Number(emp.baseSalary || 0);
+      const allowance = Number(emp.allowance || 0);
+      const lateMins = Number(lateByEmp[idU] || 0);
+      const sso = calcThaiSso2026_(baseSalary);
+      const netPay = calcNetPay_({ baseSalary: baseSalary, allowance: allowance, sso: sso });
+      const rowVals = [
+        "'" + ym,
+        emp.empId,
+        sanitizeSheetCell_(emp.displayName || formatEmpDisplayName(emp.name, emp.nickname)),
+        sanitizeSheetCell_(emp.department || ""),
+        baseSalary,
+        allowance,
+        0, // OT_Bonus
+        0, // Other_Income
+        lateMins,
+        0, // Late_Deduction default 0
+        0, // Absent_Deduction
+        sso,
+        0, // Tax
+        0, // Other_Deduction
+        netPay,
+        "Draft",
+        "",
+        "",
+        actor
+      ];
+
+      if (idxMap[idU]) {
+        if (idxMap[idU].status === "Published" || !overwriteDrafts) {
+          skipped++;
+          return;
+        }
+        sheet.getRange(idxMap[idU].rowNum, 1, 1, PAYROLL_HEADERS.length).setValues([rowVals]);
+        updated++;
+      } else {
+        toAppend.push(rowVals);
+        created++;
+      }
+    });
+
+    if (toAppend.length > 0) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, PAYROLL_HEADERS.length).setValues(toAppend);
+    }
+    appendAuditLog_(auth, "GENERATE_PAYROLL_MONTH", ym, "", { created: created, updated: updated, skipped: skipped, overwriteDrafts: overwriteDrafts }, "");
+  });
+
+  const data = handleGetPayrollMonth({ yearMonth: ym });
+  data.message = "สร้างร่างสลิปเดือน " + ym + " สำเร็จ (สร้างใหม่ " + created + ", อัปเดต " + updated + ", ข้าม " + skipped + ")";
+  return data;
+}
+
+function handleSavePayrollRow(body, auth) {
+  const b = body || {};
+  const ym = formatPayrollYearMonth_(b.yearMonth || b.month);
+  const empId = String(b.empId || "").trim().toUpperCase();
+  if (!ym || !empId) return { status: "error", message: "กรุณาระบุเดือนและรหัสพนักงาน" };
+  const actor = (auth && auth.displayName) || "HR";
+
+  const res = withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Payroll_Monthly", PAYROLL_HEADERS);
+    const rows = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+    let rowNum = -1;
+    let prevRow = null;
+    for (let i = 1; i < rows.length; i++) {
+      if (formatPayrollYearMonth_(rows[i][0]) === ym && String(rows[i][1] || "").trim().toUpperCase() === empId) {
+        rowNum = i + 1;
+        prevRow = rows[i];
+        break;
+      }
+    }
+    if (prevRow && String(prevRow[15] || "").trim() === "Published" && getRoleTier_(auth && auth.role) !== "SUPER_ADMIN") {
+      return { status: "error", message: "สลิปนี้เผยแพร่แล้ว เฉพาะ Super Admin เท่านั้นที่แก้ไขได้" };
+    }
+
+    const emp = findEmployeeByEmpId(empId);
+    const num = function(val, fallback) {
+      if (val === undefined || val === null || val === "") return fallback;
+      const n = Number(val);
+      return isNaN(n) ? fallback : Math.max(0, n);
+    };
+    const baseSalary = num(b.baseSalary, prevRow ? Number(prevRow[4] || 0) : (emp ? Number(emp.baseSalary || 0) : 0));
+    const allowance = num(b.allowance, prevRow ? Number(prevRow[5] || 0) : (emp ? Number(emp.allowance || 0) : 0));
+    const otBonus = num(b.otBonus, prevRow ? Number(prevRow[6] || 0) : 0);
+    const otherIncome = num(b.otherIncome, prevRow ? Number(prevRow[7] || 0) : 0);
+    const lateMinutes = num(b.lateMinutes, prevRow ? Number(prevRow[8] || 0) : 0);
+    const lateDeduction = num(b.lateDeduction, prevRow ? Number(prevRow[9] || 0) : 0);
+    const absentDeduction = num(b.absentDeduction, prevRow ? Number(prevRow[10] || 0) : 0);
+    const sso = (b.sso !== undefined && b.sso !== "") ? num(b.sso, 0) : (prevRow ? Number(prevRow[11] || 0) : calcThaiSso2026_(baseSalary));
+    const tax = num(b.tax, prevRow ? Number(prevRow[12] || 0) : 0);
+    const otherDeduction = num(b.otherDeduction, prevRow ? Number(prevRow[13] || 0) : 0);
+    const netPay = calcNetPay_({
+      baseSalary: baseSalary, allowance: allowance, otBonus: otBonus, otherIncome: otherIncome,
+      lateDeduction: lateDeduction, absentDeduction: absentDeduction, sso: sso, tax: tax, otherDeduction: otherDeduction
+    });
+    const status = (b.status === "Draft" || b.status === "Published") ? b.status : (prevRow ? String(prevRow[15] || "Draft") : "Draft");
+    const publishedAt = prevRow ? String(prevRow[16] || "") : "";
+    const note = sanitizeSheetCell_(b.note !== undefined ? String(b.note).trim() : (prevRow ? String(prevRow[17] || "") : ""));
+    const name = sanitizeSheetCell_(b.name ? String(b.name).trim() : (prevRow ? String(prevRow[2] || "") : (emp ? (emp.displayName || emp.name) : empId)));
+    const dept = sanitizeSheetCell_(b.department ? String(b.department).trim() : (prevRow ? String(prevRow[3] || "") : (emp ? emp.department : "")));
+
+    const vals = [
+      "'" + ym, emp ? emp.empId : empId, name, dept,
+      baseSalary, allowance, otBonus, otherIncome,
+      lateMinutes, lateDeduction, absentDeduction, sso, tax, otherDeduction,
+      netPay, status, publishedAt, note, actor
+    ];
+    if (rowNum !== -1) {
+      sheet.getRange(rowNum, 1, 1, PAYROLL_HEADERS.length).setValues([vals]);
+    } else {
+      sheet.appendRow(vals);
+    }
+    appendAuditLog_(auth, "SAVE_PAYROLL_ROW", ym + ":" + empId, prevRow ? { netPay: prevRow[14], status: prevRow[15] } : "", { netPay: netPay, status: status }, note);
+    return { status: "success", message: "บันทึกข้อมูลสลิป " + empId + " เรียบร้อยแล้ว", netPay: netPay };
+  });
+  return res;
+}
+
+function handleImportPayrollRows(body, auth) {
+  const b = body || {};
+  const ym = formatPayrollYearMonth_(b.yearMonth || b.month);
+  const inputRows = Array.isArray(b.rows) ? b.rows : [];
+  if (!ym || inputRows.length === 0) return { status: "error", message: "ไม่มีข้อมูลสำหรับนำเข้า" };
+  const actor = (auth && auth.displayName) || "HR";
+  const isSuper = getRoleTier_(auth && auth.role) === "SUPER_ADMIN";
+  const overwritePublished = Boolean(b.overwritePublished) && isSuper;
+
+  let imported = 0, skipped = 0;
+  const emps = getCachedEmployeesList_();
+  const empMap = {};
+  emps.forEach(function(e) { empMap[String(e.empId || "").trim().toUpperCase()] = e; });
+
+  withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Payroll_Monthly", PAYROLL_HEADERS);
+    if (sheet.getFrozenRows() === 0) sheet.setFrozenRows(1);
+    const existing = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+    const idxMap = {};
+    for (let i = 1; i < existing.length; i++) {
+      const rYm = formatPayrollYearMonth_(existing[i][0]);
+      const rEmp = String(existing[i][1] || "").trim().toUpperCase();
+      if (rYm === ym && rEmp) idxMap[rEmp] = { rowNum: i + 1, status: String(existing[i][15] || "Draft").trim(), pubAt: String(existing[i][16] || "") };
+    }
+
+    const toAppend = [];
+    for (let r = 0; r < inputRows.length; r++) {
+      const row = inputRows[r] || {};
+      const empId = String(row.empId || row.EmpID || "").trim().toUpperCase();
+      if (!empId) { skipped++; continue; }
+      const ex = idxMap[empId];
+      if (ex && ex.status === "Published" && !overwritePublished) { skipped++; continue; }
+
+      const emp = empMap[empId] || null;
+      const baseSalary = Math.max(0, Number(row.baseSalary !== undefined ? row.baseSalary : (row.Base_Salary !== undefined ? row.Base_Salary : (emp ? emp.baseSalary : 0))) || 0);
+      const allowance = Math.max(0, Number(row.allowance !== undefined ? row.allowance : (row.Allowance !== undefined ? row.Allowance : (emp ? emp.allowance : 0))) || 0);
+      const otBonus = Math.max(0, Number(row.otBonus !== undefined ? row.otBonus : (row.OT_Bonus || 0)) || 0);
+      const otherIncome = Math.max(0, Number(row.otherIncome !== undefined ? row.otherIncome : (row.Other_Income || 0)) || 0);
+      const lateMinutes = Math.max(0, Number(row.lateMinutes !== undefined ? row.lateMinutes : (row.Late_Minutes || 0)) || 0);
+      const lateDeduction = Math.max(0, Number(row.lateDeduction !== undefined ? row.lateDeduction : (row.Late_Deduction || 0)) || 0);
+      const absentDeduction = Math.max(0, Number(row.absentDeduction !== undefined ? row.absentDeduction : (row.Absent_Deduction || 0)) || 0);
+      const rawSso = row.sso !== undefined ? row.sso : row.SSO;
+      const sso = (rawSso !== undefined && rawSso !== "") ? Math.max(0, Number(rawSso) || 0) : calcThaiSso2026_(baseSalary);
+      const tax = Math.max(0, Number(row.tax !== undefined ? row.tax : (row.Tax || 0)) || 0);
+      const otherDeduction = Math.max(0, Number(row.otherDeduction !== undefined ? row.otherDeduction : (row.Other_Deduction || 0)) || 0);
+      const netPay = calcNetPay_({ baseSalary: baseSalary, allowance: allowance, otBonus: otBonus, otherIncome: otherIncome, lateDeduction: lateDeduction, absentDeduction: absentDeduction, sso: sso, tax: tax, otherDeduction: otherDeduction });
+      const note = sanitizeSheetCell_(String(row.note || row.Note || "").trim());
+      const name = sanitizeSheetCell_(String(row.name || row.Name || (emp ? (emp.displayName || emp.name) : empId)).trim());
+      const dept = sanitizeSheetCell_(String(row.department || row.Department || (emp ? emp.department : "")).trim());
+
+      const vals = [
+        "'" + ym, emp ? emp.empId : empId, name, dept,
+        baseSalary, allowance, otBonus, otherIncome,
+        lateMinutes, lateDeduction, absentDeduction, sso, tax, otherDeduction,
+        netPay, (ex && ex.status === "Published") ? "Published" : "Draft", ex ? ex.pubAt : "", note, actor
+      ];
+      if (ex) sheet.getRange(ex.rowNum, 1, 1, PAYROLL_HEADERS.length).setValues([vals]);
+      else toAppend.push(vals);
+      imported++;
+    }
+    if (toAppend.length > 0) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, PAYROLL_HEADERS.length).setValues(toAppend);
+    }
+    appendAuditLog_(auth, "IMPORT_PAYROLL_ROWS", ym, "", { imported: imported, skipped: skipped }, "");
+  });
+
+  const data = handleGetPayrollMonth({ yearMonth: ym });
+  data.message = "นำเข้าข้อมูลสลิปสำเร็จ " + imported + " รายการ (ข้าม " + skipped + " รายการ)";
+  return data;
+}
+
+function handlePublishPayrollMonth(body, auth) {
+  const b = body || {};
+  const ym = formatPayrollYearMonth_(b.yearMonth || b.month);
+  if (!ym) return { status: "error", message: "กรุณาระบุเดือน (YYYY-MM)" };
+  const empFilter = Array.isArray(b.empIds) && b.empIds.length > 0
+    ? b.empIds.map(function(id) { return String(id || "").trim().toUpperCase(); })
+    : null;
+  const sendNotify = b.notify !== false;
+  const actor = (auth && auth.displayName) || "HR";
+  const nowIso = new Date().toISOString();
+  const ymParts = ym.split("-");
+  const mIdx = Math.max(0, Math.min(11, parseInt(ymParts[1], 10) - 1));
+  const periodLabel = THAI_MONTHS[mIdx] + " " + (parseInt(ymParts[0], 10) + 543);
+
+  const emps = getCachedEmployeesList_();
+  const empMap = {};
+  emps.forEach(function(e) { empMap[String(e.empId || "").trim().toUpperCase()] = e; });
+
+  const toNotify = [];
+  let publishedCount = 0;
+
+  withScriptLock_(function () {
+    const sheet = getOrCreateSheet("Payroll_Monthly", PAYROLL_HEADERS);
+    if (sheet.getLastRow() <= 1) return;
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (formatPayrollYearMonth_(rows[i][0]) !== ym) continue;
+      const idU = String(rows[i][1] || "").trim().toUpperCase();
+      if (empFilter && empFilter.indexOf(idU) === -1) continue;
+      const curStatus = String(rows[i][15] || "Draft").trim();
+      if (curStatus === "Published" && !b.renotify) continue;
+      sheet.getRange(i + 1, 16, 1, 2).setValues([["Published", nowIso]]);
+      sheet.getRange(i + 1, 19).setValue(actor);
+      publishedCount++;
+      const emp = empMap[idU];
+      if (sendNotify && emp && emp.userId) {
+        toNotify.push({
+          userId: emp.userId,
+          displayName: emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
+          netPay: Number(rows[i][14] || 0)
+        });
+      }
+    }
+    appendAuditLog_(auth, "PUBLISH_PAYROLL_MONTH", ym, "", { publishedCount: publishedCount, notified: toNotify.length }, "");
+  });
+
+  // Parallel LINE Flex Push via UrlFetchApp.fetchAll (no PII amounts in notification!)
+  let notifiedCount = 0;
+  if (toNotify.length > 0) {
+    const token = getLineAccessToken();
+    if (token) {
+      const reqs = [];
+      for (let i = 0; i < toNotify.length; i++) {
+        const n = toNotify[i];
+        reqs.push({
+          url: "https://api.line.me/v2/bot/message/push",
+          method: "post",
+          contentType: "application/json",
+          headers: { Authorization: "Bearer " + token },
+          payload: JSON.stringify({
+            to: n.userId,
+            messages: [buildPayrollPublishFlexCard_(periodLabel, n.displayName, n.netPay)]
+          }),
+          muteHttpExceptions: true
+        });
+      }
+      try {
+        const resArr = UrlFetchApp.fetchAll(reqs);
+        resArr.forEach(function(r) {
+          if (r.getResponseCode() >= 200 && r.getResponseCode() < 300) notifiedCount++;
+        });
+      } catch (err) {
+        logSystemError_("publishPayrollMonth.push", err);
+      }
+    }
+  }
+
+  const data = handleGetPayrollMonth({ yearMonth: ym });
+  data.publishedCount = publishedCount;
+  data.notifiedCount = notifiedCount;
+  data.message = "เผยแพร่สลิปเดือน " + periodLabel + " แล้ว " + publishedCount + " รายการ" + (sendNotify ? (" (ส่งแจ้งเตือน LINE " + notifiedCount + " คน)") : "");
+  return data;
+}
+
+function handleGetAuditLogs(params) {
+  const p = params || {};
+  const actionFilter = String(p.filterAction || p.auditAction || "").trim().toUpperCase();
+  const actorFilter = String(p.actor || "").trim().toLowerCase();
+  const search = String(p.search || "").trim().toLowerCase();
+  const limit = Math.max(10, Math.min(1000, Number(p.limit || 200)));
+
+  const sheet = getOrCreateSheet("Audit_Log", AUDIT_LOG_HEADERS);
+  if (sheet.getLastRow() <= 1) {
+    return { status: "success", logs: [], total: 0 };
+  }
+  const rows = sheet.getDataRange().getValues();
+  const out = [];
+  for (let i = rows.length - 1; i >= 1 && out.length < limit; i--) {
+    const tsRaw = rows[i][0];
+    const ts = tsRaw instanceof Date ? Utilities.formatDate(tsRaw, TIMEZONE, "yyyy-MM-dd HH:mm:ss") : String(tsRaw || "");
+    const actor = String(rows[i][1] || "");
+    const actorRole = String(rows[i][2] || "");
+    const act = String(rows[i][3] || "");
+    const target = String(rows[i][4] || "");
+    const before = String(rows[i][5] || "");
+    const after = String(rows[i][6] || "");
+    const reason = String(rows[i][7] || "");
+
+    if (actionFilter && act.toUpperCase().indexOf(actionFilter) === -1) continue;
+    if (actorFilter && actor.toLowerCase().indexOf(actorFilter) === -1) continue;
+    if (search) {
+      const hay = (ts + " " + actor + " " + actorRole + " " + act + " " + target + " " + before + " " + after + " " + reason).toLowerCase();
+      if (hay.indexOf(search) === -1) continue;
+    }
+
+    out.push({
+      timestamp: ts,
+      actor: actor,
+      actorRole: actorRole,
+      action: act,
+      target: target,
+      before: before,
+      after: after,
+      reason: reason
+    });
+  }
+  return { status: "success", logs: out, total: rows.length - 1 };
 }
 
 function jsonResponse(obj) {

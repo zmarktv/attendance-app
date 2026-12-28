@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
-  <link rel="stylesheet" href="css/components.css?v=20261228c">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228d">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228d">
+  <link rel="stylesheet" href="css/components.css?v=20261228d">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228c"></script>
-  <script src="js/ui.js?v=20261228c"></script>
-  <script src="js/liff-session.js?v=20261228c"></script>
+  <script src="js/config.js?v=20261228d"></script>
+  <script src="js/ui.js?v=20261228d"></script>
+  <script src="js/liff-session.js?v=20261228d"></script>
   <style>
     .pin-dot {
       width: 16px;
@@ -255,8 +255,16 @@
                 <span id="slip-base-salary" class="ms-display-num font-semibold text-brand-ink shrink-0">฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3">
-                <span class="text-brand-sub">เบี้ยขยัน / ค่าล่วงเวลา (OT &amp; Allowance)</span>
+                <span class="text-brand-sub">เบี้ยขยัน / ค่าตำแหน่ง (Allowance)</span>
                 <span id="slip-allowance" class="ms-display-num font-semibold text-brand-ink shrink-0">฿0.00</span>
+              </div>
+              <div id="row-slip-ot" class="hidden flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">ค่าล่วงเวลา / โบนัส (OT &amp; Bonus)</span>
+                <span id="slip-ot-bonus" class="ms-display-num font-semibold text-brand-ink shrink-0">฿0.00</span>
+              </div>
+              <div id="row-slip-other-inc" class="hidden flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">รายได้อื่น ๆ (Other Income)</span>
+                <span id="slip-other-income" class="ms-display-num font-semibold text-brand-ink shrink-0">฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2.5">
                 <span class="font-semibold text-emerald-800">รวมรายได้ (Total Earnings)</span>
@@ -270,12 +278,24 @@
             <h3 class="ms-eyebrow mb-2.5 m-0">รายการหัก (Deductions)</h3>
             <div class="space-y-2.5">
               <div class="flex items-baseline justify-between gap-3">
-                <span class="text-brand-sub">ประกันสังคม (Social Security 5%)</span>
+                <span class="text-brand-sub">ประกันสังคม (SSO 5% สูงสุด 875 ฿)</span>
                 <span id="slip-sso" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3">
-                <span class="text-brand-sub">ภาษีหัก ณ ที่จ่าย / อื่นๆ</span>
+                <span class="text-brand-sub">ภาษีหัก ณ ที่จ่าย (Withholding Tax)</span>
                 <span id="slip-tax" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
+              </div>
+              <div id="row-slip-late-ded" class="hidden flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">หักมาสาย <span id="slip-late-mins-lbl" class="text-xs text-brand-muted"></span></span>
+                <span id="slip-late-ded" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
+              </div>
+              <div id="row-slip-absent-ded" class="hidden flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">หักขาดงาน / ลาไม่รับค่าจ้าง</span>
+                <span id="slip-absent-ded" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
+              </div>
+              <div id="row-slip-other-ded" class="hidden flex items-baseline justify-between gap-3">
+                <span class="text-brand-sub">รายการหักอื่น ๆ (Other Deductions)</span>
+                <span id="slip-other-ded" class="ms-display-num font-semibold text-rose-700 shrink-0">-฿0.00</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2.5">
                 <span class="font-semibold text-rose-800">รวมรายการหัก (Total Deductions)</span>
@@ -284,11 +304,15 @@
             </div>
           </div>
 
+          <div id="slip-note-box" class="hidden rounded-xl bg-brand-surface border border-brand-divider px-3.5 py-2.5 text-xs text-brand-sub">
+            <span class="font-semibold text-brand-ink">หมายเหตุจากฝ่ายบุคคล: </span><span id="slip-note-text"></span>
+          </div>
+
           <!-- Net Pay Hero Box -->
           <div class="bg-brand-soft border-2 border-brand-primary rounded-2xl p-4 flex items-center justify-between gap-3">
             <div>
               <p class="ms-heading text-sm text-brand-ink font-bold m-0">รายรับสุทธิ (Net Pay)</p>
-              <p class="text-xs text-brand-muted mt-0.5 m-0">โอนเข้าบัญชีธนาคารพนักงาน</p>
+              <p id="slip-status-note" class="text-xs text-brand-muted mt-0.5 m-0">โอนเข้าบัญชีธนาคารพนักงาน</p>
             </div>
             <div id="slip-net-pay" class="ms-display-num text-xl font-bold text-brand-ink shrink-0">
               ฿0.00
@@ -418,10 +442,24 @@
         payStatus: document.getElementById('slip-pay-status'),
         baseSalary: document.getElementById('slip-base-salary'),
         allowance: document.getElementById('slip-allowance'),
+        rowOt: document.getElementById('row-slip-ot'),
+        otBonus: document.getElementById('slip-ot-bonus'),
+        rowOtherInc: document.getElementById('row-slip-other-inc'),
+        otherIncome: document.getElementById('slip-other-income'),
         totalEarnings: document.getElementById('slip-total-earnings'),
         sso: document.getElementById('slip-sso'),
         tax: document.getElementById('slip-tax'),
+        rowLateDed: document.getElementById('row-slip-late-ded'),
+        lateMinsLbl: document.getElementById('slip-late-mins-lbl'),
+        lateDed: document.getElementById('slip-late-ded'),
+        rowAbsentDed: document.getElementById('row-slip-absent-ded'),
+        absentDed: document.getElementById('slip-absent-ded'),
+        rowOtherDed: document.getElementById('row-slip-other-ded'),
+        otherDed: document.getElementById('slip-other-ded'),
         totalDeductions: document.getElementById('slip-total-deductions'),
+        noteBox: document.getElementById('slip-note-box'),
+        noteText: document.getElementById('slip-note-text'),
+        statusNote: document.getElementById('slip-status-note'),
         netPay: document.getElementById('slip-net-pay'),
         btnSendLine: document.getElementById('btn-send-line'),
         btnPrint: document.getElementById('btn-print-slip'),
@@ -551,6 +589,8 @@
         const hasSlipContent = slip && (
           Number(slip.baseSalary || 0) > 0 ||
           Number(slip.allowance || 0) > 0 ||
+          Number(slip.otBonus || 0) > 0 ||
+          Number(slip.otherIncome || 0) > 0 ||
           Number(slip.netPay || 0) > 0 ||
           Number(slip.workDays || 0) > 0
         );
@@ -571,27 +611,61 @@
         const now = new Date();
         const defaultPeriod = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
         const base = Number(slip.baseSalary || 0);
-        const allow = Number(slip.allowance || 0) + Number(slip.otBonus || 0) + Number(slip.otherIncome || 0);
+        const allow = Number(slip.allowance || 0);
+        const ot = Number(slip.otBonus || 0);
+        const otherInc = Number(slip.otherIncome || 0);
         const ssoVal = Number(slip.sso || 0);
-        const taxVal = Number(slip.tax || 0) + Number(slip.lateDeduction || 0) + Number(slip.absentDeduction || 0) + Number(slip.otherDeduction || 0);
-        const totalEarn = base + allow;
-        const totalDeduct = ssoVal + taxVal;
-        const net = slip.netPay !== undefined && slip.netPay !== null ? Number(slip.netPay) : (totalEarn - totalDeduct);
+        const taxVal = Number(slip.tax || 0);
+        const lateDed = Number(slip.lateDeduction || 0);
+        const absentDed = Number(slip.absentDeduction || 0);
+        const otherDed = Number(slip.otherDeduction || 0);
+        const lateMins = Number(slip.lateMinutes || 0);
+        const totalEarn = base + allow + ot + otherInc;
+        const totalDeduct = ssoVal + taxVal + lateDed + absentDed + otherDed;
+        const net = slip.netPay !== undefined && slip.netPay !== null ? Number(slip.netPay) : Math.max(0, totalEarn - totalDeduct);
 
         el.empName.textContent = slip.displayName || (slip.nickname ? (slip.name + ' (' + slip.nickname + ')') : (slip.name || currentEmp.displayName || currentEmp.name || '-'));
         el.empId.textContent = slip.empId || currentEmp.empId || '-';
-        el.empRole.textContent = slip.role || 'Staff';
+        el.empRole.textContent = slip.department || slip.role || 'Staff';
         el.period.textContent = slip.period || defaultPeriod;
         el.workDays.textContent = slip.workDays ?? 0;
         el.leaveDays.textContent = slip.leaveCount ?? 0;
-        el.payStatus.textContent = slip.paymentStatus || (slip.isDraftEstimate ? 'ประมาณการ (ยังไม่เผยแพร่)' : 'เผยแพร่แล้ว');
+
+        if (slip.isDraftEstimate) {
+          el.payStatus.textContent = 'ประมาณการ';
+          el.payStatus.className = 'text-xs font-semibold text-amber-700 mt-1 m-0';
+          el.statusNote.textContent = 'ประมาณการ (HR ยังไม่เผยแพร่สลิปงวดนี้)';
+        } else {
+          el.payStatus.textContent = 'เผยแพร่แล้ว';
+          el.payStatus.className = 'text-xs font-semibold text-emerald-700 mt-1 m-0';
+          el.statusNote.textContent = slip.publishedAt
+            ? ('เผยแพร่เมื่อ ' + new Date(slip.publishedAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }))
+            : 'โอนเข้าบัญชีธนาคารพนักงาน';
+        }
 
         el.baseSalary.textContent = formatAmount(base, false);
         el.allowance.textContent = formatAmount(allow, false);
+        el.rowOt.classList.toggle('hidden', ot <= 0);
+        el.otBonus.textContent = formatAmount(ot, false);
+        el.rowOtherInc.classList.toggle('hidden', otherInc <= 0);
+        el.otherIncome.textContent = formatAmount(otherInc, false);
         el.totalEarnings.textContent = formatAmount(totalEarn, false);
+
         el.sso.textContent = formatAmount(ssoVal, true);
         el.tax.textContent = formatAmount(taxVal, true);
+        el.rowLateDed.classList.toggle('hidden', lateDed <= 0);
+        el.lateMinsLbl.textContent = lateMins > 0 ? ('(' + lateMins + ' นาที)') : '';
+        el.lateDed.textContent = formatAmount(lateDed, true);
+        el.rowAbsentDed.classList.toggle('hidden', absentDed <= 0);
+        el.absentDed.textContent = formatAmount(absentDed, true);
+        el.rowOtherDed.classList.toggle('hidden', otherDed <= 0);
+        el.otherDed.textContent = formatAmount(otherDed, true);
         el.totalDeductions.textContent = formatAmount(totalDeduct, true);
+
+        const noteStr = String(slip.note || '').trim();
+        el.noteBox.classList.toggle('hidden', !noteStr);
+        el.noteText.textContent = noteStr;
+
         el.netPay.textContent = formatAmount(net, false);
       }
 
@@ -607,7 +681,8 @@
         const now = new Date();
         const fallbackPeriod = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
         el.periodSelect.innerHTML = currentSlips.map(function (s, idx) {
-          return '<option value="' + idx + '">' + MesatiUI.escapeHtml(s.period || fallbackPeriod) + '</option>';
+          const lbl = (s.period || fallbackPeriod) + (s.isDraftEstimate ? ' (ประมาณการ)' : '');
+          return '<option value="' + idx + '">' + MesatiUI.escapeHtml(lbl) + '</option>';
         }).join('');
         el.periodSelect.disabled = currentSlips.length <= 1;
         renderSlipData(currentSlips[0]);
@@ -680,12 +755,63 @@
 
         const s = currentSlipData;
         const baseSalary = Number(s.baseSalary || 0);
-        const allowance = Number(s.allowance || 0) + Number(s.otBonus || 0) + Number(s.otherIncome || 0);
+        const allow = Number(s.allowance || 0);
+        const ot = Number(s.otBonus || 0);
+        const otherInc = Number(s.otherIncome || 0);
         const sso = Number(s.sso || 0);
-        const tax = Number(s.tax || 0) + Number(s.lateDeduction || 0) + Number(s.absentDeduction || 0) + Number(s.otherDeduction || 0);
+        const tax = Number(s.tax || 0);
+        const lateDed = Number(s.lateDeduction || 0);
+        const absentDed = Number(s.absentDeduction || 0);
+        const otherDed = Number(s.otherDeduction || 0);
+        const totalEarn = baseSalary + allow + ot + otherInc;
+        const totalDed = sso + tax + lateDed + absentDed + otherDed;
         const netPay = s.netPay !== undefined && s.netPay !== null
           ? Number(s.netPay)
-          : Math.max(0, baseSalary + allowance - sso - tax);
+          : Math.max(0, totalEarn - totalDed);
+
+        const bodyRows = [
+          { type: 'box', layout: 'horizontal', contents: [
+            { type: 'text', text: 'เงินเดือนพื้นฐาน', size: 'xs', color: '#64748B', flex: 3 },
+            { type: 'text', text: formatFlexCurrency(baseSalary), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
+          ]}
+        ];
+        if (allow > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'เบี้ยขยัน / ค่าตำแหน่ง', size: 'xs', color: '#64748B', flex: 3 },
+          { type: 'text', text: formatFlexCurrency(allow), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (ot > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'ค่าล่วงเวลา / โบนัส', size: 'xs', color: '#64748B', flex: 3 },
+          { type: 'text', text: formatFlexCurrency(ot), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (otherInc > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'รายได้อื่น ๆ', size: 'xs', color: '#64748B', flex: 3 },
+          { type: 'text', text: formatFlexCurrency(otherInc), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (sso > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'หักประกันสังคม', size: 'xs', color: '#E11D48', flex: 3 },
+          { type: 'text', text: '-' + formatFlexCurrency(sso), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (tax > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'ภาษีหัก ณ ที่จ่าย', size: 'xs', color: '#E11D48', flex: 3 },
+          { type: 'text', text: '-' + formatFlexCurrency(tax), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (lateDed > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'หักมาสาย', size: 'xs', color: '#E11D48', flex: 3 },
+          { type: 'text', text: '-' + formatFlexCurrency(lateDed), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (absentDed > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'หักขาดงาน', size: 'xs', color: '#E11D48', flex: 3 },
+          { type: 'text', text: '-' + formatFlexCurrency(absentDed), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        if (otherDed > 0) bodyRows.push({ type: 'box', layout: 'horizontal', contents: [
+          { type: 'text', text: 'รายการหักอื่น ๆ', size: 'xs', color: '#E11D48', flex: 3 },
+          { type: 'text', text: '-' + formatFlexCurrency(otherDed), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
+        ]});
+        bodyRows.push({ type: 'separator', margin: 'md' });
+        bodyRows.push({ type: 'box', layout: 'horizontal', margin: 'md', contents: [
+          { type: 'text', text: 'รายรับสุทธิ (Net Pay)', size: 'sm', color: '#047857', weight: 'bold', flex: 3 },
+          { type: 'text', text: formatFlexCurrency(netPay), size: 'sm', color: '#047857', weight: 'bold', align: 'end', flex: 2 }
+        ]});
 
         const flexMsg = {
           type: 'flex',
@@ -700,7 +826,7 @@
               contents: [
                 { type: 'text', text: 'MESATI DIGITAL PAYSLIP • e-Slip', color: '#F4B400', size: 'xxs', weight: 'bold' },
                 { type: 'text', text: (s.displayName || s.name || '-') + ' (' + (s.empId || '-') + ')', color: '#FFFFFF', size: 'md', weight: 'bold', margin: 'xs', wrap: true },
-                { type: 'text', text: 'งวดประจำเดือน ' + (s.period || '-'), color: '#E5E7EB', size: 'xs', margin: 'xxs' }
+                { type: 'text', text: 'งวดประจำเดือน ' + (s.period || '-') + (s.isDraftEstimate ? ' (ประมาณการ)' : ''), color: '#E5E7EB', size: 'xs', margin: 'xxs' }
               ]
             },
             body: {
@@ -708,50 +834,7 @@
               layout: 'vertical',
               spacing: 'sm',
               paddingAll: '16px',
-              contents: [
-                {
-                  type: 'box',
-                  layout: 'horizontal',
-                  contents: [
-                    { type: 'text', text: 'เงินเดือนพื้นฐาน', size: 'xs', color: '#64748B', flex: 3 },
-                    { type: 'text', text: formatFlexCurrency(baseSalary), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
-                  ]
-                },
-                {
-                  type: 'box',
-                  layout: 'horizontal',
-                  contents: [
-                    { type: 'text', text: 'รายได้อื่น / เบี้ยขยัน / OT', size: 'xs', color: '#64748B', flex: 3 },
-                    { type: 'text', text: formatFlexCurrency(allowance), size: 'xs', color: '#222222', weight: 'bold', align: 'end', flex: 2 }
-                  ]
-                },
-                {
-                  type: 'box',
-                  layout: 'horizontal',
-                  contents: [
-                    { type: 'text', text: 'หักประกันสังคม', size: 'xs', color: '#E11D48', flex: 3 },
-                    { type: 'text', text: '-' + formatFlexCurrency(sso), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
-                  ]
-                },
-                {
-                  type: 'box',
-                  layout: 'horizontal',
-                  contents: [
-                    { type: 'text', text: 'ภาษี / รายการหักอื่น', size: 'xs', color: '#E11D48', flex: 3 },
-                    { type: 'text', text: '-' + formatFlexCurrency(tax), size: 'xs', color: '#E11D48', weight: 'bold', align: 'end', flex: 2 }
-                  ]
-                },
-                { type: 'separator', margin: 'md' },
-                {
-                  type: 'box',
-                  layout: 'horizontal',
-                  margin: 'md',
-                  contents: [
-                    { type: 'text', text: 'รายรับสุทธิ (Net Pay)', size: 'sm', color: '#047857', weight: 'bold', flex: 3 },
-                    { type: 'text', text: formatFlexCurrency(netPay), size: 'sm', color: '#047857', weight: 'bold', align: 'end', flex: 2 }
-                  ]
-                }
-              ]
+              contents: bodyRows
             }
           }
         };

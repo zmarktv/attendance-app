@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
-  <link rel="stylesheet" href="css/components.css?v=20261228c">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228d">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228d">
+  <link rel="stylesheet" href="css/components.css?v=20261228d">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228c"></script>
-  <script src="js/ui.js?v=20261228c"></script>
-  <script src="js/liff-session.js?v=20261228c"></script>
+  <script src="js/config.js?v=20261228d"></script>
+  <script src="js/ui.js?v=20261228d"></script>
+  <script src="js/liff-session.js?v=20261228d"></script>
   <style>
     .ms-hero-card {
       background-color: var(--bg-surface);
@@ -550,10 +550,28 @@
         <span id="icon-admin-arrow" class="shrink-0 text-brand-primary"></span>
       </a>
 
-      <!-- Recent Attendance Logs -->
+      <!-- Recent & Monthly Attendance Logs -->
       <section class="ms-card space-y-3" aria-labelledby="recent-heading">
-        <h2 id="recent-heading" class="ms-section-title ms-heading mb-0">ประวัติการลงเวลาล่าสุดของคุณ</h2>
-        <div id="recent-list" class="divide-y divide-brand-divider">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="recent-heading" class="ms-section-title ms-heading mb-0">ประวัติการลงเวลาย้อนหลัง</h2>
+          <div class="flex items-center gap-1.5">
+            <label for="history-month-select" class="sr-only">เลือกเดือน</label>
+            <select id="history-month-select" onchange="loadMonthlyAttendanceHistory(this.value)" class="ms-select !py-1.5 !px-2.5 !min-h-[38px] text-xs w-auto max-w-[140px]">
+              <option value="">เดือนปัจจุบัน</option>
+            </select>
+            <button type="button" id="btn-load-full-history" onclick="loadMonthlyAttendanceHistory(document.getElementById('history-month-select').value)" class="ms-btn ms-btn-secondary !py-1.5 !px-2.5 !min-h-[38px] text-xs shrink-0">
+              ดูทั้งเดือน
+            </button>
+          </div>
+        </div>
+        <div id="history-summary-strip" class="hidden grid grid-cols-5 gap-1.5 text-center bg-brand-surface border border-brand-divider rounded-2xl p-2 text-xs">
+          <div><div class="text-[10px] text-brand-muted">ทำงาน</div><div id="hs-days" class="font-bold text-brand-ink tabular-nums">0</div></div>
+          <div><div class="text-[10px] text-brand-muted">Early</div><div id="hs-early" class="font-bold text-emerald-700 tabular-nums">0</div></div>
+          <div><div class="text-[10px] text-brand-muted">สาย</div><div id="hs-late" class="font-bold text-rose-700 tabular-nums">0</div></div>
+          <div><div class="text-[10px] text-brand-muted">Extra</div><div id="hs-extra" class="font-bold text-amber-700 tabular-nums">0</div></div>
+          <div><div class="text-[10px] text-brand-muted">ลา</div><div id="hs-leave" class="font-bold text-sky-700 tabular-nums">0</div></div>
+        </div>
+        <div id="recent-list" class="divide-y divide-brand-divider max-h-[380px] overflow-y-auto">
           <p class="text-sm text-brand-muted text-center py-4">ยังไม่มีประวัติการลงเวลา</p>
         </div>
       </section>
@@ -1626,6 +1644,99 @@
       }).join('');
     }
 
+    const THAI_MONTHS_SHORT_IDX = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    function formatYmLabelIdx(ym) {
+      if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '-';
+      const y = parseInt(ym.slice(0, 4), 10) + 543;
+      const m = parseInt(ym.slice(5, 7), 10) - 1;
+      return (THAI_MONTHS_SHORT_IDX[m] || ym.slice(5, 7)) + ' ' + y;
+    }
+
+    function populateHistoryMonths(availableMonths) {
+      const sel = document.getElementById('history-month-select');
+      if (!sel) return;
+      const curVal = sel.value;
+      const months = [];
+      if (Array.isArray(availableMonths) && availableMonths.length > 0) {
+        availableMonths.forEach(function (m) { if (months.indexOf(m) === -1) months.push(m); });
+      } else {
+        const now = new Date();
+        for (let i = 0; i < 12; i++) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          months.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2));
+        }
+      }
+      sel.innerHTML = months.map(function (m) {
+        return '<option value="' + MesatiUI.escapeHtml(m) + '">' + MesatiUI.escapeHtml(formatYmLabelIdx(m)) + '</option>';
+      }).join('');
+      if (curVal && months.indexOf(curVal) !== -1) sel.value = curVal;
+    }
+
+    async function loadMonthlyAttendanceHistory(ym) {
+      if (!currentUserId) return;
+      const container = document.getElementById('recent-list');
+      const strip = document.getElementById('history-summary-strip');
+      const btn = document.getElementById('btn-load-full-history');
+      if (btn) MesatiUI.setButtonLoading(btn, true, 'กำลังโหลด…');
+      if (container) container.innerHTML = '<div class="py-5 text-center text-xs text-brand-muted">กำลังดึงข้อมูลเดือน ' + MesatiUI.escapeHtml(formatYmLabelIdx(ym)) + '…</div>';
+      try {
+        const data = await MesatiSession.apiGet({ action: 'getMyAttendanceHistory', userId: currentUserId, yearMonth: ym || '' });
+        if (!data || data.status !== 'success') {
+          if (container) container.innerHTML = '<p class="text-sm text-rose-700 text-center py-4">' + MesatiUI.escapeHtml((data && data.message) || 'ไม่สามารถโหลดข้อมูลได้') + '</p>';
+          return;
+        }
+        if (Array.isArray(data.availableMonths) && data.availableMonths.length > 0) {
+          populateHistoryMonths(data.availableMonths);
+          const sel = document.getElementById('history-month-select');
+          if (sel && data.yearMonth) sel.value = data.yearMonth;
+        }
+        const st = data.stats || {};
+        if (strip) {
+          strip.classList.remove('hidden');
+          document.getElementById('hs-days').textContent = st.totalDays ?? 0;
+          document.getElementById('hs-early').textContent = st.earlyBirdCount ?? 0;
+          document.getElementById('hs-late').textContent = st.lateCount ?? 0;
+          document.getElementById('hs-extra').textContent = st.extraEffortCount ?? 0;
+          document.getElementById('hs-leave').textContent = st.leaveDays ?? 0;
+        }
+        const logs = Array.isArray(data.logs) ? data.logs : [];
+        if (logs.length === 0) {
+          container.innerHTML = '<p class="text-sm text-brand-muted text-center py-4">ไม่มีประวัติลงเวลาในเดือน ' + MesatiUI.escapeHtml(formatYmLabelIdx(data.yearMonth)) + '</p>';
+          return;
+        }
+        container.innerHTML = logs.map(function (l) {
+          const p = String(l.businessDate || '').split('-');
+          const dLabel = p.length === 3 ? (p[2] + '/' + p[1] + '/' + (parseInt(p[0], 10) + 543)) : l.businessDate;
+          const wt = l.workType || 'Office';
+          const isLeave = l.status === 'Leave' || wt === 'Leave';
+          const lateM = Number(l.lateMinutes || 0);
+          let stBadge = '<span class="ms-badge ms-badge-success">ปกติ</span>';
+          if (isLeave) stBadge = '<span class="ms-badge ms-badge-info">' + MesatiUI.escapeHtml(l.projectName || 'ลา') + '</span>';
+          else if (lateM > 0) stBadge = '<span class="ms-badge ms-badge-danger">สาย ' + lateM + ' น.</span>';
+          else if (l.isEarlyBird) stBadge = '<span class="ms-badge ms-badge-brand">Early</span>';
+          else if (l.checkIn && !l.checkOut) stBadge = '<span class="ms-badge ms-badge-warning">รอออก</span>';
+          const timeText = isLeave ? '-' : ((l.checkIn ? l.checkIn.slice(0, 5) : '--:--') + ' → ' + (l.checkOut ? l.checkOut.slice(0, 5) : '--:--'));
+          return (
+            '<div class="py-2.5 flex items-center justify-between gap-2">' +
+              '<div class="min-w-0">' +
+                '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  '<span class="font-semibold text-sm text-brand-ink tabular-nums">' + MesatiUI.escapeHtml(dLabel) + '</span>' +
+                  '<span class="ms-badge ms-badge-neutral">' + MesatiUI.escapeHtml(wt) + '</span>' +
+                  stBadge +
+                '</div>' +
+                (l.projectName && l.projectName !== wt && !isLeave ? '<div class="text-xs text-brand-muted truncate mt-0.5">' + MesatiUI.escapeHtml(l.projectName) + '</div>' : '') +
+              '</div>' +
+              '<div class="text-xs font-semibold text-brand-ink tabular-nums shrink-0">' + MesatiUI.escapeHtml(timeText) + '</div>' +
+            '</div>'
+          );
+        }).join('');
+      } catch (err) {
+        if (container) container.innerHTML = '<p class="text-sm text-rose-700 text-center py-4">เกิดข้อผิดพลาดในการโหลดประวัติ</p>';
+      } finally {
+        if (btn) MesatiUI.setButtonLoading(btn, false);
+      }
+    }
+
     // --- Account Binding (Form submit, Enter key, disabled + loading + try/catch) ---
     async function bindAccount(evt) {
       if (evt) evt.preventDefault();
@@ -2129,6 +2240,7 @@
     });
 
     hydrateStaticUI();
+    populateHistoryMonths();
     initApp();
   </script>
 </body>

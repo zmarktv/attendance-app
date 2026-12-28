@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228c">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228c">
-  <link rel="stylesheet" href="css/components.css?v=20261228c">
+  <link rel="stylesheet" href="css/app.min.css?v=20261228d">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228d">
+  <link rel="stylesheet" href="css/components.css?v=20261228d">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228c"></script>
-  <script src="js/ui.js?v=20261228c"></script>
-  <script src="js/liff-session.js?v=20261228c"></script>
+  <script src="js/config.js?v=20261228d"></script>
+  <script src="js/ui.js?v=20261228d"></script>
+  <script src="js/liff-session.js?v=20261228d"></script>
   <style>
     body {
       font-family: var(--font-sans);
@@ -467,6 +467,18 @@
               <span>ตารางออกกอง</span>
             </span>
           </button>
+          <button type="button" role="tab" id="nav-tab-payroll" aria-controls="panel-payroll" aria-selected="false" data-section="payroll" class="admin-sidebar-link">
+            <span class="flex items-center gap-2.5">
+              <span data-icon="receipt" data-icon-class="w-4 h-4"></span>
+              <span>เงินเดือน / e-Slip</span>
+            </span>
+          </button>
+          <button type="button" role="tab" id="nav-tab-audit" aria-controls="panel-audit" aria-selected="false" data-section="audit" data-require-tier="SUPER_ADMIN" class="admin-sidebar-link hidden">
+            <span class="flex items-center gap-2.5">
+              <span data-icon="shield" data-icon-class="w-4 h-4"></span>
+              <span>Audit Log</span>
+            </span>
+          </button>
           <button type="button" role="tab" id="nav-tab-settings" aria-controls="panel-settings" aria-selected="false" data-section="settings" class="admin-sidebar-link">
             <span class="flex items-center gap-2.5">
               <span data-icon="settings" data-icon-class="w-4 h-4"></span>
@@ -546,6 +558,12 @@
           </button>
           <button type="button" role="tab" aria-controls="panel-projects" aria-selected="false" data-section="projects" class="admin-mobile-tab">
             <span data-icon="camera" data-icon-class="w-4 h-4"></span> ตารางออกกอง
+          </button>
+          <button type="button" role="tab" aria-controls="panel-payroll" aria-selected="false" data-section="payroll" class="admin-mobile-tab">
+            <span data-icon="receipt" data-icon-class="w-4 h-4"></span> เงินเดือน
+          </button>
+          <button type="button" role="tab" aria-controls="panel-audit" aria-selected="false" data-section="audit" data-require-tier="SUPER_ADMIN" class="admin-mobile-tab hidden">
+            <span data-icon="shield" data-icon-class="w-4 h-4"></span> Audit
           </button>
           <button type="button" role="tab" aria-controls="panel-settings" aria-selected="false" data-section="settings" class="admin-mobile-tab">
             <span data-icon="settings" data-icon-class="w-4 h-4"></span> ตั้งค่า
@@ -826,13 +844,18 @@
                 <h2 class="ms-heading text-base font-bold text-brand-ink">ประวัติการลงเวลาทั้งหมด (Attendance Logs)</h2>
                 <p id="logs-total-caption" class="text-xs text-brand-muted mt-0.5">กำลังโหลด…</p>
               </div>
-              <button type="button" id="btn-logs-reset-filters" class="ms-btn ms-btn-ghost ms-btn-sm">
-                ล้างตัวกรอง
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-logs-export-all" class="ms-btn ms-btn-secondary ms-btn-sm">
+                  <span data-icon="download" data-icon-class="w-4 h-4"></span> Export Excel ทั้งหมด
+                </button>
+                <button type="button" id="btn-logs-reset-filters" class="ms-btn ms-btn-ghost ms-btn-sm">
+                  ล้างตัวกรอง
+                </button>
+              </div>
             </div>
 
             <!-- Filter Bar -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
               <div class="lg:col-span-2">
                 <label for="logs-search-input" class="ms-label block mb-1 text-xs">ค้นหาพนักงาน / สถานที่</label>
                 <div class="admin-search-wrap">
@@ -849,22 +872,31 @@
                 <input type="date" id="logs-end-date" class="ms-input !min-h-[40px] !py-1.5">
               </div>
               <div>
+                <label for="logs-dept-filter" class="ms-label block mb-1 text-xs">แผนก</label>
+                <select id="logs-dept-filter" class="ms-select !min-h-[40px] !py-1.5">
+                  <option value="">ทุกแผนก</option>
+                </select>
+              </div>
+              <div>
                 <label for="logs-worktype-filter" class="ms-label block mb-1 text-xs">รูปแบบงาน</label>
                 <select id="logs-worktype-filter" class="ms-select !min-h-[40px] !py-1.5">
                   <option value="ALL">ทุกประเภท</option>
                   <option value="Office">Office</option>
-                  <option value="OnLocation">On Location</option>
+                  <option value="On Location">On Location</option>
                   <option value="WFH">WFH</option>
+                  <option value="Leave">ลางาน</option>
                 </select>
               </div>
               <div>
                 <label for="logs-status-filter" class="ms-label block mb-1 text-xs">สถานะเวลา</label>
                 <select id="logs-status-filter" class="ms-select !min-h-[40px] !py-1.5">
                   <option value="ALL">ทุกสถานะ</option>
-                  <option value="EARLY_BIRD">Early Bird</option>
-                  <option value="NORMAL">ปกติ</option>
-                  <option value="LATE">มาสาย</option>
-                  <option value="EXTRA_EFFORT">Extra Effort</option>
+                  <option value="earlybird">Early Bird</option>
+                  <option value="normal">ปกติ</option>
+                  <option value="late">มาสาย</option>
+                  <option value="extraeffort">Extra Effort</option>
+                  <option value="missingout">ลืมเช็กเอาต์</option>
+                  <option value="missingin">ลืมเช็กอิน</option>
                 </select>
               </div>
             </div>
@@ -874,13 +906,13 @@
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>วันที่ / เวลา</th>
+                    <th>วันที่</th>
                     <th>รหัส</th>
-                    <th>ชื่อ-สกุล</th>
-                    <th>ประเภท</th>
-                    <th>รูปแบบ / สถานที่</th>
-                    <th>พิกัด GPS</th>
+                    <th>ชื่อ-สกุล / แผนก</th>
+                    <th>รูปแบบ / โครงการ</th>
+                    <th>เข้า → ออก</th>
                     <th>สถานะเวลา</th>
+                    <th class="text-right">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody id="admin-logs-tbody">
@@ -1136,19 +1168,35 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-              <div class="admin-search-wrap flex-1 min-w-[220px]">
+              <div class="admin-search-wrap flex-1 min-w-[200px]">
                 <label for="emp-search-input" class="sr-only">ค้นหาพนักงาน</label>
                 <input type="search" id="emp-search-input" placeholder="ค้นหารหัส ชื่อ แผนก หรือสิทธิ์…" class="ms-input !min-h-[40px] !py-1.5 sm:!pr-9">
                 <kbd class="admin-kbd-hint hidden sm:inline-flex" aria-hidden="true">/</kbd>
               </div>
-              <div class="w-full sm:w-48">
+              <div class="w-full sm:w-40">
+                <label for="emp-dept-filter" class="sr-only">กรองตามแผนก</label>
+                <select id="emp-dept-filter" class="ms-select !min-h-[40px] !py-1.5">
+                  <option value="ALL">ทุกแผนก</option>
+                </select>
+              </div>
+              <div class="w-full sm:w-44">
                 <label for="emp-role-filter" class="sr-only">กรองตามสิทธิ์</label>
                 <select id="emp-role-filter" class="ms-select !min-h-[40px] !py-1.5">
                   <option value="ALL">ทุกสิทธิ์ (Role)</option>
-                  <option value="Staff">Staff</option>
+                  <option value="Staff">Staff / Employee</option>
                   <option value="Project Leader">Project Leader</option>
+                  <option value="HR">HR</option>
                   <option value="Admin">Admin</option>
                   <option value="Super Admin">Super Admin</option>
+                </select>
+              </div>
+              <div class="w-full sm:w-36">
+                <label for="emp-status-filter" class="sr-only">กรองตามสถานะ</label>
+                <select id="emp-status-filter" class="ms-select !min-h-[40px] !py-1.5">
+                  <option value="ALL">ทุกสถานะ</option>
+                  <option value="Active">ทำงานอยู่ (Active)</option>
+                  <option value="Inactive">ระงับชั่วคราว</option>
+                  <option value="Resigned">พ้นสภาพ (Resigned)</option>
                 </select>
               </div>
             </div>
@@ -1263,25 +1311,154 @@
         <!-- ================================================================== -->
         <!-- SECTION 6: SETTINGS (4 CLEAN SUB-TABS)                             -->
         <!-- ================================================================== -->
+        <!-- SECTION 6.5: PAYROLL / e-SLIP MANAGEMENT                           -->
+        <!-- ================================================================== -->
+        <section id="panel-payroll" role="tabpanel" aria-labelledby="nav-tab-payroll" class="space-y-5 hidden">
+          <div class="ms-card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-divider pb-4">
+              <div>
+                <h2 class="ms-heading text-base font-bold text-brand-ink">จัดการเงินเดือน &amp; เผยแพร่สลิป (Payroll / e-Slip)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">คำนวณประกันสังคมปี 2569 (5% สูงสุด 875 ฿) นำเข้า Excel หรือแก้ไขรายคน ก่อนกดเผยแพร่แจ้งเตือนพนักงานทาง LINE</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="payroll-month-picker" class="sr-only">งวดเดือน</label>
+                <input type="month" id="payroll-month-picker" class="ms-input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold">
+                <button type="button" id="btn-payroll-refresh" class="ms-btn ms-btn-secondary ms-btn-sm">
+                  <span data-icon="refresh" data-icon-class="w-4 h-4"></span> โหลดงวดนี้
+                </button>
+              </div>
+            </div>
+
+            <!-- Summary KPIs -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider">
+                <p class="text-xs text-brand-muted">จำนวนสลิป</p>
+                <p id="pay-kpi-count" class="text-xl font-bold text-brand-ink tabular-nums mt-0.5">0</p>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+                <p class="text-xs text-amber-800">ฉบับร่าง (Draft)</p>
+                <p id="pay-kpi-draft" class="text-xl font-bold text-amber-900 tabular-nums mt-0.5">0</p>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                <p class="text-xs text-emerald-800">เผยแพร่แล้ว (Published)</p>
+                <p id="pay-kpi-pub" class="text-xl font-bold text-emerald-900 tabular-nums mt-0.5">0</p>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-brand-soft border border-brand-primary/50">
+                <p class="text-xs text-brand-sub">ยอดสุทธิรวม (Net Pay)</p>
+                <p id="pay-kpi-net" class="text-lg font-bold text-brand-ink tabular-nums mt-0.5">฿0</p>
+              </div>
+            </div>
+
+            <!-- Actions Bar -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" id="btn-payroll-generate" class="ms-btn ms-btn-secondary ms-btn-sm">
+                <span data-icon="plus" data-icon-class="w-4 h-4"></span> สร้างร่างสลิปเดือนนี้
+              </button>
+              <button type="button" id="btn-payroll-template" class="ms-btn ms-btn-secondary ms-btn-sm">
+                <span data-icon="download" data-icon-class="w-4 h-4"></span> ดาวน์โหลดเทมเพลต Excel
+              </button>
+              <label for="payroll-import-input" class="ms-btn ms-btn-secondary ms-btn-sm cursor-pointer mb-0">
+                <span data-icon="upload" data-icon-class="w-4 h-4"></span> นำเข้า Excel
+                <input type="file" id="payroll-import-input" accept=".xlsx,.xls,.csv" class="hidden">
+              </label>
+              <button type="button" id="btn-payroll-publish" class="ms-btn ms-btn-primary ms-btn-sm ml-auto">
+                <span data-icon="send" data-icon-class="w-4 h-4"></span> เผยแพร่สลิป &amp; แจ้งเตือน LINE
+              </button>
+            </div>
+
+            <div class="admin-table-wrap admin-table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>รหัส</th>
+                    <th>ชื่อพนักงาน</th>
+                    <th class="text-right">เงินเดือน</th>
+                    <th class="text-right">เพิ่ม (Allowance/OT)</th>
+                    <th class="text-right">หัก (SSO/ภาษี/อื่นๆ)</th>
+                    <th class="text-right">สุทธิ (Net Pay)</th>
+                    <th>สถานะ</th>
+                    <th class="text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-payroll-tbody">
+                  <tr><td colspan="8" class="text-center py-8 text-brand-muted">เลือกงวดเดือนและกดสร้างร่างสลิป หรือนำเข้า Excel</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================== -->
+        <!-- SECTION 6.8: AUDIT LOG (SUPER ADMIN ONLY)                          -->
+        <!-- ================================================================== -->
+        <section id="panel-audit" role="tabpanel" aria-labelledby="nav-tab-audit" data-require-tier="SUPER_ADMIN" class="space-y-5 hidden">
+          <div class="ms-card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-divider pb-4">
+              <div>
+                <h2 class="ms-heading text-base font-bold text-brand-ink">บันทึกประวัติการทำงานระบบ (Audit Log)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">ตรวจสอบทุกการแก้ไขข้อมูลพนักงาน เวลาทำงาน วันลา เงินเดือน และสิทธิ์ผู้ดูแลระบบ (Super Admin เท่านั้น)</p>
+              </div>
+              <button type="button" id="btn-audit-refresh" class="ms-btn ms-btn-secondary ms-btn-sm">
+                <span data-icon="refresh" data-icon-class="w-4 h-4"></span> โหลดใหม่
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input type="search" id="audit-search-input" placeholder="ค้นหา ผู้กระทำ เป้าหมาย เหตุผล…" class="ms-input !min-h-[40px] !py-1.5 sm:col-span-2">
+              <input type="text" id="audit-action-filter" placeholder="กรอง Action เช่น ADJUST / PAYROLL" class="ms-input !min-h-[40px] !py-1.5 uppercase">
+            </div>
+
+            <div class="admin-table-wrap admin-table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>เวลา</th>
+                    <th>ผู้กระทำ</th>
+                    <th>Action</th>
+                    <th>เป้าหมาย</th>
+                    <th>รายละเอียด / เหตุผล</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-audit-tbody">
+                  <tr><td colspan="5" class="text-center py-8 text-brand-muted">กำลังโหลด Audit Log…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================== -->
+        <!-- SECTION 7: SYSTEM SETTINGS                                         -->
+        <!-- ================================================================== -->
         <section id="panel-settings" role="tabpanel" aria-labelledby="nav-tab-settings" class="space-y-5 hidden">
-          <!-- Settings Sub-tabs -->
-          <div class="ms-segmented" role="tablist" aria-label="หมวดการตั้งค่าระบบ" id="settings-subtabs">
-            <button type="button" role="tab" id="set-tab-geo" aria-controls="set-panel-geo" aria-selected="true" data-set-tab="geo" class="ms-segmented-btn is-active">
-              <span data-icon="map-pin" data-icon-class="w-4 h-4"></span>
-              <span>GPS Geofence</span>
-            </button>
-            <button type="button" role="tab" id="set-tab-holidays" aria-controls="set-panel-holidays" aria-selected="false" data-set-tab="holidays" class="ms-segmented-btn">
-              <span data-icon="calendar" data-icon-class="w-4 h-4"></span>
-              <span>วันหยุดประจำปี</span>
-            </button>
-            <button type="button" role="tab" id="set-tab-line" aria-controls="set-panel-line" aria-selected="false" data-set-tab="line" class="ms-segmented-btn">
-              <span data-icon="bell" data-icon-class="w-4 h-4"></span>
-              <span>LINE Integration</span>
-            </button>
-            <button type="button" role="tab" id="set-tab-policy" aria-controls="set-panel-policy" aria-selected="false" data-set-tab="policy" class="ms-segmented-btn">
-              <span data-icon="clock" data-icon-class="w-4 h-4"></span>
-              <span>นโยบายเวลาทำงาน</span>
-            </button>
+          <!-- Settings Sub-tabs (Horizontally scrollable on 375px mobile) -->
+          <div class="overflow-x-auto no-scrollbar pb-1">
+            <div class="ms-segmented flex-nowrap whitespace-nowrap w-max min-w-full" role="tablist" aria-label="หมวดการตั้งค่าระบบ" id="settings-subtabs">
+              <button type="button" role="tab" id="set-tab-geo" aria-controls="set-panel-geo" aria-selected="true" data-set-tab="geo" class="ms-segmented-btn is-active shrink-0">
+                <span data-icon="map-pin" data-icon-class="w-4 h-4"></span>
+                <span>GPS Geofence</span>
+              </button>
+              <button type="button" role="tab" id="set-tab-holidays" aria-controls="set-panel-holidays" aria-selected="false" data-set-tab="holidays" class="ms-segmented-btn shrink-0">
+                <span data-icon="calendar" data-icon-class="w-4 h-4"></span>
+                <span>วันหยุดประจำปี</span>
+              </button>
+              <button type="button" role="tab" id="set-tab-line" aria-controls="set-panel-line" aria-selected="false" data-set-tab="line" data-require-tier="SUPER_ADMIN" class="ms-segmented-btn shrink-0">
+                <span data-icon="bell" data-icon-class="w-4 h-4"></span>
+                <span>LINE Integration</span>
+              </button>
+              <button type="button" role="tab" id="set-tab-policy" aria-controls="set-panel-policy" aria-selected="false" data-set-tab="policy" class="ms-segmented-btn shrink-0">
+                <span data-icon="clock" data-icon-class="w-4 h-4"></span>
+                <span>นโยบายเวลาทำงาน</span>
+              </button>
+              <button type="button" role="tab" id="set-tab-security" aria-controls="set-panel-security" aria-selected="false" data-set-tab="security" data-require-tier="SUPER_ADMIN" class="ms-segmented-btn shrink-0 hidden">
+                <span data-icon="shield" data-icon-class="w-4 h-4"></span>
+                <span>ความปลอดภัย &amp; ระบบ</span>
+              </button>
+              <button type="button" role="tab" id="set-tab-admins" aria-controls="set-panel-admins" aria-selected="false" data-set-tab="admins" data-require-tier="SUPER_ADMIN" class="ms-segmented-btn shrink-0 hidden">
+                <span data-icon="lock" data-icon-class="w-4 h-4"></span>
+                <span>ผู้บริหาร (Admin Users)</span>
+              </button>
+            </div>
           </div>
 
           <!-- Sub-panel 1: GPS Geofence -->
@@ -1328,7 +1505,7 @@
                 <span data-icon="map-pin" data-icon-class="w-4 h-4 text-amber-700"></span>
                 <span>ดูตำแหน่งจุดเช็กอินบน Google Maps</span>
               </a>
-              <button type="button" id="btn-save-geo" class="ms-btn ms-btn-primary">
+              <button type="button" id="btn-save-geo" data-require-tier="SUPER_ADMIN" class="ms-btn ms-btn-primary">
                 <span data-icon="check" data-icon-class="w-4 h-4"></span>
                 <span>บันทึกการตั้งค่าพิกัด</span>
               </button>
@@ -1409,7 +1586,7 @@
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span id="token-status-badge" class="text-xs font-medium text-brand-muted">สถานะ: รอตรวจสอบ…</span>
-              <button type="button" id="btn-save-token" class="ms-btn ms-btn-primary">
+              <button type="button" id="btn-save-token" data-require-tier="SUPER_ADMIN" class="ms-btn ms-btn-primary">
                 <span data-icon="send" data-icon-class="w-4 h-4"></span>
                 <span>บันทึก Token &amp; ทดสอบแจ้งเตือน</span>
               </button>
@@ -1450,7 +1627,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
                   <p class="text-xs text-brand-muted">โควตาลากิจประจำปี</p>
-                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">5 วัน / ปี</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">7 วัน / ปี</p>
                 </div>
                 <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
                   <p class="text-xs text-brand-muted">โควตาลาป่วย (รับค่าจ้าง)</p>
@@ -1458,7 +1635,7 @@
                 </div>
                 <div class="p-4 rounded-xl bg-brand-surface border border-brand-divider">
                   <p class="text-xs text-brand-muted">โควตาลาพักร้อนประจำปี</p>
-                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">10 วัน / ปี</p>
+                  <p class="text-base font-bold text-brand-ink mt-1 tabular-nums">1–12 วัน / ปี (ตามอายุงาน)</p>
                 </div>
               </div>
             </div>
@@ -1509,11 +1686,88 @@
               </div>
 
               <div class="flex justify-end">
-                <button type="button" id="btn-save-leave-rules" class="ms-btn ms-btn-primary">
+                <button type="button" id="btn-save-leave-rules" data-require-tier="SUPER_ADMIN" class="ms-btn ms-btn-primary">
                   <span data-icon="check" data-icon-class="w-4 h-4"></span>
                   <span>บันทึกเงื่อนไขวันลา</span>
                 </button>
               </div>
+            </div>
+          </div>
+
+          <!-- Sub-panel 5: Security & System Settings (SUPER_ADMIN only) -->
+          <div id="set-panel-security" role="tabpanel" aria-labelledby="set-tab-security" data-require-tier="SUPER_ADMIN" class="ms-card space-y-5 hidden">
+            <div class="border-b border-brand-divider pb-4">
+              <h2 class="ms-heading text-base font-bold text-brand-ink">ความปลอดภัย &amp; นโยบายระบบ (Security &amp; System)</h2>
+              <p class="text-xs text-brand-muted mt-0.5">ตั้งค่าเฉพาะ Super Admin เท่านั้น ช่องรหัสลับ (Secret/Key) เว้นว่างได้หากไม่ต้องการเปลี่ยนค่าเดิม</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label class="flex items-start gap-3 p-4 rounded-xl bg-brand-surface border border-brand-divider cursor-pointer">
+                <input type="checkbox" id="sec-wfh-require-approval" checked class="w-4 h-4 mt-1 accent-brand-primary rounded">
+                <div>
+                  <p class="text-sm font-semibold text-brand-ink">บังคับขออนุมัติก่อน WFH Check-in</p>
+                  <p class="text-xs text-brand-muted mt-0.5">พนักงานต้องมีคำร้อง WFH ที่อนุมัติแล้วในวันนั้น (ยกเว้น HR/Admin/Super Admin)</p>
+                </div>
+              </label>
+              <label class="flex items-start gap-3 p-4 rounded-xl bg-brand-surface border border-brand-divider cursor-pointer">
+                <input type="checkbox" id="sec-strict-liff-token" class="w-4 h-4 mt-1 accent-brand-primary rounded">
+                <div>
+                  <p class="text-sm font-semibold text-brand-ink">STRICT LIFF ID Token Verification</p>
+                  <p class="text-xs text-brand-muted mt-0.5">ปฏิเสธคำขอพนักงานที่ไม่มี LINE ID Token (เปิดใช้เมื่อทดสอบครบทุกหน้าแล้ว)</p>
+                </div>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="ms-field">
+                <label for="sec-annual-advance-days" class="ms-label text-xs">แจ้งลาพักร้อนล่วงหน้า (วัน)</label>
+                <input type="number" id="sec-annual-advance-days" min="0" max="120" value="21" class="ms-input tabular-nums font-semibold">
+              </div>
+              <div class="ms-field">
+                <label for="sec-webhook-secret" class="ms-label text-xs">WEBHOOK_SECRET <span id="sec-webhook-flag" class="text-[11px] text-brand-muted"></span></label>
+                <input type="password" id="sec-webhook-secret" placeholder="เว้นว่างหากไม่เปลี่ยน" autocomplete="new-password" class="ms-input font-mono">
+              </div>
+              <div class="ms-field">
+                <label for="sec-kiosk-key" class="ms-label text-xs">KIOSK_API_KEY <span id="sec-kiosk-flag" class="text-[11px] text-brand-muted"></span></label>
+                <input type="password" id="sec-kiosk-key" placeholder="เว้นว่างหากไม่เปลี่ยน" autocomplete="new-password" class="ms-input font-mono">
+              </div>
+            </div>
+
+            <div class="flex justify-end">
+              <button type="button" id="btn-save-security-settings" class="ms-btn ms-btn-primary">
+                <span data-icon="shield" data-icon-class="w-4 h-4"></span>
+                <span>บันทึกการตั้งค่าความปลอดภัย</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sub-panel 6: Executive / Admin Users (SUPER_ADMIN only) -->
+          <div id="set-panel-admins" role="tabpanel" aria-labelledby="set-tab-admins" data-require-tier="SUPER_ADMIN" class="ms-card space-y-4 hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-divider pb-4">
+              <div>
+                <h2 class="ms-heading text-base font-bold text-brand-ink">บัญชีผู้บริหาร &amp; HR (Admin_Users)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">จัดการบัญชีเข้าสู่ระบบแดชบอร์ดแบบ Username / Password (เข้ารหัส Salted SHA-256 อัตโนมัติ)</p>
+              </div>
+              <button type="button" id="btn-open-add-admin-user" class="ms-btn ms-btn-primary ms-btn-sm">
+                <span data-icon="plus" data-icon-class="w-4 h-4"></span> เพิ่มบัญชีผู้บริหาร
+              </button>
+            </div>
+
+            <div class="admin-table-wrap admin-table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>ชื่อที่แสดง (Display Name)</th>
+                    <th>สิทธิ์ (Role)</th>
+                    <th>สถานะ</th>
+                    <th class="text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-tbody">
+                  <tr><td colspan="5" class="text-center py-6 text-brand-muted">กำลังโหลดบัญชีผู้บริหาร…</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -1578,28 +1832,43 @@
           <div class="ms-field">
             <label for="emp-role-input" class="ms-label text-xs">สิทธิ์ผู้ใช้งาน (Role)</label>
             <select id="emp-role-input" class="ms-select">
-              <option value="Staff">Employee / Staff</option>
+              <option value="Employee">Employee / Staff</option>
+              <option value="Staff">Staff</option>
               <option value="Project Leader">Project Leader (เปิด QR กองถ่าย)</option>
+              <option value="HR">HR (จัดการพนักงาน / เงินเดือน)</option>
               <option value="Admin">Admin (HR / อนุมัติคำร้อง)</option>
-              <option value="Super Admin">Super Admin (จัดการระบบทั้งหมด)</option>
+              <option value="Super Admin" data-require-tier="SUPER_ADMIN">Super Admin (จัดการระบบทั้งหมด)</option>
             </select>
           </div>
         </div>
 
-        <div class="ms-field">
-          <label for="emp-startdate-input" class="ms-label text-xs">วันเริ่มงาน (Start Date)</label>
-          <input type="date" id="emp-startdate-input" class="ms-input">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="ms-field">
+            <label for="emp-startdate-input" class="ms-label text-xs">วันเริ่มงาน (Start Date)</label>
+            <input type="date" id="emp-startdate-input" class="ms-input">
+          </div>
+          <div class="ms-field">
+            <label for="emp-status-input" class="ms-label text-xs">สถานะพนักงาน</label>
+            <select id="emp-status-input" class="ms-select">
+              <option value="Active">ทำงานอยู่ (Active)</option>
+              <option value="Inactive">ระงับชั่วคราว (Inactive)</option>
+              <option value="Resigned">พ้นสภาพ / ลาออก (Resigned)</option>
+            </select>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="ms-field">
             <label for="emp-pin-input" class="ms-label text-xs">รหัส PIN ดูสลิป</label>
             <input type="text" id="emp-pin-input" placeholder="เช่น 1234" maxlength="6" class="ms-input font-mono text-center">
           </div>
-
           <div class="ms-field">
             <label for="emp-salary-input" class="ms-label text-xs">เงินเดือน (บาท)</label>
-            <input type="number" id="emp-salary-input" placeholder="เช่น 18000" min="0" step="500" class="ms-input tabular-nums">
+            <input type="number" id="emp-salary-input" placeholder="เช่น 18000" min="0" step="100" class="ms-input tabular-nums">
+          </div>
+          <div class="ms-field">
+            <label for="emp-allowance-input" class="ms-label text-xs">เบี้ยขยัน/ประจำ (บาท)</label>
+            <input type="number" id="emp-allowance-input" placeholder="0" min="0" step="100" class="ms-input tabular-nums">
           </div>
         </div>
       </form>
@@ -1611,6 +1880,215 @@
           <span>บันทึกข้อมูลพนักงาน</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- PHASE 2 MODALS (Adjust Attendance, Leave Balance, Reset PIN, Payroll, Reject, Admin User) -->
+  <!-- ====================================================================== -->
+  <div id="adjust-att-modal" class="ms-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adj-att-title">
+    <div class="ms-modal max-w-md">
+      <div class="ms-modal-header flex items-center justify-between">
+        <h3 id="adj-att-title" class="ms-modal-title m-0">ปรับแก้เวลาทำงาน (Manual Adjust)</h3>
+        <button type="button" data-close-modal="adjust-att-modal" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="adjust-att-form" class="space-y-3 mt-2">
+        <input type="hidden" id="adj-att-empid">
+        <input type="hidden" id="adj-att-date">
+        <p id="adj-att-subtitle" class="text-xs font-semibold text-brand-sub bg-brand-surface border border-brand-divider rounded-xl px-3 py-2 m-0"></p>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="ms-field">
+            <label for="adj-att-in" class="ms-label text-xs">เวลาเข้างาน (Check-in)</label>
+            <input type="time" id="adj-att-in" class="ms-input tabular-nums">
+          </div>
+          <div class="ms-field">
+            <label for="adj-att-out" class="ms-label text-xs">เวลาออกงาน (Check-out)</label>
+            <input type="time" id="adj-att-out" class="ms-input tabular-nums">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="ms-field">
+            <label for="adj-att-worktype" class="ms-label text-xs">รูปแบบงาน</label>
+            <select id="adj-att-worktype" class="ms-select">
+              <option value="Office">Office</option>
+              <option value="WFH">WFH</option>
+              <option value="On Location">On Location</option>
+              <option value="Leave">Leave</option>
+            </select>
+          </div>
+          <div class="ms-field">
+            <label for="adj-att-project" class="ms-label text-xs">สาขา / โปรเจกต์</label>
+            <input type="text" id="adj-att-project" class="ms-input" placeholder="Office / ชื่อกองถ่าย">
+          </div>
+        </div>
+        <div class="ms-field">
+          <label for="adj-att-reason" class="ms-label text-xs">เหตุผลในการแก้ไข (บังคับบันทึก Audit Log) <span class="text-rose-600">*</span></label>
+          <textarea id="adj-att-reason" rows="2" required minlength="3" placeholder="เช่น ระบบขัดข้อง / ยืนยันเวลาจากหัวหน้างาน" class="ms-input"></textarea>
+        </div>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" data-close-modal="adjust-att-modal" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-adj-att" class="ms-btn ms-btn-primary">บันทึกการแก้ไข</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="adjust-bal-modal" class="ms-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adj-bal-title">
+    <div class="ms-modal max-w-md">
+      <div class="ms-modal-header flex items-center justify-between">
+        <h3 id="adj-bal-title" class="ms-modal-title m-0">ปรับปรุงวันลาคงเหลือ</h3>
+        <button type="button" data-close-modal="adjust-bal-modal" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="adjust-bal-form" class="space-y-3 mt-2">
+        <input type="hidden" id="adj-bal-empid">
+        <p id="adj-bal-subtitle" class="text-xs font-semibold text-brand-sub bg-brand-surface border border-brand-divider rounded-xl px-3 py-2 m-0"></p>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="ms-field">
+            <label for="adj-bal-personal" class="ms-label text-xs">ลากิจ</label>
+            <input type="number" step="0.5" min="0" id="adj-bal-personal" class="ms-input tabular-nums text-center font-semibold" required>
+          </div>
+          <div class="ms-field">
+            <label for="adj-bal-sick" class="ms-label text-xs">ลาป่วย</label>
+            <input type="number" step="0.5" min="0" id="adj-bal-sick" class="ms-input tabular-nums text-center font-semibold" required>
+          </div>
+          <div class="ms-field">
+            <label for="adj-bal-annual" class="ms-label text-xs">พักร้อน</label>
+            <input type="number" step="0.5" min="0" id="adj-bal-annual" class="ms-input tabular-nums text-center font-semibold" required>
+          </div>
+        </div>
+        <div class="ms-field">
+          <label for="adj-bal-reason" class="ms-label text-xs">เหตุผล (บังคับบันทึก Audit Log) <span class="text-rose-600">*</span></label>
+          <textarea id="adj-bal-reason" rows="2" required minlength="3" placeholder="เช่น ยกยอดวันลาจากปีก่อนตามอนุมัติผู้บริหาร" class="ms-input"></textarea>
+        </div>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" data-close-modal="adjust-bal-modal" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-adj-bal" class="ms-btn ms-btn-primary">บันทึกยอดวันลา</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="reset-pin-modal" class="ms-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rst-pin-title">
+    <div class="ms-modal max-w-sm">
+      <div class="ms-modal-header flex items-center justify-between">
+        <h3 id="rst-pin-title" class="ms-modal-title m-0">รีเซ็ตรหัส PIN ดูสลิป</h3>
+        <button type="button" data-close-modal="reset-pin-modal" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="reset-pin-form" class="space-y-3 mt-2">
+        <input type="hidden" id="rst-pin-empid">
+        <p id="rst-pin-subtitle" class="text-xs font-semibold text-brand-sub bg-brand-surface border border-brand-divider rounded-xl px-3 py-2 m-0"></p>
+        <div class="ms-field">
+          <label for="rst-pin-value" class="ms-label text-xs">PIN ใหม่ (ตัวเลข 4–6 หลัก)</label>
+          <input type="text" id="rst-pin-value" inputmode="numeric" maxlength="6" placeholder="1234" class="ms-input font-mono text-center tracking-widest" required>
+        </div>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" data-close-modal="reset-pin-modal" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-rst-pin" class="ms-btn ms-btn-primary">ยืนยันรีเซ็ต PIN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="payroll-edit-modal" class="ms-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pay-edit-title">
+    <div class="ms-modal max-w-lg">
+      <div class="ms-modal-header flex items-center justify-between">
+        <h3 id="pay-edit-title" class="ms-modal-title m-0">แก้ไขสลิปเงินเดือน</h3>
+        <button type="button" data-close-modal="payroll-edit-modal" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="payroll-edit-form" class="space-y-3 mt-2">
+        <input type="hidden" id="pe-ym">
+        <input type="hidden" id="pe-empid">
+        <p id="pe-subtitle" class="text-xs font-semibold text-brand-sub bg-brand-surface border border-brand-divider rounded-xl px-3 py-2 m-0"></p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="ms-field"><label for="pe-base" class="ms-label text-xs">เงินเดือน</label><input type="number" step="any" min="0" id="pe-base" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-allow" class="ms-label text-xs">เบี้ยขยัน</label><input type="number" step="any" min="0" id="pe-allow" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-ot" class="ms-label text-xs">OT/โบนัส</label><input type="number" step="any" min="0" id="pe-ot" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-other-inc" class="ms-label text-xs">รายได้อื่น</label><input type="number" step="any" min="0" id="pe-other-inc" class="ms-input tabular-nums pe-calc"></div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div class="ms-field"><label for="pe-late-ded" class="ms-label text-xs">หักสาย</label><input type="number" step="any" min="0" id="pe-late-ded" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-absent-ded" class="ms-label text-xs">หักขาด</label><input type="number" step="any" min="0" id="pe-absent-ded" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-sso" class="ms-label text-xs">SSO</label><input type="number" step="any" min="0" id="pe-sso" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-tax" class="ms-label text-xs">ภาษี</label><input type="number" step="any" min="0" id="pe-tax" class="ms-input tabular-nums pe-calc"></div>
+          <div class="ms-field"><label for="pe-other-ded" class="ms-label text-xs">หักอื่น</label><input type="number" step="any" min="0" id="pe-other-ded" class="ms-input tabular-nums pe-calc"></div>
+        </div>
+        <div class="flex items-center justify-between rounded-xl bg-brand-soft border border-brand-primary/50 px-3.5 py-2.5">
+          <span class="text-xs font-semibold text-brand-sub">สุทธิโดยประมาณ (Net Pay Preview)</span>
+          <span id="pe-net-preview" class="text-base font-bold text-brand-ink tabular-nums">฿0.00</span>
+        </div>
+        <div class="ms-field">
+          <label for="pe-note" class="ms-label text-xs">หมายเหตุถึงพนักงาน (ไม่บังคับ)</label>
+          <input type="text" id="pe-note" placeholder="เช่น รวมโบนัสโปรเจกต์พิเศษ" class="ms-input">
+        </div>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" data-close-modal="payroll-edit-modal" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-pe" class="ms-btn ms-btn-primary">บันทึกสลิป</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="reject-reason-modal" class="ms-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rej-modal-title">
+    <div class="ms-modal max-w-md">
+      <div class="ms-modal-header flex items-center justify-between">
+        <h3 id="rej-modal-title" class="ms-modal-title m-0">ยืนยันการไม่อนุมัติ</h3>
+        <button type="button" data-close-modal="reject-reason-modal" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="reject-reason-form" class="space-y-3 mt-2">
+        <p id="rej-modal-subtitle" class="text-xs text-brand-sub m-0"></p>
+        <div class="ms-field">
+          <label for="rej-modal-reason" class="ms-label text-xs">เหตุผล (ไม่บังคับ — จะแสดงในการ์ดแจ้งเตือนพนักงาน)</label>
+          <textarea id="rej-modal-reason" rows="2" placeholder="ระบุเหตุผลประกอบการพิจารณา…" class="ms-input"></textarea>
+        </div>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" data-close-modal="reject-reason-modal" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-reject" class="ms-btn ms-btn-danger">ยืนยันดำเนินการ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="admin-user-modal" class="ms-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="au-modal-title">
+    <div class="ms-modal max-w-md">
+      <div class="ms-modal-header flex items-center justify-between">
+        <h3 id="au-modal-title" class="ms-modal-title m-0">เพิ่มบัญชีผู้บริหาร / HR</h3>
+        <button type="button" data-close-modal="admin-user-modal" class="ms-back-btn w-9 h-9" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="admin-user-form" class="space-y-3 mt-2">
+        <input type="hidden" id="au-original-username">
+        <div class="ms-field">
+          <label for="au-username" class="ms-label text-xs">Username <span class="text-rose-600">*</span></label>
+          <input type="text" id="au-username" required autocomplete="off" class="ms-input font-mono">
+        </div>
+        <div class="ms-field">
+          <label for="au-displayname" class="ms-label text-xs">ชื่อที่แสดง (Display Name) <span class="text-rose-600">*</span></label>
+          <input type="text" id="au-displayname" required placeholder="เช่น HR Manager" class="ms-input">
+        </div>
+        <div class="ms-field">
+          <label for="au-password" class="ms-label text-xs">รหัสผ่าน <span id="au-pass-hint" class="text-[11px] text-brand-muted">(อย่างน้อย 6 ตัวอักษร)</span></label>
+          <input type="password" id="au-password" autocomplete="new-password" placeholder="เว้นว่างหากไม่เปลี่ยน (กรณีแก้ไข)" class="ms-input">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="ms-field">
+            <label for="au-role" class="ms-label text-xs">สิทธิ์</label>
+            <select id="au-role" class="ms-select">
+              <option value="Admin">Admin / HR</option>
+              <option value="Super Admin">Super Admin</option>
+            </select>
+          </div>
+          <div class="ms-field">
+            <label for="au-status" class="ms-label text-xs">สถานะ</label>
+            <select id="au-status" class="ms-select">
+              <option value="Active">Active</option>
+              <option value="Disabled">Disabled</option>
+            </select>
+          </div>
+        </div>
+        <div class="ms-modal-footer pt-2">
+          <button type="button" data-close-modal="admin-user-modal" class="ms-btn ms-btn-secondary">ยกเลิก</button>
+          <button type="submit" id="btn-submit-au" class="ms-btn ms-btn-primary">บันทึกบัญชี</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1639,10 +2117,12 @@
         reports: 'รายงานสรุป & ส่งออก Excel',
         employees: 'จัดการข้อมูลพนักงาน (Employees)',
         projects: 'ตารางออกกองถ่าย (Projects)',
+        payroll: 'เงินเดือน & สลิป (Payroll / e-Slip)',
+        audit: 'บันทึกประวัติระบบ (Audit Log)',
         settings: 'ตั้งค่าระบบ (Settings)'
       };
 
-      const VALID_SECTIONS = ['overview', 'approvals', 'logs', 'reports', 'employees', 'projects', 'settings'];
+      const VALID_SECTIONS = ['overview', 'approvals', 'logs', 'reports', 'employees', 'projects', 'payroll', 'audit', 'settings'];
 
       // --- Application State ---
       const EXEC_TOKEN_KEY = 'adminToken';
@@ -1655,12 +2135,21 @@
         adminToken: null,
         execUser: null,
         lineUserId: null,
+        roleTier: 'HR',
+        securityFlags: {},
         allEmployees: [],
         allLogs: [],
         allLeaves: [],
         allCorrections: [],
         allHolidays: [],
         allProjects: [],
+        dailyApiData: null,
+        serverLogs: [],
+        serverLogsMeta: { total: 0, page: 1, totalPages: 1, pageSize: 25 },
+        monthlyApiData: null,
+        payrollData: null,
+        auditLogs: [],
+        adminUsers: [],
         currentReportRows: [],
         currentMonthlyReportData: null,
         filteredLogs: [],
@@ -1668,12 +2157,29 @@
         logsPageSize: 25,
         apprView: 'pending',   // 'pending' | 'history'
         apprType: 'ALL',       // 'ALL' | 'LEAVE' | 'CORRECTION' | 'WFH'
+        apprPage: 1,
+        apprPageSize: 25,
         selectedApprovalKeys: new Set(),
         dailyKpiFilter: 'ALL',
         lastSyncedAt: null
       };
 
-      let allLeaveRulesCache = { annualMinMonths: 12, personalMinMonths: 0, sickMinMonths: 0, personalQuota: 5, sickQuota: 30, annualQuota: 10 };
+      let allLeaveRulesCache = { annualMinMonths: 12, personalMinMonths: 0, sickMinMonths: 0, personalQuota: 7, sickQuota: 30, annualQuota: 6 };
+
+      function applyRoleTierUI(tier) {
+        if (tier) state.roleTier = String(tier).toUpperCase() === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'HR';
+        const isSuper = state.roleTier === 'SUPER_ADMIN';
+        document.querySelectorAll('[data-require-tier="SUPER_ADMIN"]').forEach(el => {
+          el.classList.toggle('hidden', !isSuper);
+          if (el.tagName === 'OPTION') el.disabled = !isSuper;
+        });
+        if (!isSuper && state.activeSection === 'audit') {
+          switchSection('overview', false);
+        }
+        if (!isSuper && (state.activeSettingsTab === 'security' || state.activeSettingsTab === 'admins' || state.activeSettingsTab === 'line')) {
+          switchSettingsSubtab('geo');
+        }
+      }
 
       // --- Executive Session & Authenticated API Helpers ---
       function getStoredExecSession() {
@@ -1828,6 +2334,7 @@
           });
           if (res && (res.success || res.status === 'success') && res.token) {
             saveExecSession(res.token, res.user || { username: username, displayName: username, role: 'Super Admin', isExecutive: true });
+            applyRoleTierUI((res.user && res.user.roleTier) || ((res.user && String(res.user.role || '').toLowerCase().includes('super')) ? 'SUPER_ADMIN' : 'HR'));
             if (passwordEl) passwordEl.value = '';
             hideExecLoginOverlay();
             applyExecHeader(state.execUser);
@@ -1870,6 +2377,20 @@
           state.allLeaves = [];
           state.allCorrections = [];
           state.allHolidays = [];
+          state.allProjects = [];
+          state.dailyApiData = null;
+          state.serverLogs = [];
+          state.monthlyApiData = null;
+          state.payrollData = null;
+          state.auditLogs = [];
+          state.adminUsers = [];
+          state.currentReportRows = [];
+          state.selectedApprovalKeys.clear();
+          ['daily-records-tbody', 'approvals-list-container', 'admin-logs-tbody', 'admin-emp-tbody', 'admin-payroll-tbody', 'admin-audit-tbody', 'admin-users-tbody', 'admin-projects-tbody'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = '';
+          });
+          applyRoleTierUI('HR');
           applyLineHeader('ออกจากระบบแล้ว', true);
           showExecLoginOverlay('');
           UI.showToast('ออกจากระบบเรียบร้อยแล้ว', 'success');
@@ -2006,24 +2527,42 @@
           }
         }
 
-        if (target === 'overview') renderDailyOverviewDashboard();
+        if (target === 'overview') {
+          if (state.dailyApiData) renderDailyOverviewDashboard();
+          else if (state.adminToken || state.lineUserId) fetchDailyOverview();
+          else renderDailyOverviewDashboard();
+        }
         if (target === 'approvals') renderApprovalsSection();
-        if (target === 'logs') renderLogsSection();
+        if (target === 'logs') {
+          if (state.serverLogs && state.serverLogs.length > 0) renderLogsSection();
+          else if (state.adminToken || state.lineUserId) fetchServerAttendanceLogs(1);
+          else renderLogsSection();
+        }
         if (target === 'reports') {
-          buildReportTable();
-          renderEmployeeMonthlyReportCard();
+          if (state.monthlyApiData) { buildReportTable(); renderEmployeeMonthlyReportCard(); }
+          else if (state.adminToken || state.lineUserId) fetchServerMonthlyReport();
+          else { buildReportTable(); renderEmployeeMonthlyReportCard(); }
         }
         if (target === 'employees') filterEmployeeTable();
         if (target === 'projects') {
           populateProjectLeaderDropdown();
           renderProjectsTable();
         }
+        if (target === 'payroll' && (state.adminToken || state.lineUserId)) {
+          loadPayrollMonth();
+        }
+        if (target === 'audit' && state.roleTier === 'SUPER_ADMIN' && (state.adminToken || state.lineUserId)) {
+          loadAuditLogs();
+        }
+        if (target === 'settings' && state.activeSettingsTab === 'admins' && state.roleTier === 'SUPER_ADMIN' && (state.adminToken || state.lineUserId)) {
+          loadAdminUsers();
+        }
       }
 
       function switchSettingsSubtab(tabKey) {
         if (state.activeSettingsTab !== tabKey && UI && UI.haptic) UI.haptic('light');
         state.activeSettingsTab = tabKey;
-        ['geo', 'holidays', 'line', 'policy'].forEach(key => {
+        ['geo', 'holidays', 'line', 'policy', 'security', 'admins'].forEach(key => {
           const btn = document.getElementById(`set-tab-${key}`);
           const panel = document.getElementById(`set-panel-${key}`);
           const active = key === tabKey;
@@ -2033,14 +2572,21 @@
           }
           if (panel) panel.classList.toggle('hidden', !active);
         });
+        if (tabKey === 'admins' && state.roleTier === 'SUPER_ADMIN' && (state.adminToken || state.lineUserId)) {
+          loadAdminUsers();
+        }
       }
 
-      // --- Mobile Drawer ---
+      // --- Mobile Drawer (rewrite cloned IDs with m- prefix to avoid duplicate IDs) ---
       function openMobileDrawer() {
         const drawerNav = document.getElementById('mobile-drawer-nav');
         const desktopNav = document.getElementById('desktop-sidebar-nav');
         if (drawerNav && desktopNav) {
-          drawerNav.innerHTML = desktopNav.innerHTML;
+          const clone = desktopNav.cloneNode(true);
+          clone.querySelectorAll('[id]').forEach(el => {
+            el.id = 'm-' + el.id;
+          });
+          drawerNav.innerHTML = clone.innerHTML;
         }
         const backdrop = document.getElementById('mobile-drawer-backdrop');
         if (backdrop) {
@@ -2189,6 +2735,22 @@
         };
       }
 
+      async function fetchDailyOverview(dateIso) {
+        if (state.isDemoMode) { renderDailyOverviewDashboard(); return; }
+        const picker = document.getElementById('daily-date-picker');
+        const target = dateIso || (picker && picker.value) || getTodayIso();
+        try {
+          const data = await adminApiGet({ action: 'getDailyOverview', date: target });
+          if (data && data.status === 'success') {
+            state.dailyApiData = data;
+            renderDailyOverviewDashboard();
+          }
+        } catch (err) {
+          console.warn('fetchDailyOverview error:', err);
+          renderDailyOverviewDashboard();
+        }
+      }
+
       function renderDailyOverviewDashboard() {
         const picker = document.getElementById('daily-date-picker');
         if (picker && !picker.value) picker.value = getTodayIso();
@@ -2199,36 +2761,81 @@
         const totalPending = pendingLeaves.length + pendingCorrs.length;
 
         let snap;
+        const apiDay = (!state.isDemoMode && state.dailyApiData && state.dailyApiData.date === targetIso) ? state.dailyApiData : null;
         if (state.isDemoMode) {
           document.getElementById('daily-overview-subtitle').textContent = 'ข้อมูลสมมติ (Demo Mode)';
           snap = {
-            totalEmp: 25,
-            checkedInCount: 22,
-            notInCount: 3,
-            earlyBirdCount: 6,
-            lateCount: 2,
-            leaveCount: 2,
-            checkedOutCount: 18,
-            workingCount: 4,
-            missingInCount: 1,
-            officeCount: 15,
-            onLocCount: 5,
-            wfhCount: 2,
+            totalEmp: 25, checkedInCount: 22, notInCount: 3, earlyBirdCount: 6, lateCount: 2, leaveCount: 2,
+            checkedOutCount: 18, workingCount: 4, missingInCount: 1, officeCount: 15, onLocCount: 5, wfhCount: 2,
             rows: [
-              { empId: 'EMP01', name: 'พนักงานตัวอย่าง ก', department: 'Production', workType: 'Office', branch: 'Office', inDisplay: '09:15', outDisplay: '18:10', hasIn: true, hasOut: true, statusCode: 'EARLY_BIRD', statusLabel: 'Early Bird' },
-              { empId: 'EMP02', name: 'พนักงานตัวอย่าง ข', department: 'Creative', workType: 'Office', branch: 'Office', inDisplay: '10:25', outDisplay: '18:15', hasIn: true, hasOut: true, statusCode: 'LATE', statusLabel: 'Late' },
-              { empId: 'EMP03', name: 'พนักงานตัวอย่าง ค', department: 'Production', workType: 'OnLocation', branch: 'Studio A', inDisplay: '09:45', outDisplay: '20:15', hasIn: true, hasOut: true, statusCode: 'EXTRA_EFFORT', statusLabel: 'Extra Effort' },
+              { empId: 'EMP01', name: 'พนักงานตัวอย่าง ก', department: 'Production', workType: 'Office', branch: 'Office', inDisplay: '09:15', outDisplay: '18:10', hasIn: true, hasOut: true, statusCode: 'EARLY_BIRD', statusLabel: 'Early Bird', isEarlyBird: true, lateMinutes: 0 },
+              { empId: 'EMP02', name: 'พนักงานตัวอย่าง ข', department: 'Creative', workType: 'Office', branch: 'Office', inDisplay: '10:25', outDisplay: '18:15', hasIn: true, hasOut: true, statusCode: 'LATE', statusLabel: 'Late', lateMinutes: 25 },
+              { empId: 'EMP03', name: 'พนักงานตัวอย่าง ค', department: 'Production', workType: 'On Location', branch: 'Studio A', inDisplay: '09:45', outDisplay: '20:15', hasIn: true, hasOut: true, statusCode: 'EXTRA_EFFORT', statusLabel: 'Extra Effort', isExtraEffort: true },
               { empId: 'EMP04', name: 'พนักงานตัวอย่าง ง', department: 'Marketing', workType: 'WFH', branch: 'WFH', inDisplay: '09:50', outDisplay: '—', hasIn: true, hasOut: false, statusCode: 'WORKING', statusLabel: 'Working' },
               { empId: 'EMP05', name: 'พนักงานตัวอย่าง จ', department: 'HR', workType: '—', branch: '', inDisplay: '—', outDisplay: '—', hasIn: false, hasOut: false, statusCode: 'LEAVE', statusLabel: 'On Leave' },
               { empId: 'EMP06', name: 'พนักงานตัวอย่าง ฉ', department: 'General', workType: '—', branch: '', inDisplay: '—', outDisplay: '—', hasIn: false, hasOut: false, statusCode: 'MISSING_IN', statusLabel: 'Missing In' }
             ]
+          };
+        } else if (apiDay) {
+          const di = apiDay.dayInfo || {};
+          const k = apiDay.kpi || {};
+          const projs = Array.isArray(apiDay.projects) ? apiDay.projects.filter(p => p.status !== 'Cancelled') : [];
+          let subParts = [`ข้อมูลวันที่ ${UI.formatThaiDate(targetIso, { longMonth: true })}`];
+          if (di.isHoliday) subParts.push(`🎉 วันหยุด: ${di.holidayName}`);
+          else if (di.isWeekend) subParts.push('วันหยุดสุดสัปดาห์');
+          if (projs.length > 0) subParts.push('🎬 กองถ่าย: ' + projs.map(p => `${p.projectName} (${p.callTime} น.)`).join(', '));
+          document.getElementById('daily-overview-subtitle').textContent = subParts.join(' • ');
+
+          const apiRows = (apiDay.rows || []).map(r => {
+            const hasIn = Boolean(r.checkIn);
+            const hasOut = Boolean(r.checkOut);
+            let statusCode = 'MISSING_IN';
+            let statusLabel = r.logStatus || 'Absent';
+            if (r.state === 'leave') { statusCode = 'LEAVE'; statusLabel = r.leaveType || 'On Leave'; }
+            else if (r.state === 'dayoff') { statusCode = 'DAYOFF'; statusLabel = di.isHoliday ? di.holidayName : 'วันหยุด'; }
+            else if (r.lateMinutes > 0 || r.logStatus === 'Late Check-in') { statusCode = 'LATE'; statusLabel = `สาย ${r.lateMinutes} น.`; }
+            else if (r.isEarlyBird) { statusCode = 'EARLY_BIRD'; statusLabel = 'Early Bird'; }
+            else if (r.isExtraEffort) { statusCode = 'EXTRA_EFFORT'; statusLabel = 'Extra Effort'; }
+            else if (hasIn && !hasOut) { statusCode = 'WORKING'; statusLabel = 'Working'; }
+            else if (hasIn && hasOut) { statusCode = 'NORMAL'; statusLabel = 'Normal'; }
+            return {
+              empId: r.empId,
+              name: r.displayName || r.name,
+              department: r.department || '-',
+              workType: r.workType || '—',
+              branch: r.projectName || '',
+              checkInRaw: r.checkIn || '',
+              checkOutRaw: r.checkOut || '',
+              inDisplay: r.checkIn ? r.checkIn.slice(0, 5) : '—',
+              outDisplay: r.checkOut ? r.checkOut.slice(0, 5) : '—',
+              hasIn, hasOut,
+              lateMinutes: Number(r.lateMinutes || 0),
+              isEarlyBird: Boolean(r.isEarlyBird),
+              isExtraEffort: Boolean(r.isExtraEffort),
+              state: r.state,
+              statusCode, statusLabel
+            };
+          });
+          snap = {
+            totalEmp: Number(k.totalStaff || apiRows.length),
+            checkedInCount: Number(k.present || 0),
+            notInCount: Number(k.absent || 0),
+            earlyBirdCount: Number(k.earlyBird || 0),
+            lateCount: Number(k.late || 0),
+            leaveCount: Number(k.leave || 0),
+            checkedOutCount: apiRows.filter(x => x.hasOut).length,
+            workingCount: apiRows.filter(x => x.hasIn && !x.hasOut).length,
+            missingInCount: Number(k.missingCheckin || 0) + Number(k.absent || 0),
+            officeCount: Number(k.office || 0),
+            onLocCount: Number(k.onLocation || 0),
+            wfhCount: Number(k.wfh || 0),
+            rows: apiRows
           };
         } else {
           document.getElementById('daily-overview-subtitle').textContent = `ข้อมูลวันที่ ${UI.formatThaiDate(targetIso, { longMonth: true })}`;
           snap = computeDailySnapshot(targetIso);
         }
 
-        // Update Unified KPI Cards (including fixed #metric-on-leave!)
         document.getElementById('metric-total-emp').textContent = snap.totalEmp;
         document.getElementById('metric-checked-in').textContent = snap.checkedInCount;
         document.getElementById('metric-not-in').textContent = snap.notInCount;
@@ -2239,7 +2846,6 @@
         document.getElementById('metric-checked-out').textContent = snap.checkedOutCount;
         document.getElementById('metric-pending-all').textContent = totalPending;
 
-        // Location Breakdown Bar
         const baseTotal = Math.max(1, snap.totalEmp);
         document.getElementById('daily-loc-office-text').textContent = `${snap.officeCount} คน`;
         document.getElementById('daily-loc-onloc-text').textContent = `${snap.onLocCount} คน`;
@@ -2259,7 +2865,6 @@
           missPill.classList.toggle('hidden', snap.missingInCount <= 0);
         }
 
-        // Filter daily rows
         const searchKw = (document.getElementById('daily-search-input')?.value || '').trim().toLowerCase();
         const statusFilter = document.getElementById('daily-status-filter')?.value || 'ALL';
 
@@ -2269,7 +2874,10 @@
 
         const filtered = snap.rows.filter(r => {
           if (statusFilter === 'CHECKED_IN' && !r.hasIn) return false;
-          else if (statusFilter !== 'ALL' && statusFilter !== 'CHECKED_IN' && r.statusCode !== statusFilter) return false;
+          else if (statusFilter === 'LATE' && !(r.lateMinutes > 0 || r.statusCode === 'LATE')) return false;
+          else if (statusFilter === 'EARLY_BIRD' && !(r.isEarlyBird || r.statusCode === 'EARLY_BIRD')) return false;
+          else if (statusFilter === 'EXTRA_EFFORT' && !(r.isExtraEffort || r.statusCode === 'EXTRA_EFFORT')) return false;
+          else if (statusFilter !== 'ALL' && statusFilter !== 'CHECKED_IN' && statusFilter !== 'LATE' && statusFilter !== 'EARLY_BIRD' && statusFilter !== 'EXTRA_EFFORT' && r.statusCode !== statusFilter) return false;
 
           if (searchKw) {
             const hay = `${r.empId} ${r.name} ${r.department} ${r.workType} ${r.branch}`.toLowerCase();
@@ -2300,7 +2908,12 @@
               <td class="text-brand-sub">${locText}</td>
               <td class="tabular-nums font-medium text-brand-ink">${UI.escapeHtml(r.inDisplay)}</td>
               <td class="tabular-nums font-medium text-brand-ink">${UI.escapeHtml(r.outDisplay)}</td>
-              <td>${UI.renderStatusBadge(r.statusLabel)}</td>
+              <td class="whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                  ${UI.renderStatusBadge(r.statusLabel)}
+                  ${!state.isDemoMode ? `<button type="button" data-open-adjust-att="1" data-emp-id="${UI.escapeHtml(r.empId)}" data-emp-name="${UI.escapeHtml(r.name)}" data-date="${UI.escapeHtml(targetIso)}" data-in="${UI.escapeHtml(r.checkInRaw || '')}" data-out="${UI.escapeHtml(r.checkOutRaw || '')}" data-wt="${UI.escapeHtml(r.workType === '—' ? 'Office' : r.workType)}" data-proj="${UI.escapeHtml(r.branch || '')}" class="ms-btn ms-btn-ghost !min-h-[28px] !px-2 text-[11px]">แก้เวลา</button>` : ''}
+                </div>
+              </td>
             </tr>
           `;
         }).join('');
@@ -2343,6 +2956,8 @@
             subtitle: `วันที่: ${c.targetDate || '-'} | เวลา: ${c.targetTime || '-'} (${c.workType || 'Office'})`,
             reason: c.reason || '',
             status: c.status || 'Pending',
+            createdAt: c.createdAt || '',
+            approvedBy: c.approvedBy || '',
             isPending,
             isCancelReq: false,
             sortKey: String(c.createdAt || c.targetDate || c.reqId || '')
@@ -2409,14 +3024,15 @@
           if (state.apprView === 'pending' && !item.isPending) return false;
           if (state.apprType !== 'ALL' && item.category !== state.apprType) return false;
           if (searchKw) {
-            const hay = `${item.empId} ${item.name} ${item.title} ${item.subtitle} ${item.reason} ${item.id}`.toLowerCase();
+            const hay = `${item.empId} ${item.name} ${item.title} ${item.subtitle} ${item.reason} ${item.id} ${item.approvedBy || ''}`.toLowerCase();
             if (!hay.includes(searchKw)) return false;
           }
           return true;
         });
 
-        const visiblePendingKeys = filtered.filter(i => i.isPending).map(i => i.key);
-        updateBulkBarUI(visiblePendingKeys);
+        // Exclude CancelRequested from bulk approve checkboxes!
+        const visibleBulkKeys = filtered.filter(i => i.isPending && !i.isCancelReq).map(i => i.key);
+        updateBulkBarUI(visibleBulkKeys);
 
         if (filtered.length === 0) {
           container.innerHTML = `
@@ -2428,7 +3044,13 @@
           return;
         }
 
-        container.innerHTML = filtered.map(item => {
+        const pageSize = state.apprPageSize || 25;
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        state.apprPage = Math.max(1, Math.min(state.apprPage || 1, totalPages));
+        const startIdx = (state.apprPage - 1) * pageSize;
+        const paged = filtered.slice(startIdx, startIdx + pageSize);
+
+        const listHtml = paged.map(item => {
           const checked = state.selectedApprovalKeys.has(item.key) ? 'checked' : '';
           const typeBadge = item.category === 'LEAVE'
             ? `<span class="ms-badge ms-badge-info">${UI.escapeHtml(item.title)}</span>`
@@ -2440,7 +3062,10 @@
           if (item.isCancelReq) {
             actionControls = `
               <button type="button" data-appr-action="cancel-leave" data-id="${UI.escapeHtml(item.id)}" class="ms-btn ms-btn-primary ms-btn-sm">
-                ${UI.icon('check', 'w-4 h-4')} ยืนยันยกเลิก &amp; คืนวันลา
+                ${UI.icon('check', 'w-4 h-4')} อนุมัติยกเลิก
+              </button>
+              <button type="button" data-appr-action="deny-cancel-leave" data-id="${UI.escapeHtml(item.id)}" data-name="${UI.escapeHtml(item.name)}" class="ms-btn ms-btn-danger ms-btn-sm">
+                ${UI.icon('x', 'w-4 h-4')} ไม่อนุมัติยกเลิก
               </button>
             `;
           } else if (item.isPending) {
@@ -2458,21 +3083,29 @@
             actionControls = UI.renderStatusBadge(item.status);
           }
 
+          const empObj = state.allEmployees.find(x => x.empId === item.empId);
+          const dispName = (empObj && empObj.nickname) ? `${item.name} (${empObj.nickname})` : item.name;
+          const rawMeta = [];
+          if (item.createdAt) rawMeta.push('ส่งเมื่อ: ' + item.createdAt);
+          if (item.approvedBy) rawMeta.push('ผู้ดำเนินการ: ' + item.approvedBy);
+
           return `
             <div class="p-4 rounded-2xl bg-brand-surface border border-brand-divider flex flex-wrap items-start justify-between gap-4">
               <div class="flex items-start gap-3 min-w-0 flex-1">
-                ${state.apprView === 'pending' && item.isPending ? `
+                ${state.apprView === 'pending' && item.isPending && !item.isCancelReq ? `
                   <input type="checkbox" class="appr-row-checkbox w-4 h-4 mt-1 accent-brand-primary rounded flex-shrink-0" data-key="${UI.escapeHtml(item.key)}" ${checked} aria-label="เลือกรายการของ ${UI.escapeHtml(item.name)}">
                 ` : ''}
                 <div class="min-w-0 space-y-1">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-bold text-brand-ink text-sm">${UI.escapeHtml((() => { const e = state.allEmployees.find(x => x.empId === item.empId); return (e && e.nickname) ? `${item.name} (${e.nickname})` : item.name; })())}</span>
+                    <span class="font-bold text-brand-ink text-sm">${UI.escapeHtml(dispName)}</span>
                     <span class="ms-badge ms-badge-neutral font-mono">${UI.escapeHtml(item.empId)}</span>
                     ${typeBadge}
+                    ${item.isCancelReq ? '<span class="ms-badge ms-badge-warning">ขอยกเลิกวันลา</span>' : ''}
                     <span class="text-xs text-brand-muted font-mono">#${UI.escapeHtml(item.id)}</span>
                   </div>
                   <p class="text-xs font-medium text-brand-sub">${UI.escapeHtml(item.subtitle)}</p>
                   ${item.reason ? `<p class="text-xs text-brand-muted">เหตุผล: ${UI.escapeHtml(item.reason)}</p>` : ''}
+                  ${rawMeta.length ? `<p class="text-[11px] text-brand-muted">${UI.escapeHtml(rawMeta.join(' • '))}</p>` : ''}
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
@@ -2481,6 +3114,21 @@
             </div>
           `;
         }).join('');
+
+        const pagerHtml = totalPages > 1 ? `
+          <div class="flex items-center justify-between pt-3 text-xs text-brand-sub">
+            <span>แสดง ${startIdx + 1}-${Math.min(startIdx + pageSize, filtered.length)} จาก ${filtered.length} รายการ</span>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-appr-prev" class="ms-btn ms-btn-secondary ms-btn-sm" ${state.apprPage <= 1 ? 'disabled' : ''}>ก่อนหน้า</button>
+              <span class="font-semibold tabular-nums">หน้า ${state.apprPage} / ${totalPages}</span>
+              <button type="button" id="btn-appr-next" class="ms-btn ms-btn-secondary ms-btn-sm" ${state.apprPage >= totalPages ? 'disabled' : ''}>ถัดไป</button>
+            </div>
+          </div>
+        ` : '';
+
+        container.innerHTML = listHtml + pagerHtml;
+        document.getElementById('btn-appr-prev')?.addEventListener('click', () => { state.apprPage = Math.max(1, state.apprPage - 1); renderApprovalsSection(); });
+        document.getElementById('btn-appr-next')?.addEventListener('click', () => { state.apprPage = Math.min(totalPages, state.apprPage + 1); renderApprovalsSection(); });
       }
 
       async function updateLeaveStatus(leaveId, newStatus, rejectReason, triggerBtn) {
@@ -2544,8 +3192,15 @@
       }
 
       async function handleBulkApprove() {
-        const keys = Array.from(state.selectedApprovalKeys);
-        if (keys.length === 0) return;
+        const allItems = buildUnifiedApprovalItems();
+        const keys = Array.from(state.selectedApprovalKeys).filter(k => {
+          const item = allItems.find(x => x.key === k);
+          return item && item.isPending && !item.isCancelReq;
+        });
+        if (keys.length === 0) {
+          UI.showToast('ไม่มีรายการที่สามารถอนุมัติพร้อมกันได้ (คำขอยกเลิกวันลาต้องพิจารณาทีละรายการ)', 'warning');
+          return;
+        }
 
         const ok = await UI.openConfirmModal({
           title: 'ยืนยันอนุมัติหลายรายการพร้อมกัน',
@@ -2563,11 +3218,10 @@
         try {
           for (let i = 0; i < keys.length; i++) {
             const [kind, id] = keys[i].split(':');
-            const item = buildUnifiedApprovalItems().find(x => x.key === keys[i]);
             if (btn) btn.querySelector('span:last-child').textContent = `กำลังอนุมัติ (${i + 1}/${keys.length})...`;
             try {
               const payload = kind === 'LEAVE'
-                ? { action: 'updateLeaveStatus', leaveId: id, status: item && item.isCancelReq ? 'Cancelled' : 'Approved', rejectReason: '' }
+                ? { action: 'updateLeaveStatus', leaveId: id, status: 'Approved', rejectReason: '' }
                 : { action: 'updateCorrectionStatus', reqId: id, status: 'Approved', rejectReason: '' };
               const res = await adminApiPost(payload);
               if (res && res.status === 'success') successCount++;
@@ -2638,53 +3292,133 @@
         return { code: 'NORMAL', label: 'ปกติ' };
       }
 
+      async function fetchServerAttendanceLogs(pageOpt) {
+        if (pageOpt) state.logsPage = pageOpt;
+        const tbody = document.getElementById('admin-logs-tbody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-brand-muted">กำลังดึงข้อมูลประวัติลงเวลา…</td></tr>';
+
+        const searchKw = (document.getElementById('logs-search-input')?.value || '').trim();
+        const startDate = document.getElementById('logs-start-date')?.value || '';
+        const endDate = document.getElementById('logs-end-date')?.value || '';
+        const department = document.getElementById('logs-dept-filter')?.value || '';
+        const wtVal = document.getElementById('logs-worktype-filter')?.value || 'ALL';
+        const stVal = document.getElementById('logs-status-filter')?.value || 'ALL';
+        const pageSize = Number(document.getElementById('logs-page-size')?.value || state.logsPageSize || 25);
+        state.logsPageSize = pageSize;
+
+        try {
+          const data = await adminApiGet({
+            action: 'getAttendanceLogs',
+            startDate, endDate, department,
+            workType: wtVal === 'ALL' ? '' : wtVal,
+            status: stVal === 'ALL' ? '' : stVal,
+            search: searchKw,
+            page: state.logsPage,
+            pageSize
+          });
+          if (data && data.status === 'success') {
+            state.serverLogs = data.logs || [];
+            state.serverLogsMeta = {
+              total: Number(data.total || 0),
+              page: Number(data.page || 1),
+              totalPages: Number(data.totalPages || 1),
+              pageSize: Number(data.pageSize || pageSize),
+              startDate: data.startDate,
+              endDate: data.endDate
+            };
+            state.logsPage = state.serverLogsMeta.page;
+            renderLogsSection();
+          } else {
+            if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-rose-700">${UI.escapeHtml((data && data.message) || 'โหลดข้อมูลไม่สำเร็จ')}</td></tr>`;
+          }
+        } catch (err) {
+          if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-rose-700">เกิดข้อผิดพลาด: ${UI.escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      async function exportAllAttendanceLogsExcel() {
+        const btn = document.getElementById('btn-logs-export-all');
+        if (btn) UI.setButtonLoading(btn, true, 'กำลังดึงทั้งหมด…');
+        try {
+          const searchKw = (document.getElementById('logs-search-input')?.value || '').trim();
+          const startDate = document.getElementById('logs-start-date')?.value || '';
+          const endDate = document.getElementById('logs-end-date')?.value || '';
+          const department = document.getElementById('logs-dept-filter')?.value || '';
+          const wtVal = document.getElementById('logs-worktype-filter')?.value || 'ALL';
+          const stVal = document.getElementById('logs-status-filter')?.value || 'ALL';
+          const [data, XLSX] = await Promise.all([
+            adminApiGet({
+              action: 'getAttendanceLogs',
+              startDate, endDate, department,
+              workType: wtVal === 'ALL' ? '' : wtVal,
+              status: stVal === 'ALL' ? '' : stVal,
+              search: searchKw,
+              exportAll: 'true'
+            }),
+            ensureXlsxLoaded()
+          ]);
+          const rows = (data && data.logs) || [];
+          if (rows.length === 0) {
+            UI.showToast('ไม่มีข้อมูลสำหรับส่งออก Excel', 'warning');
+            return;
+          }
+          const sheetRows = rows.map(l => ({
+            'วันที่': l.businessDate,
+            'รหัสพนักงาน': l.empId,
+            'ชื่อ-นามสกุล': l.displayName || l.name,
+            'แผนก': l.department || '-',
+            'รูปแบบ': l.workType || 'Office',
+            'สาขา/โครงการ': l.projectName || '',
+            'เข้างาน': l.checkIn || '',
+            'ออกงาน': l.checkOut || '',
+            'สถานะ': l.status || '',
+            'สาย (นาที)': Number(l.lateMinutes || 0),
+            'Early Bird': l.isEarlyBird ? 'Yes' : '',
+            'Extra Effort': l.isExtraEffort ? 'Yes' : '',
+            'หมายเหตุ': l.locationNote || ''
+          }));
+          const wb = XLSX.utils.book_new();
+          const ws = XLSX.utils.json_to_sheet(sheetRows);
+          XLSX.utils.book_append_sheet(wb, ws, 'Attendance_Logs');
+          XLSX.writeFile(wb, `MESATI_Attendance_Logs_${data.startDate || 'all'}_${data.endDate || 'all'}.xlsx`);
+          UI.showToast(`ส่งออก Excel สำเร็จ (${rows.length} รายการ)`, 'success');
+        } catch (err) {
+          UI.showToast('ส่งออก Excel ไม่สำเร็จ: ' + err.message, 'error');
+        } finally {
+          if (btn) UI.setButtonLoading(btn, false);
+        }
+      }
+
       function renderLogsSection() {
         renderLateListToday();
 
-        const searchKw = (document.getElementById('logs-search-input')?.value || '').trim().toLowerCase();
-        const startIso = document.getElementById('logs-start-date')?.value || '';
-        const endIso = document.getElementById('logs-end-date')?.value || '';
-        const workTypeFilter = document.getElementById('logs-worktype-filter')?.value || 'ALL';
-        const statusFilter = document.getElementById('logs-status-filter')?.value || 'ALL';
-
-        state.filteredLogs = state.allLogs.filter(log => {
-          const logIso = ddMmYyyyToIso(log.date);
-          if (startIso && logIso && logIso < startIso) return false;
-          if (endIso && logIso && logIso > endIso) return false;
-          if (workTypeFilter !== 'ALL' && (log.workType || 'Office') !== workTypeFilter) return false;
-          if (statusFilter !== 'ALL' && getLogStatusMeta(log).code !== statusFilter) return false;
-          if (searchKw) {
-            const hay = `${log.empId} ${log.name} ${log.branch} ${log.workType} ${log.date}`.toLowerCase();
-            if (!hay.includes(searchKw)) return false;
-          }
-          return true;
-        });
-
-        const total = state.filteredLogs.length;
-        const totalPages = Math.max(1, Math.ceil(total / state.logsPageSize));
-        if (state.logsPage > totalPages) state.logsPage = totalPages;
-        if (state.logsPage < 1) state.logsPage = 1;
-
-        const startIdx = (state.logsPage - 1) * state.logsPageSize;
-        const pageSlice = state.filteredLogs.slice(startIdx, startIdx + state.logsPageSize);
-
-        const captionEl = document.getElementById('logs-total-caption');
-        if (captionEl) captionEl.textContent = `พบทั้งหมด ${total.toLocaleString('th-TH')} รายการ จากข้อมูลในระบบ ${state.allLogs.length.toLocaleString('th-TH')} รายการ`;
-
-        const pageInfo = document.getElementById('logs-page-info');
-        if (pageInfo) {
-          pageInfo.textContent = total === 0
-            ? '0 รายการ'
-            : `แสดง ${startIdx + 1}–${Math.min(startIdx + pageSlice.length, total)} จาก ${total}`;
+        // Populate department filter options cleanly
+        const deptSel = document.getElementById('logs-dept-filter');
+        if (deptSel && deptSel.options.length <= 1 && state.allEmployees.length > 0) {
+          const depts = Array.from(new Set(state.allEmployees.map(e => e.department).filter(Boolean))).sort();
+          deptSel.innerHTML = '<option value="">ทุกแผนก</option>' + depts.map(d => `<option value="${UI.escapeHtml(d)}">${UI.escapeHtml(d)}</option>`).join('');
         }
 
+        const meta = state.serverLogsMeta || { total: 0, page: 1, totalPages: 1, pageSize: 25 };
+        const pageSlice = state.serverLogs || [];
+        const total = Number(meta.total || pageSlice.length);
+        const totalPages = Math.max(1, Number(meta.totalPages || 1));
+        const curPage = Math.max(1, Number(meta.page || 1));
+        const startIdx = (curPage - 1) * Number(meta.pageSize || 25);
+
+        const captionEl = document.getElementById('logs-total-caption');
+        if (captionEl) captionEl.textContent = `พบทั้งหมด ${total.toLocaleString('th-TH')} รายการ (ดึงจากฐานข้อมูลรายเดือนไม่จำกัด 200 แถว)`;
+
+        const pageInfo = document.getElementById('logs-page-info');
+        if (pageInfo) pageInfo.textContent = total === 0 ? '0 รายการ' : `แสดง ${startIdx + 1}–${Math.min(startIdx + pageSlice.length, total)} จาก ${total}`;
+
         const pageInd = document.getElementById('logs-page-indicator');
-        if (pageInd) pageInd.textContent = `หน้า ${state.logsPage} / ${totalPages}`;
+        if (pageInd) pageInd.textContent = `หน้า ${curPage} / ${totalPages}`;
 
         const btnPrev = document.getElementById('btn-logs-prev');
         const btnNext = document.getElementById('btn-logs-next');
-        if (btnPrev) btnPrev.disabled = state.logsPage <= 1;
-        if (btnNext) btnNext.disabled = state.logsPage >= totalPages;
+        if (btnPrev) btnPrev.disabled = curPage <= 1;
+        if (btnNext) btnNext.disabled = curPage >= totalPages;
 
         const tbody = document.getElementById('admin-logs-tbody');
         if (!tbody) return;
@@ -2694,26 +3428,29 @@
         }
 
         tbody.innerHTML = pageSlice.map(log => {
-          const meta = getLogStatusMeta(log);
-          const hasGps = log.gps && log.gps !== '-';
-          // Unified status color: Check-in = success, Check-out = info/neutral (NEVER danger red!)
-          const typeBadge = log.type === 'เข้างาน'
-            ? `<span class="ms-badge ms-badge-success">${UI.escapeHtml(log.type)}</span>`
-            : `<span class="ms-badge ms-badge-info">${UI.escapeHtml(log.type || 'ออกงาน')}</span>`;
-
+          const isLeave = log.status === 'Leave' || log.workType === 'Leave';
+          let badgeHtml = UI.renderStatusBadge(log.status || 'Normal');
+          if (!isLeave && log.lateMinutes > 0) badgeHtml = `<span class="ms-badge ms-badge-danger">สาย ${log.lateMinutes} น.</span>`;
+          else if (!isLeave && log.isEarlyBird) badgeHtml = `<span class="ms-badge ms-badge-brand">Early Bird</span>`;
+          else if (!isLeave && log.isExtraEffort) badgeHtml = `<span class="ms-badge ms-badge-info">Extra Effort</span>`;
+          const timePair = isLeave ? '<span class="text-brand-muted">—</span>' : `${log.checkIn ? log.checkIn.slice(0, 5) : '--:--'} → ${log.checkOut ? log.checkOut.slice(0, 5) : '--:--'}`;
           return `
             <tr>
-              <td class="tabular-nums text-brand-sub whitespace-nowrap">${UI.escapeHtml(log.date)} <strong class="text-brand-ink">${UI.escapeHtml(log.time)}</strong></td>
+              <td class="tabular-nums text-brand-sub whitespace-nowrap">${UI.escapeHtml(UI.formatThaiDate(log.businessDate))}</td>
               <td class="font-mono text-brand-sub">${UI.escapeHtml(log.empId)}</td>
-              <td class="font-medium text-brand-ink">${UI.escapeHtml(log.name)}</td>
-              <td>${typeBadge}</td>
-              <td class="text-brand-sub">${UI.escapeHtml(log.workType || 'Office')} <span class="text-brand-muted">(${UI.escapeHtml(log.branch || '-')})</span></td>
               <td>
-                ${hasGps
-                  ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(log.gps)}" target="_blank" rel="noopener noreferrer" class="text-brand-ink hover:text-amber-800 underline decoration-brand-primary decoration-2 underline-offset-2 font-medium inline-flex items-center gap-1">${UI.icon('map-pin', 'w-3.5 h-3.5 text-amber-700')} แผนที่</a>`
-                  : '<span class="text-brand-muted">—</span>'}
+                <div class="font-medium text-brand-ink">${UI.escapeHtml(log.displayName || log.name)}</div>
+                <div class="text-[11px] text-brand-muted">${UI.escapeHtml(log.department || '-')}</div>
               </td>
-              <td>${UI.renderStatusBadge(meta.label)}</td>
+              <td class="text-brand-sub">
+                <span class="ms-badge ms-badge-neutral">${UI.escapeHtml(log.workType || 'Office')}</span>
+                ${log.projectName && log.projectName !== log.workType ? `<div class="text-[11px] text-brand-muted mt-0.5 truncate max-w-[160px]">${UI.escapeHtml(log.projectName)}</div>` : ''}
+              </td>
+              <td class="tabular-nums font-semibold text-brand-ink whitespace-nowrap">${timePair}</td>
+              <td>${badgeHtml}</td>
+              <td class="text-right whitespace-nowrap">
+                <button type="button" data-open-adjust-att="1" data-emp-id="${UI.escapeHtml(log.empId)}" data-emp-name="${UI.escapeHtml(log.displayName || log.name)}" data-date="${UI.escapeHtml(log.businessDate)}" data-in="${UI.escapeHtml(log.checkIn || '')}" data-out="${UI.escapeHtml(log.checkOut || '')}" data-wt="${UI.escapeHtml(log.workType || 'Office')}" data-proj="${UI.escapeHtml(log.projectName || '')}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[30px] !px-2.5 !text-xs">ปรับแก้</button>
+              </td>
             </tr>
           `;
         }).join('');
@@ -2799,79 +3536,114 @@
         });
       }
 
+      async function fetchServerMonthlyReport() {
+        const { startIso, endIso } = getActiveReportRange();
+        const deptFilter = document.getElementById('rep-filter-dept')?.value || 'ALL';
+        try {
+          const data = await adminApiGet({
+            action: 'getMonthlyReport',
+            startDate: startIso,
+            endDate: endIso,
+            department: deptFilter === 'ALL' ? '' : deptFilter
+          });
+          if (data && data.status === 'success') {
+            state.monthlyApiData = data;
+            buildReportTable();
+            renderEmployeeMonthlyReportCard();
+          }
+        } catch (err) {
+          console.warn('fetchServerMonthlyReport error:', err);
+          buildReportTable();
+        }
+      }
+
       function buildReportTable() {
         const empFilter = document.getElementById('rep-filter-emp')?.value || 'ALL';
         const deptFilter = document.getElementById('rep-filter-dept')?.value || 'ALL';
         const { startIso, endIso } = getActiveReportRange();
         const todayIso = getTodayIso();
 
-        const scheduledDays = countScheduledWeekdaysInRange(startIso, endIso);
+        const apiMatch = state.monthlyApiData && state.monthlyApiData.startDate === startIso && state.monthlyApiData.endDate === endIso;
+        const scheduledDays = apiMatch ? Number(state.monthlyApiData.workingDaysInRange || 0) : countScheduledWeekdaysInRange(startIso, endIso);
         const rangeCaption = document.getElementById('report-range-caption');
         if (rangeCaption && startIso && endIso) {
           rangeCaption.textContent = `ช่วงวันที่ ${UI.formatThaiDate(startIso)} – ${UI.formatThaiDate(endIso)} (วันทำงานตามตาราง ${scheduledDays} วัน) | คลิกที่แถวเพื่อดูรายละเอียดรายบุคคล`;
         }
 
-        const filteredEmps = state.allEmployees.filter(e => {
-          if (empFilter !== 'ALL' && e.empId !== empFilter) return false;
-          if (deptFilter !== 'ALL' && (e.department || 'General') !== deptFilter) return false;
-          return true;
-        });
-
-        const rangeLogs = filterLogsByRange(state.allLogs, startIso, endIso);
-        const rangeLeaves = filterLeavesByRange(state.allLeaves, startIso, endIso);
-
-        state.currentReportRows = filteredEmps.map(emp => {
-          const empLogs = rangeLogs.filter(l => l.empId === emp.empId);
-          const checkins = empLogs.filter(l => l.type === 'เข้างาน');
-          const checkouts = empLogs.filter(l => l.type === 'ออกงาน');
-
-          const uniqueIsos = new Set(empLogs.map(l => ddMmYyyyToIso(l.date)).filter(Boolean));
-          const checkinIsos = new Set(checkins.map(l => ddMmYyyyToIso(l.date)).filter(Boolean));
-          const checkoutIsos = new Set(checkouts.map(l => ddMmYyyyToIso(l.date)).filter(Boolean));
-
-          let missingInCount = 0;
-          let missingOutCount = 0;
-          uniqueIsos.forEach(dIso => {
-            if (checkoutIsos.has(dIso) && !checkinIsos.has(dIso)) missingInCount++;
-            if (checkinIsos.has(dIso) && !checkoutIsos.has(dIso) && dIso < todayIso) missingOutCount++;
-          });
-
-          const officeCount = checkins.filter(l => (l.workType || 'Office') === 'Office').length;
-          const onLocCount = checkins.filter(l => (l.workType === 'OnLocation' || l.workType === 'On Location')).length;
-          const wfhCount = checkins.filter(l => l.workType === 'WFH').length;
-
-          const earlyBirdCount = checkins.filter(l => l.time < EARLY_BIRD_UNTIL).length;
-          const lateCheckins = checkins.filter(l => l.time > GRACE_UNTIL);
-          const lateCount = lateCheckins.length;
-          const lateMinutes = lateCheckins.reduce((sum, l) => sum + calcLateMinutesFrom10AM(l.time), 0);
-          const extraEffortCount = checkouts.filter(l => l.time >= EXTRA_EFFORT_FROM || l.time < '03:00:00').length;
-
-          const empLeaves = rangeLeaves.filter(lv => lv.empId === emp.empId && (lv.status === 'Approved' || lv.status === 'อนุมัติ'));
-          const sickDays = empLeaves.filter(lv => lv.leaveType === 'ลาป่วย').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0);
-          const personalDays = empLeaves.filter(lv => lv.leaveType === 'ลากิจ').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0);
-          const annualDays = empLeaves.filter(lv => lv.leaveType === 'ลาพักร้อน').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0);
-
-          return {
-            empId: emp.empId,
-            name: emp.nickname ? `${emp.name || '-'} (${emp.nickname})` : (emp.name || '-'),
-            department: emp.department || 'General',
-            role: emp.role || 'Staff',
+        if (apiMatch && Array.isArray(state.monthlyApiData.rows)) {
+          state.currentReportRows = state.monthlyApiData.rows.filter(r => {
+            if (empFilter !== 'ALL' && r.empId !== empFilter) return false;
+            if (deptFilter !== 'ALL' && (r.department || 'General') !== deptFilter) return false;
+            return true;
+          }).map(r => ({
+            empId: r.empId,
+            name: r.displayName || r.name,
+            department: r.department || 'General',
+            role: r.role || 'Employee',
             scheduledDays,
-            workDays: uniqueIsos.size,
-            officeCount,
-            onLocCount,
-            wfhCount,
-            earlyBirdCount,
-            lateCount,
-            lateMinutes,
-            extraEffortCount,
-            missingInCount,
-            missingOutCount,
-            sickDays,
-            personalDays,
-            annualDays
-          };
-        });
+            workDays: Number(r.workDays || 0),
+            officeCount: Number(r.officeDays || 0),
+            onLocCount: Number(r.onLocationDays || 0),
+            wfhCount: Number(r.wfhDays || 0),
+            earlyBirdCount: Number(r.earlyBirdCount || 0),
+            lateCount: Number(r.lateCount || 0),
+            lateMinutes: Number(r.lateMinutes || 0),
+            extraEffortCount: Number(r.extraEffortCount || 0),
+            missingInCount: Number(r.missingInCount || 0),
+            missingOutCount: Number(r.missingOutCount || 0),
+            sickDays: Number(r.leaveSick || 0),
+            personalDays: Number(r.leavePersonal || 0),
+            annualDays: Number(r.leaveAnnual || 0),
+            balPersonal: r.balPersonal,
+            balSick: r.balSick,
+            balAnnual: r.balAnnual,
+            basePersonal: r.basePersonal,
+            baseSick: r.baseSick,
+            baseAnnual: r.baseAnnual,
+            tenureLabel: r.tenureLabel || ''
+          }));
+        } else {
+          const filteredEmps = state.allEmployees.filter(e => {
+            if (empFilter !== 'ALL' && e.empId !== empFilter) return false;
+            if (deptFilter !== 'ALL' && (e.department || 'General') !== deptFilter) return false;
+            return true;
+          });
+          const rangeLogs = filterLogsByRange(state.allLogs, startIso, endIso);
+          const rangeLeaves = filterLeavesByRange(state.allLeaves, startIso, endIso);
+          state.currentReportRows = filteredEmps.map(emp => {
+            const empLogs = rangeLogs.filter(l => l.empId === emp.empId);
+            const checkins = empLogs.filter(l => l.type === 'เข้างาน');
+            const checkouts = empLogs.filter(l => l.type === 'ออกงาน');
+            const uniqueIsos = new Set(empLogs.map(l => ddMmYyyyToIso(l.date)).filter(Boolean));
+            const checkinIsos = new Set(checkins.map(l => ddMmYyyyToIso(l.date)).filter(Boolean));
+            const checkoutIsos = new Set(checkouts.map(l => ddMmYyyyToIso(l.date)).filter(Boolean));
+            let missingInCount = 0, missingOutCount = 0;
+            uniqueIsos.forEach(dIso => {
+              if (checkoutIsos.has(dIso) && !checkinIsos.has(dIso)) missingInCount++;
+              if (checkinIsos.has(dIso) && !checkoutIsos.has(dIso) && dIso < todayIso) missingOutCount++;
+            });
+            const empLeaves = rangeLeaves.filter(lv => lv.empId === emp.empId && (lv.status === 'Approved' || lv.status === 'อนุมัติ'));
+            return {
+              empId: emp.empId,
+              name: emp.nickname ? `${emp.name || '-'} (${emp.nickname})` : (emp.name || '-'),
+              department: emp.department || 'General',
+              role: emp.role || 'Staff',
+              scheduledDays,
+              workDays: uniqueIsos.size,
+              officeCount: checkins.filter(l => (l.workType || 'Office') === 'Office').length,
+              onLocCount: checkins.filter(l => (l.workType === 'OnLocation' || l.workType === 'On Location')).length,
+              wfhCount: checkins.filter(l => l.workType === 'WFH').length,
+              earlyBirdCount: checkins.filter(l => l.time < EARLY_BIRD_UNTIL).length,
+              lateCount: checkins.filter(l => l.time > GRACE_UNTIL).length,
+              lateMinutes: checkins.filter(l => l.time > GRACE_UNTIL).reduce((s, l) => s + calcLateMinutesFrom10AM(l.time), 0),
+              extraEffortCount: checkouts.filter(l => l.time >= EXTRA_EFFORT_FROM || l.time < '03:00:00').length,
+              missingInCount, missingOutCount,
+              sickDays: empLeaves.filter(lv => lv.leaveType === 'ลาป่วย').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0),
+              personalDays: empLeaves.filter(lv => lv.leaveType === 'ลากิจ').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0),
+              annualDays: empLeaves.filter(lv => lv.leaveType === 'ลาพักร้อน').reduce((s, lv) => s + countLeaveUsedDays(lv.startDate, lv.endDate, lv.reason), 0)
+            };
+          });
+        }
 
         const tbody = document.getElementById('report-summary-tbody');
         if (!tbody) return;
@@ -3293,12 +4065,14 @@
           setVal('emp-name-input', emp.name || '');
           setVal('emp-nickname-input', emp.nickname || '');
           setVal('emp-dept-input', emp.department || '');
-          setVal('emp-role-input', emp.role || 'Staff');
+          setVal('emp-role-input', emp.role || 'Employee');
           setVal('emp-startdate-input', emp.startDate || '');
+          setVal('emp-status-input', emp.empStatus || 'Active');
           setVal('emp-pin-input', '');
           const pinEl = document.getElementById('emp-pin-input');
           if (pinEl) pinEl.placeholder = 'เว้นว่างหากไม่เปลี่ยน PIN';
           setVal('emp-salary-input', emp.baseSalary ?? 0);
+          setVal('emp-allowance-input', emp.allowance ?? 0);
           if (title) title.textContent = `แก้ไขข้อมูลพนักงาน: ${emp.empId}`;
           if (saveBtnText) saveBtnText.textContent = 'อัปเดตข้อมูลพนักงาน';
         } else {
@@ -3307,12 +4081,14 @@
           setVal('emp-name-input', '');
           setVal('emp-nickname-input', '');
           setVal('emp-dept-input', '');
-          setVal('emp-role-input', 'Staff');
+          setVal('emp-role-input', 'Employee');
           setVal('emp-startdate-input', '');
+          setVal('emp-status-input', 'Active');
           setVal('emp-pin-input', '');
           const pinEl = document.getElementById('emp-pin-input');
           if (pinEl) pinEl.placeholder = 'เช่น 1234 (ค่าเริ่มต้น)';
           setVal('emp-salary-input', '');
+          setVal('emp-allowance-input', '0');
           if (title) title.textContent = 'เพิ่มพนักงานใหม่เข้าระบบ';
           if (saveBtnText) saveBtnText.textContent = 'บันทึกข้อมูลพนักงาน';
         }
@@ -3363,12 +4139,13 @@
         const name = (document.getElementById('emp-name-input')?.value || '').trim();
         const nickname = (document.getElementById('emp-nickname-input')?.value || '').trim();
         const department = (document.getElementById('emp-dept-input')?.value || '').trim() || 'Creative';
-        const role = document.getElementById('emp-role-input')?.value || 'Staff';
+        const role = document.getElementById('emp-role-input')?.value || 'Employee';
+        const empStatus = document.getElementById('emp-status-input')?.value || 'Active';
         const startDate = document.getElementById('emp-startdate-input')?.value || '';
         const pinVal = (document.getElementById('emp-pin-input')?.value || '').trim();
         const baseSalary = Number(document.getElementById('emp-salary-input')?.value || 0);
-        const existingEmp = originalEmpId ? state.allEmployees.find(e => e.empId === originalEmpId) : null;
-        const allowance = existingEmp ? Number(existingEmp.allowance || 0) : 0;
+        const allowInputEl = document.getElementById('emp-allowance-input');
+        const allowance = allowInputEl && allowInputEl.value !== '' ? Number(allowInputEl.value) : 0;
 
         if (!empId || !name) {
           if (UI && UI.haptic) UI.haptic('error');
@@ -3392,6 +4169,7 @@
             nickname,
             department,
             role,
+            status: empStatus,
             startDate,
             baseSalary,
             allowance
@@ -3468,12 +4246,30 @@
       }
 
       function filterEmployeeTable() {
+        const deptSel = document.getElementById('emp-dept-filter');
+        if (deptSel && state.allEmployees.length > 0) {
+          const prev = deptSel.value || 'ALL';
+          const depts = Array.from(new Set(state.allEmployees.map(e => e.department).filter(Boolean))).sort();
+          if (deptSel.options.length <= 1) {
+            deptSel.innerHTML = '<option value="ALL">ทุกแผนก</option>' + depts.map(d => `<option value="${UI.escapeHtml(d)}">${UI.escapeHtml(d)}</option>`).join('');
+            deptSel.value = prev;
+          }
+        }
         const kw = (document.getElementById('emp-search-input')?.value || '').trim().toLowerCase();
         const roleFilter = document.getElementById('emp-role-filter')?.value || 'ALL';
+        const deptFilter = document.getElementById('emp-dept-filter')?.value || 'ALL';
+        const statusFilter = document.getElementById('emp-status-filter')?.value || 'ALL';
         const filtered = state.allEmployees.filter(emp => {
-          if (roleFilter !== 'ALL' && (emp.role || 'Staff') !== roleFilter) return false;
+          const rVal = emp.role || 'Employee';
+          if (roleFilter !== 'ALL') {
+            if (roleFilter === 'Staff' && rVal !== 'Staff' && rVal !== 'Employee') return false;
+            else if (roleFilter !== 'Staff' && rVal !== roleFilter) return false;
+          }
+          if (deptFilter !== 'ALL' && (emp.department || '') !== deptFilter) return false;
+          const stVal = emp.empStatus || 'Active';
+          if (statusFilter !== 'ALL' && stVal !== statusFilter) return false;
           if (kw) {
-            const hay = `${emp.empId} ${emp.name} ${emp.nickname || ''} ${emp.department || ''} ${emp.role || ''}`.toLowerCase();
+            const hay = `${emp.empId} ${emp.name} ${emp.nickname || ''} ${emp.department || ''} ${rVal} ${stVal}`.toLowerCase();
             if (!hay.includes(kw)) return false;
           }
           return true;
@@ -3493,11 +4289,19 @@
         }
 
         const reqMonths = Number((allLeaveRulesCache && allLeaveRulesCache.annualMinMonths) ?? 12);
+        const isSuper = state.roleTier === 'SUPER_ADMIN';
 
         tbody.innerHTML = employees.map(emp => {
-          const salaryText = UI.formatCurrency(emp.baseSalary ?? 18000, { decimals: 0 });
-          const isAdmin = String(emp.role || '').toLowerCase().includes('admin');
+          const salaryText = UI.formatCurrency(emp.baseSalary ?? 0, { decimals: 0 });
+          const rLower = String(emp.role || '').toLowerCase();
+          const isAdmin = rLower.includes('admin') || rLower === 'hr';
           const displayName = emp.nickname ? `${emp.name} (${emp.nickname})` : emp.name;
+          const empSt = emp.empStatus || 'Active';
+          const statusBadge = empSt === 'Resigned'
+            ? '<span class="ms-badge ms-badge-danger ml-1">ลาออก</span>'
+            : empSt === 'Inactive'
+              ? '<span class="ms-badge ms-badge-warning ml-1">ระงับ</span>'
+              : '';
           const tenureLabel = (emp.tenure && emp.tenure.label)
             ? emp.tenure.label
             : (emp.startDate ? emp.startDate : 'ยังไม่ระบุวันเริ่มงาน');
@@ -3510,12 +4314,12 @@
               : `<span class="ms-badge ms-badge-warning">ยังไม่ครบ ${UI.escapeHtml(String(reqMonths))} เดือน</span>`);
 
           return `
-            <tr>
+            <tr class="${empSt !== 'Active' ? 'opacity-70' : ''}">
               <td class="font-mono font-bold text-brand-ink">${UI.escapeHtml(emp.empId)}</td>
-              <td class="font-medium text-brand-ink">${UI.escapeHtml(displayName)}</td>
+              <td class="font-medium text-brand-ink">${UI.escapeHtml(displayName)}${statusBadge}</td>
               <td class="text-brand-sub">${UI.escapeHtml(emp.department || 'General')}</td>
               <td>
-                <span class="ms-badge ${isAdmin ? 'ms-badge-info' : 'ms-badge-neutral'}">${UI.escapeHtml(emp.role || 'Staff')}</span>
+                <span class="ms-badge ${isAdmin ? 'ms-badge-info' : 'ms-badge-neutral'}">${UI.escapeHtml(emp.role || 'Employee')}</span>
               </td>
               <td>
                 <div class="text-xs font-semibold text-brand-ink">${UI.escapeHtml(tenureLabel)}</div>
@@ -3528,18 +4332,26 @@
                   : '<span class="ms-badge ms-badge-neutral">รอผูก LINE</span>'}
               </td>
               <td class="text-right whitespace-nowrap">
-                <div class="inline-flex items-center gap-1.5">
-                  <button type="button" data-emp-action="edit" data-emp-id="${UI.escapeHtml(emp.empId)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[34px] !px-2.5 !text-xs">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-emp-action="edit" data-emp-id="${UI.escapeHtml(emp.empId)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[32px] !px-2 !text-xs">
                     ${UI.icon('edit', 'w-3.5 h-3.5')} แก้ไข
                   </button>
+                  <button type="button" data-emp-action="adjust-bal" data-emp-id="${UI.escapeHtml(emp.empId)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[32px] !px-2 !text-xs" title="ปรับวันลาคงเหลือ">
+                    วันลา
+                  </button>
+                  <button type="button" data-emp-action="reset-pin" data-emp-id="${UI.escapeHtml(emp.empId)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[32px] !px-2 !text-xs" title="รีเซ็ต PIN ดูสลิป">
+                    PIN
+                  </button>
                   ${emp.bound ? `
-                    <button type="button" data-emp-action="unbind" data-emp-id="${UI.escapeHtml(emp.empId)}" data-emp-name="${UI.escapeHtml(emp.name)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[34px] !px-2.5 !text-xs">
-                      ${UI.icon('refresh', 'w-3.5 h-3.5')} รีเซ็ต LINE
+                    <button type="button" data-emp-action="unbind" data-emp-id="${UI.escapeHtml(emp.empId)}" data-emp-name="${UI.escapeHtml(emp.name)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[32px] !px-2 !text-xs" title="รีเซ็ตการผูกบัญชี LINE">
+                      ${UI.icon('refresh', 'w-3.5 h-3.5')}
                     </button>
                   ` : ''}
-                  <button type="button" data-emp-action="delete" data-emp-id="${UI.escapeHtml(emp.empId)}" data-emp-name="${UI.escapeHtml(emp.name)}" class="ms-btn ms-btn-danger ms-btn-sm !min-h-[34px] !px-2.5 !text-xs">
-                    ${UI.icon('trash', 'w-3.5 h-3.5')} ลบ
-                  </button>
+                  ${isSuper ? `
+                    <button type="button" data-emp-action="delete" data-emp-id="${UI.escapeHtml(emp.empId)}" data-emp-name="${UI.escapeHtml(emp.name)}" class="ms-btn ms-btn-danger ms-btn-sm !min-h-[32px] !px-2 !text-xs" title="ลบพนักงาน">
+                      ${UI.icon('trash', 'w-3.5 h-3.5')}
+                    </button>
+                  ` : ''}
                 </div>
               </td>
             </tr>
@@ -3951,7 +4763,7 @@
         if (leaderEl) leaderEl.value = '';
         if (titleEl) titleEl.textContent = 'สร้างตารางออกกองถ่ายใหม่ (On Location)';
         if (resetBtn) resetBtn.classList.add('hidden');
-        if (saveLabel) saveLabel.textContent = 'บันทึก';
+        if (saveLabel) saveLabel.textContent = 'บันทึกตารางออกกอง';
       }
 
       function editProject(projectId) {
@@ -4116,6 +4928,23 @@
             if (personalQ) personalQ.value = data.leaveRules.personalQuota ?? 5;
             if (sickQ) sickQ.value = data.leaveRules.sickQuota ?? 30;
           }
+          if (data.roleTier) {
+            applyRoleTierUI(data.roleTier);
+          }
+          // Populate Security & System settings flags
+          const wfhCb = document.getElementById('sec-wfh-require-approval');
+          if (wfhCb) wfhCb.checked = data.wfhRequireApproval !== false;
+          const strictCb = document.getElementById('sec-strict-liff-token');
+          if (strictCb) strictCb.checked = Boolean(data.strictLiffToken);
+          const advIn = document.getElementById('sec-annual-advance-days');
+          if (advIn && data.leaveRules && data.leaveRules.annualMinAdvanceDays !== undefined) {
+            advIn.value = data.leaveRules.annualMinAdvanceDays;
+          }
+          const whFlag = document.getElementById('sec-webhook-flag');
+          if (whFlag) whFlag.textContent = data.webhookSecretConfigured ? '(ตั้งค่าแล้ว)' : '(ยังไม่ตั้งค่า)';
+          const kkFlag = document.getElementById('sec-kiosk-flag');
+          if (kkFlag) kkFlag.textContent = data.kioskApiKeyConfigured ? '(ตั้งค่าแล้ว)' : '(ยังไม่ตั้งค่า)';
+
           state.lastSyncedAt = new Date();
 
           const syncedLabel = document.getElementById('last-synced-label');
@@ -4129,13 +4958,19 @@
           renderHolidaysTable(state.allHolidays);
           renderProjectsTable();
 
-          // Render active & dependent views
+          // Render active & dependent views (plus server-backed refresh for active tab)
           renderDailyOverviewDashboard();
           renderApprovalsSection();
           renderLogsSection();
           buildReportTable();
           renderEmployeeMonthlyReportCard();
           filterEmployeeTable();
+
+          if (state.activeSection === 'overview') fetchDailyOverview();
+          else if (state.activeSection === 'logs') fetchServerAttendanceLogs(state.logsPage);
+          else if (state.activeSection === 'reports') fetchServerMonthlyReport();
+          else if (state.activeSection === 'payroll') loadPayrollMonth();
+          else if (state.activeSection === 'audit' && state.roleTier === 'SUPER_ADMIN') loadAuditLogs();
 
           if (opts.showSuccessToast) {
             UI.showToast('อัปเดตข้อมูลล่าสุดเรียบร้อยแล้ว', 'success', 2500);
@@ -4164,24 +4999,601 @@
         const title = document.getElementById('quick-action-title');
         if (banner) banner.classList.remove('hidden');
 
-        const targetStatus = quickAction === 'approve' ? 'Approved' : 'Rejected';
-        const labelThai = quickAction === 'approve' ? 'อนุมัติ (Approved)' : 'ไม่อนุมัติ (Rejected)';
+        // Clean URL early so refresh won't replay action
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
 
-        if (leaveId) {
-          if (title) title.textContent = `กำลังบันทึกคำสั่ง "${labelThai}" สำหรับใบลา #${leaveId}...`;
-          const ok = await updateLeaveStatus(leaveId, targetStatus, '');
-          if (title) title.textContent = ok
-            ? `ดำเนินการ "${labelThai}" ใบลา #${leaveId} เรียบร้อยแล้ว`
-            : `ไม่สามารถดำเนินการใบลา #${leaveId} ได้ กรุณาตรวจสอบด้านล่าง`;
-        } else if (reqId) {
-          if (title) title.textContent = `กำลังบันทึกคำสั่ง "${labelThai}" สำหรับคำร้อง #${reqId}...`;
-          const ok = await updateCorrectionStatus(reqId, targetStatus, '');
-          if (title) title.textContent = ok
-            ? `ดำเนินการ "${labelThai}" คำร้อง #${reqId} เรียบร้อยแล้ว`
-            : `ไม่สามารถดำเนินการคำร้อง #${reqId} ได้ กรุณาตรวจสอบด้านล่าง`;
+        if (quickAction !== 'approve') {
+          const targetId = leaveId || reqId;
+          const kindLabel = leaveId ? 'ใบลา' : 'คำร้อง';
+          if (title) title.textContent = `กรุณายืนยันและระบุเหตุผลไม่อนุมัติ${kindLabel} #${targetId}`;
+          openRejectReasonModal({
+            title: `ยืนยันการไม่อนุมัติ${kindLabel} #${targetId}`,
+            subtitle: `กรุณาระบุเหตุผล (ไม่บังคับ) ก่อนส่งแจ้งเตือนพนักงาน`,
+            confirmText: 'ยืนยันไม่อนุมัติ',
+            onConfirm: async (reason) => {
+              const ok = leaveId
+                ? await updateLeaveStatus(leaveId, 'Rejected', reason)
+                : await updateCorrectionStatus(reqId, 'Rejected', reason);
+              if (title) title.textContent = ok
+                ? `ดำเนินการไม่อนุมัติ${kindLabel} #${targetId} เรียบร้อยแล้ว`
+                : `ไม่สามารถดำเนินการ${kindLabel} #${targetId} ได้`;
+            }
+          });
+          return;
         }
 
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+        if (leaveId) {
+          if (title) title.textContent = `กำลังบันทึกคำสั่ง "อนุมัติ (Approved)" สำหรับใบลา #${leaveId}...`;
+          const ok = await updateLeaveStatus(leaveId, 'Approved', '');
+          if (title) title.textContent = ok
+            ? `ดำเนินการ "อนุมัติ (Approved)" ใบลา #${leaveId} เรียบร้อยแล้ว`
+            : `ไม่สามารถดำเนินการใบลา #${leaveId} ได้ กรุณาตรวจสอบด้านล่าง`;
+        } else if (reqId) {
+          if (title) title.textContent = `กำลังบันทึกคำสั่ง "อนุมัติ (Approved)" สำหรับคำร้อง #${reqId}...`;
+          const ok = await updateCorrectionStatus(reqId, 'Approved', '');
+          if (title) title.textContent = ok
+            ? `ดำเนินการ "อนุมัติ (Approved)" คำร้อง #${reqId} เรียบร้อยแล้ว`
+            : `ไม่สามารถดำเนินการคำร้อง #${reqId} ได้ กรุณาตรวจสอบด้านล่าง`;
+        }
+      }
+
+      // ======================================================================
+      // PHASE 2 MODALS & ENTERPRISE ENGINES
+      // ======================================================================
+      function closeModalById(id) {
+        const m = document.getElementById(id);
+        if (m) m.classList.add('hidden');
+      }
+
+      let pendingRejectCallback = null;
+      function openRejectReasonModal(opts) {
+        const o = opts || {};
+        pendingRejectCallback = typeof o.onConfirm === 'function' ? o.onConfirm : null;
+        document.getElementById('rej-modal-title').textContent = o.title || 'ยืนยันการไม่อนุมัติ';
+        document.getElementById('rej-modal-subtitle').textContent = o.subtitle || '';
+        document.getElementById('rej-modal-reason').value = '';
+        const submitBtn = document.getElementById('btn-submit-reject');
+        if (submitBtn) submitBtn.textContent = o.confirmText || 'ยืนยันดำเนินการ';
+        document.getElementById('reject-reason-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('rej-modal-reason')?.focus(), 50);
+      }
+
+      function openAdjustAttendanceModal(dataset) {
+        document.getElementById('adj-att-empid').value = dataset.empId || '';
+        document.getElementById('adj-att-date').value = dataset.date || getTodayIso();
+        document.getElementById('adj-att-subtitle').textContent = `${dataset.empId || ''} • ${dataset.empName || ''} • วันที่ ${UI.formatThaiDate(dataset.date || getTodayIso())}`;
+        document.getElementById('adj-att-in').value = dataset.in ? String(dataset.in).slice(0, 5) : '';
+        document.getElementById('adj-att-out').value = dataset.out ? String(dataset.out).slice(0, 5) : '';
+        const wtSel = document.getElementById('adj-att-worktype');
+        if (wtSel) wtSel.value = dataset.wt || 'Office';
+        document.getElementById('adj-att-project').value = dataset.proj || '';
+        document.getElementById('adj-att-reason').value = '';
+        document.getElementById('adjust-att-modal').classList.remove('hidden');
+      }
+
+      async function submitAdjustAttendance(e) {
+        e.preventDefault();
+        const empId = document.getElementById('adj-att-empid').value;
+        const date = document.getElementById('adj-att-date').value;
+        const checkIn = document.getElementById('adj-att-in').value;
+        const checkOut = document.getElementById('adj-att-out').value;
+        const workType = document.getElementById('adj-att-worktype').value;
+        const projectName = document.getElementById('adj-att-project').value.trim();
+        const reason = document.getElementById('adj-att-reason').value.trim();
+        if (reason.length < 3) { UI.showToast('กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร', 'warning'); return; }
+        const btn = document.getElementById('btn-submit-adj-att');
+        UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const res = await adminApiPost({ action: 'adjustAttendanceLog', empId, date, checkIn, checkOut, workType, projectName, reason });
+          if (res && res.status === 'success') {
+            UI.showToast(res.message || 'แก้ไขเวลาทำงานเรียบร้อยแล้ว', 'success');
+            closeModalById('adjust-att-modal');
+            if (state.activeSection === 'overview') fetchDailyOverview(date);
+            if (state.activeSection === 'logs') fetchServerAttendanceLogs(state.logsPage);
+          } else {
+            UI.showToast((res && res.message) || 'ไม่สามารถบันทึกได้', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      function openAdjustBalanceModal(empId) {
+        const emp = state.allEmployees.find(e => e.empId === empId);
+        if (!emp) return;
+        document.getElementById('adj-bal-empid').value = emp.empId;
+        document.getElementById('adj-bal-subtitle').textContent = `${emp.empId} • ${emp.displayName || emp.name}`;
+        document.getElementById('adj-bal-personal').value = emp.personalLeaveBal ?? 0;
+        document.getElementById('adj-bal-sick').value = emp.sickLeaveBal ?? 0;
+        document.getElementById('adj-bal-annual').value = emp.annualLeaveBal ?? 0;
+        document.getElementById('adj-bal-reason').value = '';
+        document.getElementById('adjust-bal-modal').classList.remove('hidden');
+      }
+
+      async function submitAdjustBalance(e) {
+        e.preventDefault();
+        const empId = document.getElementById('adj-bal-empid').value;
+        const personal = Number(document.getElementById('adj-bal-personal').value);
+        const sick = Number(document.getElementById('adj-bal-sick').value);
+        const annual = Number(document.getElementById('adj-bal-annual').value);
+        const reason = document.getElementById('adj-bal-reason').value.trim();
+        if (reason.length < 3) { UI.showToast('กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร', 'warning'); return; }
+        const btn = document.getElementById('btn-submit-adj-bal');
+        UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const res = await adminApiPost({ action: 'adjustLeaveBalance', empId, personal, sick, annual, reason });
+          if (res && res.status === 'success') {
+            UI.showToast(res.message || 'ปรับวันลาคงเหลือเรียบร้อยแล้ว', 'success');
+            closeModalById('adjust-bal-modal');
+            await loadDashboardData({ silentToast: true });
+          } else {
+            UI.showToast((res && res.message) || 'ไม่สามารถปรับวันลาได้', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      function openResetPinModal(empId) {
+        const emp = state.allEmployees.find(e => e.empId === empId);
+        if (!emp) return;
+        document.getElementById('rst-pin-empid').value = emp.empId;
+        document.getElementById('rst-pin-subtitle').textContent = `${emp.empId} • ${emp.displayName || emp.name}`;
+        document.getElementById('rst-pin-value').value = '1234';
+        document.getElementById('reset-pin-modal').classList.remove('hidden');
+      }
+
+      async function submitResetPin(e) {
+        e.preventDefault();
+        const empId = document.getElementById('rst-pin-empid').value;
+        const newPin = document.getElementById('rst-pin-value').value.trim();
+        if (!/^\d{4,6}$/.test(newPin)) { UI.showToast('PIN ต้องเป็นตัวเลข 4–6 หลัก', 'warning'); return; }
+        const btn = document.getElementById('btn-submit-rst-pin');
+        UI.setButtonLoading(btn, true, 'กำลังรีเซ็ต...');
+        try {
+          const res = await adminApiPost({ action: 'resetEmployeePin', empId, newPin });
+          if (res && res.status === 'success') {
+            UI.showToast(res.message || 'รีเซ็ต PIN เรียบร้อยแล้ว', 'success');
+            closeModalById('reset-pin-modal');
+          } else {
+            UI.showToast((res && res.message) || 'ไม่สามารถรีเซ็ต PIN ได้', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      // --- PAYROLL ENGINE ---
+      function calcSso2026Client(base) {
+        return Math.min(875, Math.round(Math.min(Math.max(0, Number(base || 0)), 17500) * 0.05));
+      }
+
+      async function loadPayrollMonth(ymOpt) {
+        const picker = document.getElementById('payroll-month-picker');
+        if (picker && !picker.value) picker.value = getTodayIso().slice(0, 7);
+        const ym = ymOpt || (picker && picker.value) || getTodayIso().slice(0, 7);
+        const tbody = document.getElementById('admin-payroll-tbody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลเงินเดือน…</td></tr>';
+        try {
+          const res = await adminApiGet({ action: 'getPayrollMonth', yearMonth: ym });
+          if (res && res.status === 'success') {
+            state.payrollData = res;
+            renderPayrollTable();
+          } else {
+            if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-rose-700">${UI.escapeHtml((res && res.message) || 'โหลดข้อมูลไม่สำเร็จ')}</td></tr>`;
+          }
+        } catch (err) {
+          if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-rose-700">เกิดข้อผิดพลาด: ${UI.escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      function renderPayrollTable() {
+        const data = state.payrollData || { rows: [], summary: {} };
+        const sum = data.summary || {};
+        document.getElementById('pay-kpi-count').textContent = sum.count || 0;
+        document.getElementById('pay-kpi-draft').textContent = sum.draftCount || 0;
+        document.getElementById('pay-kpi-pub').textContent = sum.publishedCount || 0;
+        document.getElementById('pay-kpi-net').textContent = UI.formatCurrency(sum.totalNetPay || 0, { decimals: 0 });
+
+        const tbody = document.getElementById('admin-payroll-tbody');
+        if (!tbody) return;
+        const rows = data.rows || [];
+        if (rows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-brand-muted">ยังไม่มีร่างสลิปในเดือนนี้ กด "สร้างร่างสลิปเดือนนี้" หรือนำเข้า Excel</td></tr>';
+          return;
+        }
+        const isSuper = state.roleTier === 'SUPER_ADMIN';
+        tbody.innerHTML = rows.map(r => {
+          const addTotal = Number(r.allowance || 0) + Number(r.otBonus || 0) + Number(r.otherIncome || 0);
+          const dedTotal = Number(r.lateDeduction || 0) + Number(r.absentDeduction || 0) + Number(r.sso || 0) + Number(r.tax || 0) + Number(r.otherDeduction || 0);
+          const isPub = r.status === 'Published';
+          return `
+            <tr>
+              <td class="font-mono font-semibold text-brand-sub">${UI.escapeHtml(r.empId)}</td>
+              <td>
+                <div class="font-medium text-brand-ink">${UI.escapeHtml(r.name)}</div>
+                <div class="text-[11px] text-brand-muted">${UI.escapeHtml(r.department || '-')} ${r.lateMinutes > 0 ? `• สาย ${r.lateMinutes} น.` : ''}</div>
+              </td>
+              <td class="text-right tabular-nums">${UI.formatCurrency(r.baseSalary || 0, { decimals: 0 })}</td>
+              <td class="text-right tabular-nums text-emerald-700">+${UI.formatCurrency(addTotal, { decimals: 0 })}</td>
+              <td class="text-right tabular-nums text-rose-700">-${UI.formatCurrency(dedTotal, { decimals: 0 })}</td>
+              <td class="text-right tabular-nums font-bold text-brand-ink">${UI.formatCurrency(r.netPay || 0, { decimals: 2 })}</td>
+              <td>${isPub ? '<span class="ms-badge ms-badge-success">เผยแพร่แล้ว</span>' : '<span class="ms-badge ms-badge-warning">Draft</span>'}</td>
+              <td class="text-right whitespace-nowrap">
+                <button type="button" data-pay-edit="${UI.escapeHtml(r.empId)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[30px] !px-2.5 !text-xs" ${isPub && !isSuper ? 'disabled' : ''}>แก้ไข</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      async function generatePayrollMonth() {
+        const ym = document.getElementById('payroll-month-picker').value || getTodayIso().slice(0, 7);
+        const ok = await UI.openConfirmModal({
+          title: 'สร้างร่างสลิปเงินเดือน',
+          message: `ต้องการสร้างร่างสลิปเงินเดือนงวด ${ym} สำหรับพนักงานที่ใช้งานอยู่ (รวมลาออกที่มีวันทำงานในเดือนนั้น) ใช่หรือไม่?\nระบบจะคำนวณ SSO 2569 (5% สูงสุด 875 ฿) และไม่ทับรายการที่เผยแพร่แล้ว`,
+          confirmText: 'สร้างร่างสลิป',
+          cancelText: 'ยกเลิก'
+        });
+        if (!ok) return;
+        const btn = document.getElementById('btn-payroll-generate');
+        UI.setButtonLoading(btn, true, 'กำลังสร้าง...');
+        try {
+          const res = await adminApiPost({ action: 'generatePayrollMonth', yearMonth: ym, overwriteDrafts: false });
+          if (res && res.status === 'success') {
+            state.payrollData = res;
+            renderPayrollTable();
+            UI.showToast(res.message || 'สร้างร่างสลิปสำเร็จ', 'success');
+          } else {
+            UI.showToast((res && res.message) || 'สร้างร่างสลิปไม่สำเร็จ', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      async function downloadPayrollTemplate() {
+        try {
+          const XLSX = await ensureXlsxLoaded();
+          const activeEmps = state.allEmployees.filter(e => (e.empStatus || 'Active') === 'Active');
+          const rows = activeEmps.map(e => ({
+            EmpID: e.empId,
+            Name: e.displayName || e.name,
+            Department: e.department || '',
+            Base_Salary: Number(e.baseSalary || 0),
+            Allowance: Number(e.allowance || 0),
+            OT_Bonus: 0,
+            Other_Income: 0,
+            Late_Minutes: 0,
+            Late_Deduction: 0,
+            Absent_Deduction: 0,
+            SSO: calcSso2026Client(e.baseSalary || 0),
+            Tax: 0,
+            Other_Deduction: 0,
+            Note: ''
+          }));
+          const wb = XLSX.utils.book_new();
+          const ws = XLSX.utils.json_to_sheet(rows);
+          XLSX.utils.book_append_sheet(wb, ws, 'Payroll_Template');
+          const ym = document.getElementById('payroll-month-picker').value || getTodayIso().slice(0, 7);
+          XLSX.writeFile(wb, `MESATI_Payroll_Template_${ym}.xlsx`);
+        } catch (err) {
+          UI.showToast('ดาวน์โหลดเทมเพลตไม่สำเร็จ: ' + err.message, 'error');
+        }
+      }
+
+      async function handlePayrollImportFile(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        e.target.value = '';
+        const ym = document.getElementById('payroll-month-picker').value || getTodayIso().slice(0, 7);
+        try {
+          const XLSX = await ensureXlsxLoaded();
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          if (!rows.length) { UI.showToast('ไม่พบข้อมูลในไฟล์ Excel', 'warning'); return; }
+          const ok = await UI.openConfirmModal({
+            title: 'ยืนยันนำเข้าข้อมูลสลิป',
+            message: `พบข้อมูล ${rows.length} แถว ต้องการนำเข้าสู่งวด ${ym} (สถานะ Draft) ใช่หรือไม่?`,
+            confirmText: 'นำเข้าข้อมูล',
+            cancelText: 'ยกเลิก'
+          });
+          if (!ok) return;
+          const res = await adminApiPost({ action: 'importPayrollRows', yearMonth: ym, rows });
+          if (res && res.status === 'success') {
+            state.payrollData = res;
+            renderPayrollTable();
+            UI.showToast(res.message || 'นำเข้าสำเร็จ', 'success');
+          } else {
+            UI.showToast((res && res.message) || 'นำเข้าไม่สำเร็จ', 'error');
+          }
+        } catch (err) {
+          UI.showToast('อ่านไฟล์ Excel ไม่สำเร็จ: ' + err.message, 'error');
+        }
+      }
+
+      function updatePayrollNetPreview() {
+        const g = id => Number(document.getElementById(id)?.value || 0);
+        const earn = g('pe-base') + g('pe-allow') + g('pe-ot') + g('pe-other-inc');
+        const ded = g('pe-late-ded') + g('pe-absent-ded') + g('pe-sso') + g('pe-tax') + g('pe-other-ded');
+        const net = Math.max(0, earn - ded);
+        document.getElementById('pe-net-preview').textContent = UI.formatCurrency(net, { decimals: 2 });
+      }
+
+      function openPayrollEditModal(empId) {
+        const rows = (state.payrollData && state.payrollData.rows) || [];
+        const r = rows.find(x => x.empId === empId);
+        if (!r) return;
+        document.getElementById('pe-ym').value = r.yearMonth;
+        document.getElementById('pe-empid').value = r.empId;
+        document.getElementById('pe-subtitle').textContent = `${r.yearMonth} • ${r.empId} • ${r.name} (สาย ${r.lateMinutes || 0} น.)`;
+        document.getElementById('pe-base').value = r.baseSalary ?? 0;
+        document.getElementById('pe-allow').value = r.allowance ?? 0;
+        document.getElementById('pe-ot').value = r.otBonus ?? 0;
+        document.getElementById('pe-other-inc').value = r.otherIncome ?? 0;
+        document.getElementById('pe-late-ded').value = r.lateDeduction ?? 0;
+        document.getElementById('pe-absent-ded').value = r.absentDeduction ?? 0;
+        document.getElementById('pe-sso').value = r.sso ?? calcSso2026Client(r.baseSalary || 0);
+        document.getElementById('pe-tax').value = r.tax ?? 0;
+        document.getElementById('pe-other-ded').value = r.otherDeduction ?? 0;
+        document.getElementById('pe-note').value = r.note || '';
+        updatePayrollNetPreview();
+        document.getElementById('payroll-edit-modal').classList.remove('hidden');
+      }
+
+      async function savePayrollRowSubmit(e) {
+        e.preventDefault();
+        const btn = document.getElementById('btn-submit-pe');
+        UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const payload = {
+            action: 'savePayrollRow',
+            yearMonth: document.getElementById('pe-ym').value,
+            empId: document.getElementById('pe-empid').value,
+            baseSalary: document.getElementById('pe-base').value,
+            allowance: document.getElementById('pe-allow').value,
+            otBonus: document.getElementById('pe-ot').value,
+            otherIncome: document.getElementById('pe-other-inc').value,
+            lateDeduction: document.getElementById('pe-late-ded').value,
+            absentDeduction: document.getElementById('pe-absent-ded').value,
+            sso: document.getElementById('pe-sso').value,
+            tax: document.getElementById('pe-tax').value,
+            otherDeduction: document.getElementById('pe-other-ded').value,
+            note: document.getElementById('pe-note').value.trim()
+          };
+          const res = await adminApiPost(payload);
+          if (res && res.status === 'success') {
+            UI.showToast(res.message || 'บันทึกสลิปเรียบร้อยแล้ว', 'success');
+            closeModalById('payroll-edit-modal');
+            await loadPayrollMonth(payload.yearMonth);
+          } else {
+            UI.showToast((res && res.message) || 'บันทึกไม่สำเร็จ', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      async function publishPayrollMonth() {
+        const ym = document.getElementById('payroll-month-picker').value || getTodayIso().slice(0, 7);
+        const draftCount = (state.payrollData && state.payrollData.summary && state.payrollData.summary.draftCount) || 0;
+        if (draftCount <= 0) {
+          UI.showToast('ไม่มีสลิปฉบับร่าง (Draft) ที่รอเผยแพร่ในงวดนี้', 'info');
+          return;
+        }
+        const ok = await UI.openConfirmModal({
+          title: 'เผยแพร่สลิปเงินเดือน & แจ้งเตือน LINE',
+          message: `ต้องการเผยแพร่สลิป Draft จำนวน ${draftCount} รายการในงวด ${ym} และส่งการ์ดแจ้งเตือน LINE ไปหาพนักงานทุกคนใช่หรือไม่?`,
+          confirmText: `เผยแพร่ ${draftCount} รายการ`,
+          cancelText: 'ยกเลิก'
+        });
+        if (!ok) return;
+        const btn = document.getElementById('btn-payroll-publish');
+        UI.setButtonLoading(btn, true, 'กำลังเผยแพร่...');
+        try {
+          const res = await adminApiPost({ action: 'publishPayrollMonth', yearMonth: ym, notify: true });
+          if (res && res.status === 'success') {
+            state.payrollData = res;
+            renderPayrollTable();
+            UI.showToast(res.message || 'เผยแพร่สลิปเรียบร้อยแล้ว', 'success', 5000);
+          } else {
+            UI.showToast((res && res.message) || 'เผยแพร่ไม่สำเร็จ', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      // --- AUDIT LOG VIEWER (SUPER ADMIN) ---
+      async function loadAuditLogs() {
+        if (state.roleTier !== 'SUPER_ADMIN') return;
+        const tbody = document.getElementById('admin-audit-tbody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-brand-muted">กำลังโหลด Audit Log…</td></tr>';
+        try {
+          const search = (document.getElementById('audit-search-input')?.value || '').trim();
+          const filterAction = (document.getElementById('audit-action-filter')?.value || '').trim();
+          const res = await adminApiGet({ action: 'getAuditLogs', search, filterAction, limit: 200 });
+          if (res && res.status === 'success') {
+            state.auditLogs = res.logs || [];
+            renderAuditLogs();
+          } else {
+            if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-rose-700">${UI.escapeHtml((res && res.message) || 'โหลดไม่ได้')}</td></tr>`;
+          }
+        } catch (err) {
+          if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-rose-700">เกิดข้อผิดพลาด: ${UI.escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      function renderAuditLogs() {
+        const tbody = document.getElementById('admin-audit-tbody');
+        if (!tbody) return;
+        const logs = state.auditLogs || [];
+        if (!logs.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-brand-muted">ไม่พบประวัติใน Audit Log</td></tr>';
+          return;
+        }
+        tbody.innerHTML = logs.map(l => `
+          <tr>
+            <td class="text-xs tabular-nums whitespace-nowrap text-brand-sub">${UI.escapeHtml(l.timestamp)}</td>
+            <td class="text-xs">
+              <div class="font-semibold text-brand-ink">${UI.escapeHtml(l.actor)}</div>
+              <div class="text-[11px] text-brand-muted">${UI.escapeHtml(l.actorRole)}</div>
+            </td>
+            <td><span class="ms-badge ms-badge-neutral font-mono text-[11px]">${UI.escapeHtml(l.action)}</span></td>
+            <td class="text-xs font-mono text-brand-sub">${UI.escapeHtml(l.target)}</td>
+            <td class="text-xs text-brand-sub max-w-[320px] break-words">
+              ${l.reason ? `<div class="font-medium text-brand-ink">เหตุผล: ${UI.escapeHtml(l.reason)}</div>` : ''}
+              ${l.after ? `<div class="text-[11px] text-brand-muted truncate" title="${UI.escapeHtml(l.after)}">→ ${UI.escapeHtml(l.after.slice(0, 120))}</div>` : ''}
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      // --- SECURITY SETTINGS & ADMIN USERS (SUPER ADMIN) ---
+      async function saveSecuritySystemSettings() {
+        const btn = document.getElementById('btn-save-security-settings');
+        UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const payload = {
+            action: 'saveSystemSettings',
+            wfhRequireApproval: Boolean(document.getElementById('sec-wfh-require-approval').checked),
+            strictLiffToken: Boolean(document.getElementById('sec-strict-liff-token').checked),
+            annualMinAdvanceDays: Number(document.getElementById('sec-annual-advance-days').value || 21)
+          };
+          const wh = document.getElementById('sec-webhook-secret').value.trim();
+          const kk = document.getElementById('sec-kiosk-key').value.trim();
+          if (wh) payload.webhookSecret = wh;
+          if (kk) payload.kioskApiKey = kk;
+          const res = await adminApiPost(payload);
+          if (res && res.status === 'success') {
+            document.getElementById('sec-webhook-secret').value = '';
+            document.getElementById('sec-kiosk-key').value = '';
+            UI.showToast(res.message || 'บันทึกการตั้งค่าความปลอดภัยเรียบร้อยแล้ว', 'success');
+            await loadDashboardData({ silentToast: true });
+          } else {
+            UI.showToast((res && res.message) || 'บันทึกไม่สำเร็จ', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      async function loadAdminUsers() {
+        if (state.roleTier !== 'SUPER_ADMIN') return;
+        const tbody = document.getElementById('admin-users-tbody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-brand-muted">กำลังโหลด…</td></tr>';
+        try {
+          const res = await adminApiGet({ action: 'getAdminUsers' });
+          if (res && res.status === 'success') {
+            state.adminUsers = res.users || res.adminUsers || [];
+            renderAdminUsersTable();
+          } else {
+            if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-rose-700">${UI.escapeHtml((res && res.message) || 'โหลดไม่สำเร็จ')}</td></tr>`;
+          }
+        } catch (err) {
+          if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-rose-700">เกิดข้อผิดพลาด: ${UI.escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      function renderAdminUsersTable() {
+        const tbody = document.getElementById('admin-users-tbody');
+        if (!tbody) return;
+        const list = state.adminUsers || [];
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-brand-muted">ไม่พบบัญชีผู้บริหาร</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(u => `
+          <tr>
+            <td class="font-mono font-bold text-brand-ink">${UI.escapeHtml(u.username)}</td>
+            <td class="text-brand-sub">${UI.escapeHtml(u.displayName)}</td>
+            <td><span class="ms-badge ${String(u.role).toLowerCase().includes('super') ? 'ms-badge-brand' : 'ms-badge-info'}">${UI.escapeHtml(u.role)}</span></td>
+            <td><span class="ms-badge ${u.status === 'Active' ? 'ms-badge-success' : 'ms-badge-danger'}">${UI.escapeHtml(u.status)}</span></td>
+            <td class="text-right whitespace-nowrap">
+              <button type="button" data-au-edit="${UI.escapeHtml(u.username)}" class="ms-btn ms-btn-secondary ms-btn-sm !min-h-[30px] !px-2.5 !text-xs">แก้ไข</button>
+              <button type="button" data-au-del="${UI.escapeHtml(u.username)}" class="ms-btn ms-btn-danger ms-btn-sm !min-h-[30px] !px-2.5 !text-xs ml-1">ลบ</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      function openAdminUserModal(username) {
+        const u = username ? (state.adminUsers || []).find(x => x.username === username) : null;
+        document.getElementById('au-modal-title').textContent = u ? `แก้ไขบัญชี ${u.username}` : 'เพิ่มบัญชีผู้บริหาร / HR';
+        document.getElementById('au-original-username').value = u ? u.username : '';
+        document.getElementById('au-username').value = u ? u.username : '';
+        document.getElementById('au-username').readOnly = Boolean(u);
+        document.getElementById('au-displayname').value = u ? u.displayName : '';
+        document.getElementById('au-password').value = '';
+        document.getElementById('au-role').value = u ? (u.role || 'Admin') : 'Admin';
+        document.getElementById('au-status').value = u ? (u.status || 'Active') : 'Active';
+        document.getElementById('admin-user-modal').classList.remove('hidden');
+      }
+
+      async function saveAdminUserSubmit(e) {
+        e.preventDefault();
+        const btn = document.getElementById('btn-submit-au');
+        UI.setButtonLoading(btn, true, 'กำลังบันทึก...');
+        try {
+          const orig = document.getElementById('au-original-username').value.trim();
+          const payload = {
+            action: 'saveAdminUser',
+            originalUsername: orig,
+            username: document.getElementById('au-username').value.trim(),
+            displayName: document.getElementById('au-displayname').value.trim(),
+            role: document.getElementById('au-role').value,
+            status: document.getElementById('au-status').value
+          };
+          const pw = document.getElementById('au-password').value;
+          if (pw) payload.password = pw;
+          if (!orig && !pw) { UI.showToast('กรุณากำหนดรหัสผ่านสำหรับบัญชีใหม่', 'warning'); return; }
+          const res = await adminApiPost(payload);
+          if (res && res.status === 'success') {
+            UI.showToast(res.message || 'บันทึกบัญชีเรียบร้อยแล้ว', 'success');
+            closeModalById('admin-user-modal');
+            await loadAdminUsers();
+          } else {
+            UI.showToast((res && res.message) || 'บันทึกไม่สำเร็จ', 'error');
+          }
+        } catch (err) {
+          UI.showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+        } finally {
+          UI.setButtonLoading(btn, false);
+        }
+      }
+
+      async function deleteAdminUserRow(username) {
+        const ok = await UI.openConfirmModal({
+          title: 'ลบบัญชีผู้บริหาร',
+          message: `ต้องการลบบัญชี ${username} ใช่หรือไม่?`,
+          confirmText: 'ลบบัญชี',
+          cancelText: 'ยกเลิก',
+          danger: true
+        });
+        if (!ok) return;
+        const res = await adminApiPost({ action: 'deleteAdminUser', username });
+        if (res && res.status === 'success') {
+          UI.showToast(res.message || 'ลบบัญชีแล้ว', 'success');
+          await loadAdminUsers();
+        } else {
+          UI.showToast((res && res.message) || 'ลบไม่สำเร็จ', 'error');
+        }
       }
 
       // ======================================================================
@@ -4251,6 +5663,39 @@
             return;
           }
 
+          // Close Phase 2 modals
+          const closeBtn = e.target.closest('[data-close-modal]');
+          if (closeBtn) {
+            closeModalById(closeBtn.getAttribute('data-close-modal'));
+            return;
+          }
+
+          // Adjust attendance trigger (Overview & Logs tables)
+          const adjAttBtn = e.target.closest('[data-open-adjust-att]');
+          if (adjAttBtn) {
+            openAdjustAttendanceModal(adjAttBtn.dataset);
+            return;
+          }
+
+          // Payroll edit trigger
+          const payEditBtn = e.target.closest('[data-pay-edit]');
+          if (payEditBtn) {
+            openPayrollEditModal(payEditBtn.getAttribute('data-pay-edit'));
+            return;
+          }
+
+          // Admin_Users edit / delete triggers
+          const auEditBtn = e.target.closest('[data-au-edit]');
+          if (auEditBtn) {
+            openAdminUserModal(auEditBtn.getAttribute('data-au-edit'));
+            return;
+          }
+          const auDelBtn = e.target.closest('[data-au-del]');
+          if (auDelBtn) {
+            deleteAdminUserRow(auDelBtn.getAttribute('data-au-del'));
+            return;
+          }
+
           // Approval row actions
           const apprActionBtn = e.target.closest('[data-appr-action]');
           if (apprActionBtn) {
@@ -4262,31 +5707,28 @@
               updateLeaveStatus(id, 'Approved', '', apprActionBtn);
             } else if (action === 'cancel-leave') {
               updateLeaveStatus(id, 'Cancelled', '', apprActionBtn);
+            } else if (action === 'deny-cancel-leave') {
+              openRejectReasonModal({
+                title: `ไม่อนุมัติคำขอยกเลิกใบลา #${id}`,
+                subtitle: name ? `คงสถานะใบลาของ ${name} เป็นอนุมัติตามเดิม` : 'คงสถานะใบลาเป็นอนุมัติตามเดิม',
+                confirmText: 'ยืนยันไม่อนุมัติยกเลิก',
+                onConfirm: (note) => updateLeaveStatus(id, 'Approved', note, apprActionBtn)
+              });
             } else if (action === 'reject-leave') {
-              UI.openPromptModal({
+              openRejectReasonModal({
                 title: `ไม่อนุมัติใบลา #${id}`,
-                message: name ? `ระบุเหตุผลที่ไม่อนุมัติใบลาของ ${name} (จะส่งแจ้งกลับไปยังพนักงาน):` : 'ระบุเหตุผลที่ไม่อนุมัติใบลา:',
-                placeholder: 'เช่น ติดภารกิจงานด่วน กรุณาเลื่อนวันลา',
+                subtitle: name ? `ระบุเหตุผลที่ไม่อนุมัติใบลาของ ${name} (จะส่งแจ้งกลับพนักงาน):` : 'ระบุเหตุผลที่ไม่อนุมัติใบลา:',
                 confirmText: 'ยืนยันไม่อนุมัติ',
-                cancelText: 'ยกเลิก',
-                danger: true,
-                multiline: true
-              }).then(note => {
-                if (note !== null) updateLeaveStatus(id, 'Rejected', note, apprActionBtn);
+                onConfirm: (note) => updateLeaveStatus(id, 'Rejected', note, apprActionBtn)
               });
             } else if (action === 'approve-corr') {
               updateCorrectionStatus(id, 'Approved', '', apprActionBtn);
             } else if (action === 'reject-corr') {
-              UI.openPromptModal({
+              openRejectReasonModal({
                 title: `ไม่อนุมัติคำร้อง #${id}`,
-                message: name ? `ระบุเหตุผลที่ไม่อนุมัติคำร้องของ ${name}:` : 'ระบุเหตุผลที่ไม่อนุมัติคำร้อง:',
-                placeholder: 'เช่น ข้อมูลเวลาไม่ตรงกับหลักฐาน',
+                subtitle: name ? `ระบุเหตุผลที่ไม่อนุมัติคำร้องของ ${name}:` : 'ระบุเหตุผลที่ไม่อนุมัติคำร้อง:',
                 confirmText: 'ยืนยันไม่อนุมัติ',
-                cancelText: 'ยกเลิก',
-                danger: true,
-                multiline: true
-              }).then(note => {
-                if (note !== null) updateCorrectionStatus(id, 'Rejected', note, apprActionBtn);
+                onConfirm: (note) => updateCorrectionStatus(id, 'Rejected', note, apprActionBtn)
               });
             }
             return;
@@ -4310,6 +5752,8 @@
             const empId = empBtn.getAttribute('data-emp-id');
             const empName = empBtn.getAttribute('data-emp-name') || '';
             if (action === 'edit') openEmployeeDrawer(empId);
+            else if (action === 'adjust-bal') openAdjustBalanceModal(empId);
+            else if (action === 'reset-pin') openResetPinModal(empId);
             else if (action === 'unbind') unbindEmployeeLine(empId, empName, empBtn);
             else if (action === 'delete') deleteEmployee(empId, empName, empBtn);
             return;
@@ -4366,71 +5810,60 @@
         document.getElementById('btn-toggle-demo-footer')?.addEventListener('click', () => setDemoMode(!state.isDemoMode));
         document.getElementById('btn-exit-demo-banner')?.addEventListener('click', () => setDemoMode(false));
 
-        // Overview filters & reminders
-        document.getElementById('daily-date-picker')?.addEventListener('change', renderDailyOverviewDashboard);
+        // Overview filters & reminders (server-backed date change!)
+        document.getElementById('daily-date-picker')?.addEventListener('change', e => fetchDailyOverview(e.target.value));
         document.getElementById('daily-search-input')?.addEventListener('input', renderDailyOverviewDashboard);
         document.getElementById('daily-status-filter')?.addEventListener('change', renderDailyOverviewDashboard);
         document.getElementById('btn-remind-1301')?.addEventListener('click', triggerMissingCheckinReminder);
         document.getElementById('btn-remind-21')?.addEventListener('click', triggerMissingCheckoutReminder);
 
         // Approvals search & bulk approve
-        document.getElementById('appr-search-input')?.addEventListener('input', renderApprovalsSection);
+        document.getElementById('appr-search-input')?.addEventListener('input', () => { state.apprPage = 1; renderApprovalsSection(); });
         document.getElementById('btn-bulk-approve')?.addEventListener('click', handleBulkApprove);
 
-        // Logs filters & pagination
-        ['logs-search-input', 'logs-start-date', 'logs-end-date', 'logs-worktype-filter', 'logs-status-filter'].forEach(id => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          el.addEventListener(el.type === 'search' ? 'input' : 'change', () => {
-            state.logsPage = 1;
-            renderLogsSection();
-          });
+        // Server-backed Logs filters & pagination
+        let logsSearchTimer = null;
+        document.getElementById('logs-search-input')?.addEventListener('input', () => {
+          clearTimeout(logsSearchTimer);
+          logsSearchTimer = setTimeout(() => fetchServerAttendanceLogs(1), 350);
         });
+        ['logs-start-date', 'logs-end-date', 'logs-dept-filter', 'logs-worktype-filter', 'logs-status-filter'].forEach(id => {
+          document.getElementById(id)?.addEventListener('change', () => fetchServerAttendanceLogs(1));
+        });
+        document.getElementById('btn-logs-export-all')?.addEventListener('click', exportAllAttendanceLogsExcel);
 
         document.getElementById('btn-logs-reset-filters')?.addEventListener('click', () => {
           document.getElementById('logs-search-input').value = '';
           document.getElementById('logs-start-date').value = '';
           document.getElementById('logs-end-date').value = '';
+          const dSel = document.getElementById('logs-dept-filter');
+          if (dSel) dSel.value = '';
           document.getElementById('logs-worktype-filter').value = 'ALL';
           document.getElementById('logs-status-filter').value = 'ALL';
-          state.logsPage = 1;
-          renderLogsSection();
+          fetchServerAttendanceLogs(1);
         });
 
         document.getElementById('logs-page-size')?.addEventListener('change', e => {
           state.logsPageSize = parseInt(e.target.value, 10) || 25;
-          state.logsPage = 1;
-          renderLogsSection();
+          fetchServerAttendanceLogs(1);
         });
-
         document.getElementById('btn-logs-prev')?.addEventListener('click', () => {
-          if (state.logsPage > 1) {
-            state.logsPage--;
-            renderLogsSection();
-          }
+          if (state.logsPage > 1) fetchServerAttendanceLogs(state.logsPage - 1);
         });
-
         document.getElementById('btn-logs-next')?.addEventListener('click', () => {
-          state.logsPage++;
-          renderLogsSection();
+          fetchServerAttendanceLogs(state.logsPage + 1);
         });
 
-        // Reports filters & exports
+        // Reports filters & exports (server-backed!)
         document.getElementById('monthly-month-picker')?.addEventListener('change', e => {
           const range = getMonthRange(e.target.value);
           document.getElementById('rep-start-date').value = range.start;
           document.getElementById('rep-end-date').value = range.end;
-          buildReportTable();
-          renderEmployeeMonthlyReportCard();
+          fetchServerMonthlyReport();
         });
-
         ['rep-start-date', 'rep-end-date', 'rep-filter-dept'].forEach(id => {
-          document.getElementById(id)?.addEventListener('change', () => {
-            buildReportTable();
-            renderEmployeeMonthlyReportCard();
-          });
+          document.getElementById(id)?.addEventListener('change', () => fetchServerMonthlyReport());
         });
-
         document.getElementById('rep-filter-emp')?.addEventListener('change', e => {
           if (e.target.value !== 'ALL') {
             const mSel = document.getElementById('monthly-emp-select');
@@ -4439,14 +5872,15 @@
           buildReportTable();
           renderEmployeeMonthlyReportCard();
         });
-
         document.getElementById('monthly-emp-select')?.addEventListener('change', renderEmployeeMonthlyReportCard);
         document.getElementById('btn-export-emp-excel')?.addEventListener('click', exportCurrentEmployeeMonthlyExcel);
         document.getElementById('btn-export-all-excel')?.addEventListener('click', exportReportToExcel);
 
         // Employees directory & drawer
         document.getElementById('emp-search-input')?.addEventListener('input', filterEmployeeTable);
+        document.getElementById('emp-dept-filter')?.addEventListener('change', filterEmployeeTable);
         document.getElementById('emp-role-filter')?.addEventListener('change', filterEmployeeTable);
+        document.getElementById('emp-status-filter')?.addEventListener('change', filterEmployeeTable);
         document.getElementById('btn-open-add-emp')?.addEventListener('click', () => openEmployeeDrawer(null));
         document.getElementById('btn-close-emp-drawer')?.addEventListener('click', closeEmployeeDrawer);
         document.getElementById('btn-cancel-emp-drawer')?.addEventListener('click', closeEmployeeDrawer);
@@ -4459,6 +5893,42 @@
           e.preventDefault();
           saveEmployee();
         });
+
+        // Phase 2 forms & controls
+        document.getElementById('adjust-att-form')?.addEventListener('submit', submitAdjustAttendance);
+        document.getElementById('adjust-bal-form')?.addEventListener('submit', submitAdjustBalance);
+        document.getElementById('reset-pin-form')?.addEventListener('submit', submitResetPin);
+        document.getElementById('reject-reason-form')?.addEventListener('submit', async e => {
+          e.preventDefault();
+          const reason = document.getElementById('rej-modal-reason').value.trim();
+          const cb = pendingRejectCallback;
+          pendingRejectCallback = null;
+          closeModalById('reject-reason-modal');
+          if (cb) await cb(reason);
+        });
+        document.getElementById('payroll-month-picker')?.addEventListener('change', e => loadPayrollMonth(e.target.value));
+        document.getElementById('btn-payroll-refresh')?.addEventListener('click', () => loadPayrollMonth());
+        document.getElementById('btn-payroll-generate')?.addEventListener('click', generatePayrollMonth);
+        document.getElementById('btn-payroll-template')?.addEventListener('click', downloadPayrollTemplate);
+        document.getElementById('payroll-import-input')?.addEventListener('change', handlePayrollImportFile);
+        document.getElementById('btn-payroll-publish')?.addEventListener('click', publishPayrollMonth);
+        document.getElementById('payroll-edit-form')?.addEventListener('submit', savePayrollRowSubmit);
+        document.querySelectorAll('.pe-calc').forEach(inp => inp.addEventListener('input', updatePayrollNetPreview));
+        document.getElementById('pe-base')?.addEventListener('change', e => {
+          const ssoEl = document.getElementById('pe-sso');
+          if (ssoEl) { ssoEl.value = calcSso2026Client(e.target.value); updatePayrollNetPreview(); }
+        });
+        document.getElementById('btn-audit-refresh')?.addEventListener('click', loadAuditLogs);
+        let auditTimer = null;
+        ['audit-search-input', 'audit-action-filter'].forEach(id => {
+          document.getElementById(id)?.addEventListener('input', () => {
+            clearTimeout(auditTimer);
+            auditTimer = setTimeout(loadAuditLogs, 350);
+          });
+        });
+        document.getElementById('btn-save-security-settings')?.addEventListener('click', saveSecuritySystemSettings);
+        document.getElementById('btn-open-add-admin-user')?.addEventListener('click', () => openAdminUserModal(null));
+        document.getElementById('admin-user-form')?.addEventListener('submit', saveAdminUserSubmit);
 
         // Settings actions
         document.getElementById('geo-lat')?.addEventListener('input', updateMapPreviewLink);
@@ -4478,11 +5948,12 @@
           if (iconSpan) iconSpan.innerHTML = UI.icon(isPwd ? 'eye-off' : 'eye', 'w-4 h-4');
         });
 
-        // Keyboard shortcuts: Escape closes drawers, "/" focuses active section search
+        // Keyboard shortcuts: Escape closes drawers & modals, "/" focuses active section search
         document.addEventListener('keydown', e => {
           if (e.key === 'Escape') {
             closeEmployeeDrawer();
             closeMobileDrawer();
+            ['adjust-att-modal', 'adjust-bal-modal', 'reset-pin-modal', 'payroll-edit-modal', 'reject-reason-modal', 'admin-user-modal'].forEach(closeModalById);
             return;
           }
 
@@ -4592,7 +6063,13 @@
           const range = getMonthRange(monthPicker.value);
           document.getElementById('rep-start-date').value = range.start;
           document.getElementById('rep-end-date').value = range.end;
+          const ls = document.getElementById('logs-start-date');
+          const le = document.getElementById('logs-end-date');
+          if (ls && !ls.value) ls.value = range.start;
+          if (le && !le.value) le.value = range.end;
         }
+        const payPicker = document.getElementById('payroll-month-picker');
+        if (payPicker && !payPicker.value) payPicker.value = todayIso.slice(0, 7);
 
         // Restore cached geofence immediately
         const cachedGeo = localStorage.getItem('cached_geofence');
@@ -4619,6 +6096,7 @@
         const storedExec = getStoredExecSession();
         if (storedExec.token && storedExec.user) {
           saveExecSession(storedExec.token, storedExec.user);
+          applyRoleTierUI(storedExec.user.roleTier || (String(storedExec.user.role || '').toLowerCase().includes('super') ? 'SUPER_ADMIN' : 'HR'));
           hideExecLoginOverlay();
           applyExecHeader(storedExec.user);
           await checkUrlQuickApproval();
@@ -4633,6 +6111,7 @@
             });
             if (verifyRes && verifyRes.valid && verifyRes.user) {
               saveExecSession(storedExec.token, verifyRes.user);
+              applyRoleTierUI(verifyRes.user.roleTier || (String(verifyRes.user.role || '').toLowerCase().includes('super') ? 'SUPER_ADMIN' : 'HR'));
               hideExecLoginOverlay();
               applyExecHeader(verifyRes.user);
               await checkUrlQuickApproval();
@@ -4651,9 +6130,12 @@
           }
           if (sess && sess.emp) {
             const role = sess.emp.role || 'Employee';
+            const roleLower = String(role).trim().toLowerCase();
+            const empSt = String(sess.emp.empStatus || sess.emp.status || 'Active').trim().toLowerCase();
             const sessDisplay = sess.emp.nickname ? `${sess.emp.name} (${sess.emp.nickname})` : sess.emp.name;
-            const isAdminRole = (role === 'Admin' || role === 'Super Admin') && (sess.emp.status || 'Active') === 'Active';
+            const isAdminRole = (roleLower === 'hr' || roleLower === 'admin' || roleLower === 'super admin') && empSt === 'active';
             if (isAdminRole) {
+              applyRoleTierUI(roleLower === 'super admin' ? 'SUPER_ADMIN' : 'HR');
               hideExecLoginOverlay();
               applyLineHeader(`${sessDisplay} (${role})`, false);
               if (roleBanner) roleBanner.classList.add('hidden');
