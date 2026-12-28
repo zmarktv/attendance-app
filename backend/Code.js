@@ -1714,7 +1714,7 @@ function buildMissingCheckoutSmartCard() {
                 cornerRadius: "10px",
                 borderWidth: "1px",
                 borderColor: "#E2E8F0",
-                action: { type: "postback", label: "เช็กเอาต์ตอนนี้", data: "action=wfh_checkout_now", displayText: "เช็กเอาต์ตอนนี้" },
+                action: { type: "uri", label: "เช็กเอาต์ตอนนี้", uri: "https://liff.line.me/2013099942-yViZrXCF" },
                 contents: [
                   { type: "text", text: "เช็กเอาต์ตอนนี้", size: "sm", color: "#0F172A", align: "center" }
                 ]
