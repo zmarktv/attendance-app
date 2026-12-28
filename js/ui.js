@@ -733,6 +733,19 @@
     { key: 'slip', href: 'slip.html', label: 'สลิป', icon: 'receipt' }
   ];
 
+  const prefetchedPages = {};
+  function prefetchPage(href) {
+    if (!href || prefetchedPages[href]) return;
+    prefetchedPages[href] = true;
+    try {
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.as = 'document';
+      link.href = href;
+      document.head.appendChild(link);
+    } catch (_) {}
+  }
+
   function renderBottomNav(activeKey, target) {
     const active = String(activeKey || '').toLowerCase();
     const links = BOTTOM_NAV_ITEMS.map(function (item) {
@@ -753,8 +766,22 @@
 
     if (target) {
       const el = typeof target === 'string' ? document.querySelector(target) : target;
-      if (el) el.innerHTML = html;
+      if (el) {
+        el.innerHTML = html;
+        el.querySelectorAll('a.ms-bottom-nav-item:not(.is-active)').forEach(function (a) {
+          const href = a.getAttribute('href');
+          a.addEventListener('pointerdown', function () { prefetchPage(href); }, { passive: true, once: true });
+        });
+      }
     }
+
+    // Idle prefetch sibling tabs so tab switches feel instant
+    const scheduleIdle = global.requestIdleCallback || function (cb) { return setTimeout(cb, 1200); };
+    scheduleIdle(function () {
+      BOTTOM_NAV_ITEMS.forEach(function (item) {
+        if (item.key !== active) prefetchPage(item.href);
+      });
+    });
 
     return html;
   }

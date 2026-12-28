@@ -423,6 +423,42 @@
     }
   }
 
+  function getPageCache(namespace, userId) {
+    const ns = String(namespace || '').trim();
+    const uid = String(userId || '').trim();
+    if (!ns || !uid || !global.localStorage) return null;
+    try {
+      const raw = global.localStorage.getItem('mesati_page_' + ns + '_' + uid);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      return parsed.data !== undefined ? parsed.data : parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setPageCache(namespace, userId, data) {
+    const ns = String(namespace || '').trim();
+    const uid = String(userId || '').trim();
+    if (!ns || !uid || !global.localStorage) return;
+    try {
+      global.localStorage.setItem('mesati_page_' + ns + '_' + uid, JSON.stringify({
+        data: data,
+        updatedAt: Date.now()
+      }));
+    } catch (_) {}
+  }
+
+  function clearPageCache(namespace, userId) {
+    const ns = String(namespace || '').trim();
+    const uid = String(userId || '').trim();
+    if (!ns || !uid || !global.localStorage) return;
+    try {
+      global.localStorage.removeItem('mesati_page_' + ns + '_' + uid);
+    } catch (_) {}
+  }
+
   global.fetchWithRetry = fetchWithRetry;
   global.MesatiSession = {
     init: init,
@@ -434,6 +470,9 @@
     getSessionCache: getSessionCache,
     saveSessionCache: saveSessionCache,
     clearSessionCache: clearSessionCache,
-    refreshSessionCache: refreshSessionCache
+    refreshSessionCache: refreshSessionCache,
+    getPageCache: getPageCache,
+    setPageCache: setPageCache,
+    clearPageCache: clearPageCache
   };
 })(window);

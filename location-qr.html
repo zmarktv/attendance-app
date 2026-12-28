@@ -9,15 +9,19 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <link rel="stylesheet" href="css/app.min.css?v=20261228a">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228a">
-  <link rel="stylesheet" href="css/components.css?v=20261228a">
-  <script src="js/config.js?v=20261228a"></script>
-  <script src="js/ui.js?v=20261228a"></script>
-  <script src="js/liff-session.js?v=20261228a"></script>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
+  <link rel="stylesheet" href="css/components.css?v=20261228b">
+  <script src="js/config.js?v=20261228b"></script>
+  <script src="js/ui.js?v=20261228b"></script>
+  <script src="js/liff-session.js?v=20261228b"></script>
   <style>
     .loc-shell {
       min-height: 100dvh;
@@ -107,6 +111,11 @@
     }
     .qr-progress-fill.is-brand {
       background: linear-gradient(90deg, var(--brand-primary) 0%, var(--brand-400) 100%);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .qr-progress-fill {
+        transition: none !important;
+      }
     }
   </style>
 </head>

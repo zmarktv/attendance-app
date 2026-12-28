@@ -9,14 +9,18 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261228a">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228a">
-  <link rel="stylesheet" href="css/components.css?v=20261228a">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
+  <link rel="stylesheet" href="css/components.css?v=20261228b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228a"></script>
-  <script src="js/ui.js?v=20261228a"></script>
-  <script src="js/liff-session.js?v=20261228a"></script>
+  <script src="js/config.js?v=20261228b"></script>
+  <script src="js/ui.js?v=20261228b"></script>
+  <script src="js/liff-session.js?v=20261228b"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -58,7 +62,7 @@
           <div class="ms-segmented" role="group" aria-labelledby="corr-type-label" id="corr-type-segmented">
             <button type="button" class="ms-segmented-btn is-active" data-corr-type="ลืมเช็กอิน (Missing Check-in)" aria-pressed="true">ลืมเข้างาน</button>
             <button type="button" class="ms-segmented-btn" data-corr-type="ลืมเช็กเอาต์ (Missing Check-out)" aria-pressed="false">ลืมออกงาน</button>
-            <button type="button" class="ms-segmented-btn" data-corr-type="ขอแก้ไขเวลา (Time Correction)" aria-pressed="false">แก้ไขเข้า-ออก</button>
+            <button type="button" class="ms-segmented-btn" data-corr-type="ขอแก้ไขเวลา (Time Correction)" aria-pressed="false">แก้ไขเวลา</button>
           </div>
         </div>
 
@@ -181,7 +185,7 @@
 
       function enableControls() {
         el.submitBtn.disabled = false;
-        el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งคำร้องแก้ไขเวลาให้หัวหน้างาน / HR</span>';
+        el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งคำร้องแก้ไขเวลา</span>';
         el.refreshBtn.disabled = false;
       }
 
@@ -218,23 +222,23 @@
           el.corrTime.value = '18:00';
           el.corrTimeOutWrapper.classList.add('hidden');
           el.corrTimeOut.required = false;
-          el.timeGrid.classList.remove('grid-cols-2');
-          el.timeGrid.classList.add('grid-cols-1');
+          el.timeGrid.classList.remove('ms-date-grid');
+          el.timeGrid.classList.add('grid', 'grid-cols-1', 'gap-3');
         } else if (typeValue === TYPE_BOTH) {
           el.corrTimeLabel.innerHTML = 'เวลาเข้างานจริง <span class="text-rose-600" aria-hidden="true">*</span>';
           el.corrTime.value = '10:00';
           el.corrTimeOut.value = '18:00';
           el.corrTimeOutWrapper.classList.remove('hidden');
           el.corrTimeOut.required = true;
-          el.timeGrid.classList.remove('grid-cols-1');
-          el.timeGrid.classList.add('grid-cols-2');
+          el.timeGrid.classList.remove('grid', 'grid-cols-1', 'gap-3');
+          el.timeGrid.classList.add('ms-date-grid');
         } else {
           el.corrTimeLabel.innerHTML = 'เวลาเข้างานจริง <span class="text-rose-600" aria-hidden="true">*</span>';
           el.corrTime.value = '10:00';
           el.corrTimeOutWrapper.classList.add('hidden');
           el.corrTimeOut.required = false;
-          el.timeGrid.classList.remove('grid-cols-2');
-          el.timeGrid.classList.add('grid-cols-1');
+          el.timeGrid.classList.remove('ms-date-grid');
+          el.timeGrid.classList.add('grid', 'grid-cols-1', 'gap-3');
         }
       }
 
@@ -353,7 +357,7 @@
         if (!currentUserId) return;
         if (showSkeleton) renderHistorySkeleton();
         try {
-          const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId });
+          const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId }, { silentRetry: !showSkeleton });
           if (data.status === 'unregistered') {
             MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนส่งคำร้อง', 'warning', 3000);
             setTimeout(function () { window.location.replace('index.html'); }, 1500);
@@ -366,9 +370,13 @@
             const empDisp = data.emp.displayName || (data.emp.nickname ? (data.emp.name + ' (' + data.emp.nickname + ')') : data.emp.name);
             el.empSub.textContent = 'พนักงาน: ' + (empDisp || '-');
           }
-          renderCorrectionHistory(data.corrections || []);
+          const corrList = Array.isArray(data.corrections) ? data.corrections : [];
+          MesatiSession.setPageCache('corr', currentUserId, corrList);
+          renderCorrectionHistory(corrList);
         } catch (err) {
-          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+          if (showSkeleton) {
+            renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+          }
         }
       }
 
@@ -452,10 +460,23 @@
                 }
               } catch (_) {}
             }
-            MesatiUI.showToast(data.message || 'ส่งคำร้องแก้ไขเวลาให้หัวหน้างาน / HR ตรวจสอบเรียบร้อยแล้ว', 'success');
+            MesatiUI.showToast(data.message || 'ส่งคำร้องแก้ไขเวลาเรียบร้อยแล้ว', 'success');
             el.corrReason.value = '';
             clearFieldError(el.corrReason, el.corrReasonError);
-            await loadCorrections(false);
+            // Optimistic UI prepend + local cache update
+            const prevList = MesatiSession.getPageCache('corr', currentUserId) || [];
+            const nextList = [{
+              reqId: data.reqId || '',
+              reqType: reqType,
+              targetDate: targetDate,
+              targetTime: targetTime,
+              workType: workType,
+              reason: reason,
+              status: 'Pending'
+            }].concat(Array.isArray(prevList) ? prevList : []);
+            MesatiSession.setPageCache('corr', currentUserId, nextList);
+            renderCorrectionHistory(nextList);
+            loadCorrections(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
           } else {
             MesatiUI.haptic('error');
@@ -519,7 +540,7 @@
           }
         });
 
-        // Pre-LIFF Instant Hydration from shared mesati_session_cache
+        // Pre-LIFF Instant Hydration from shared mesati_session_cache + local history cache
         function applyCorrHeader_(emp) {
           if (!emp) return;
           currentEmp = emp;
@@ -531,13 +552,19 @@
 
         const preCache = MesatiSession.getSessionCache();
         let hydratedFromCache = false;
+        let speculativeUserInfoPromise = null;
         if (preCache && preCache.userId && preCache.emp) {
           currentUserId = preCache.userId;
           applyCorrHeader_(preCache.emp);
           isSessionReady = true;
           enableControls();
           hydratedFromCache = true;
+          const cachedCorr = MesatiSession.getPageCache('corr', currentUserId);
+          if (Array.isArray(cachedCorr)) {
+            renderCorrectionHistory(cachedCorr);
+          }
           loadCorrections(false);
+          speculativeUserInfoPromise = MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: true }).catch(function () { return null; });
         }
 
         try {
@@ -549,12 +576,12 @@
           if (userChanged) {
             MesatiSession.clearSessionCache();
             hydratedFromCache = false;
+            speculativeUserInfoPromise = null;
           }
           currentUserId = liffUid;
 
-          const promises = [
-            MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache })
-          ];
+          const userInfoPromise = speculativeUserInfoPromise || MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache });
+          const promises = [userInfoPromise];
           if (!hydratedFromCache || userChanged) {
             promises.push(loadCorrections(false));
           }

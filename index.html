@@ -9,14 +9,18 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261228a">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228a">
-  <link rel="stylesheet" href="css/components.css?v=20261228a">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
+  <link rel="stylesheet" href="css/components.css?v=20261228b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228a"></script>
-  <script src="js/ui.js?v=20261228a"></script>
-  <script src="js/liff-session.js?v=20261228a"></script>
+  <script src="js/config.js?v=20261228b"></script>
+  <script src="js/ui.js?v=20261228b"></script>
+  <script src="js/liff-session.js?v=20261228b"></script>
   <style>
     .ms-hero-card {
       background-color: var(--bg-surface);
@@ -79,6 +83,15 @@
     .ms-service-tile:disabled {
       opacity: 0.65;
       cursor: not-allowed;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ms-service-tile,
+      .ms-service-tile:active:not(:disabled),
+      .animate-pulse {
+        transition: none !important;
+        transform: none !important;
+        animation: none !important;
+      }
     }
     .ms-service-icon {
       width: 40px;
@@ -501,7 +514,7 @@
       </section>
 
       <!-- Role Links: Project Leader & Admin -->
-      <a id="leader-qr-link" href="location-qr.html" class="hidden min-h-[60px] bg-brand-primary hover:bg-brand-secondary text-brand-ink p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm transition">
+      <a id="leader-qr-link" href="location-qr.html" class="hidden min-h-[60px] bg-brand-primary hover:bg-brand-secondary active:scale-[0.97] text-brand-ink p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm transition">
         <div class="flex items-center gap-3 min-w-0">
           <span id="icon-leader-qr" class="w-10 h-10 rounded-xl bg-brand-ink/10 text-brand-ink flex items-center justify-center shrink-0"></span>
           <div class="min-w-0">
@@ -512,7 +525,7 @@
         <span id="icon-leader-arrow" class="shrink-0 text-brand-ink"></span>
       </a>
 
-      <a id="admin-link" href="admin.html" class="hidden min-h-[60px] bg-brand-ink hover:bg-brand-sub text-white p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm transition">
+      <a id="admin-link" href="admin.html" class="hidden min-h-[60px] bg-brand-ink hover:bg-brand-sub active:scale-[0.97] text-white p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm transition">
         <div class="flex items-center gap-3 min-w-0">
           <span id="icon-admin-dash" class="w-10 h-10 rounded-xl bg-brand-primary/20 text-brand-primary flex items-center justify-center shrink-0"></span>
           <div class="min-w-0">
@@ -1431,6 +1444,7 @@
       // Step 0: Pre-LIFF Instant Hydration — render immediately BEFORE awaiting liff.init()
       const preCache = readCachedProfile_();
       let renderedFromCache = false;
+      let speculativeUserInfoPromise = null;
       const prePageParam = (new URLSearchParams(window.location.search).get('page') || '').trim();
       if (preCache && preCache.userId && preCache.emp && !prePageParam) {
         currentUserId = preCache.userId;
@@ -1438,6 +1452,10 @@
         if (renderedFromCache && !qrToken && !quickActionNorm) {
           checkUserLocation();
         }
+        // Start fetching fresh userInfo in parallel with liff.init()
+        const specParams = { action: 'getUserInfo', userId: currentUserId };
+        if (branchParam) specParams.branch = branchParam;
+        speculativeUserInfoPromise = MesatiSession.apiGet(specParams, { silentRetry: true }).catch(function () { return null; });
       } else {
         document.getElementById('loading-skeleton').classList.remove('hidden');
         document.getElementById('bind-section').classList.add('hidden');
@@ -1470,6 +1488,7 @@
         if (preCache && liffUid && preCache.userId !== liffUid) {
           clearCachedProfile_();
           renderedFromCache = false;
+          speculativeUserInfoPromise = null;
           document.getElementById('loading-skeleton').classList.remove('hidden');
           document.getElementById('checkin-section').classList.add('hidden');
         }
@@ -1481,7 +1500,8 @@
         const fetchFresh = async function () {
           const freshParams = { action: 'getUserInfo', userId: currentUserId };
           if (branchParam) freshParams.branch = branchParam;
-          const freshData = await MesatiSession.apiGet(freshParams, { silentRetry: renderedFromCache });
+          const freshData = await (speculativeUserInfoPromise || MesatiSession.apiGet(freshParams, { silentRetry: renderedFromCache }));
+          speculativeUserInfoPromise = null;
 
           if (!freshData || freshData.status === 'unregistered' || !freshData.emp) {
             clearCachedProfile_();

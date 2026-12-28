@@ -1853,7 +1853,11 @@ function getCachedSheetData(cacheKey, fetchFn, ttlSeconds) {
 function invalidateCache(keysArray) {
   if (!Array.isArray(keysArray) || keysArray.length === 0) return;
   try {
-    CacheService.getScriptCache().removeAll(keysArray);
+    const keys = keysArray.slice();
+    if (keys.indexOf("CACHE_ADMIN_DATA") === -1) {
+      keys.push("CACHE_ADMIN_DATA");
+    }
+    CacheService.getScriptCache().removeAll(keys);
   } catch (e) {
     Logger.log("invalidateCache warning: " + e);
   }
@@ -1861,8 +1865,16 @@ function invalidateCache(keysArray) {
 
 function invalidateUserInfoCache_(userId) {
   const uid = String(userId || "").trim();
-  if (!uid) return;
-  invalidateCache(["CACHE_USERINFO_" + uid]);
+  if (!uid) {
+    invalidateCache(["CACHE_ADMIN_DATA"]);
+    return;
+  }
+  invalidateCache([
+    "CACHE_USERINFO_" + uid,
+    "CACHE_LEAVES_" + uid,
+    "CACHE_CORRECTIONS_" + uid,
+    "CACHE_ADMIN_DATA"
+  ]);
 }
 
 function getCachedEmployeesList_() {
@@ -3423,7 +3435,16 @@ function getEmployeeMonthlyStats(empId) {
 // ============================================================================
 
 function handleGetCorrections(userId) {
-  const emp = findEmployeeByUserId(userId);
+  const uid = String(userId || "").trim();
+  if (!uid) return { status: "unregistered" };
+
+  const cacheKey = "CACHE_CORRECTIONS_" + uid;
+  try {
+    const cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached !== null) return JSON.parse(cached);
+  } catch (e) {}
+
+  const emp = findEmployeeByUserId(uid);
   if (!emp) return { status: "unregistered" };
 
   const sheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt"]);
@@ -3443,7 +3464,7 @@ function handleGetCorrections(userId) {
     });
   }
 
-  return {
+  const result = {
     status: "success",
     emp: {
       empId: emp.empId,
@@ -3454,6 +3475,15 @@ function handleGetCorrections(userId) {
     },
     corrections: list
   };
+
+  try {
+    const jsonStr = JSON.stringify(result);
+    if (Utilities.newBlob(jsonStr).getBytes().length < 95000) {
+      CacheService.getScriptCache().put(cacheKey, jsonStr, 120);
+    }
+  } catch (e) {}
+
+  return result;
 }
 
 function formatThaiShortDate(isoStr) {
@@ -3836,6 +3866,7 @@ function handleSubmitCorrection(body) {
   adminIds.forEach(function(uid) {
     if (sendLinePushMessage(uid, [flexCard])) notifiedAdmins++;
   });
+  invalidateUserInfoCache_(emp.userId);
 
   return {
     status: "success",
@@ -3916,6 +3947,8 @@ function handleUpdateCorrectionStatus(body) {
             locationNote: "Corrected (#" + reqId + ")"
           });
         }
+
+        invalidateUserInfoCache_(targetEmp && targetEmp.userId ? targetEmp.userId : "");
 
         const summaryFlexCard = buildCorrectionApprovalFlexCard({
           reqId: reqId,
@@ -4107,7 +4140,16 @@ function notifyAdminsCancelLeaveRequest(leaveInfo) {
 }
 
 function handleGetLeaves(userId) {
-  const emp = findEmployeeByUserId(userId);
+  const uid = String(userId || "").trim();
+  if (!uid) return { status: "unregistered" };
+
+  const cacheKey = "CACHE_LEAVES_" + uid;
+  try {
+    const cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached !== null) return JSON.parse(cached);
+  } catch (e) {}
+
+  const emp = findEmployeeByUserId(uid);
   if (!emp) return { status: "unregistered" };
 
   const rules = getLeaveRules();
@@ -4158,7 +4200,7 @@ function handleGetLeaves(userId) {
     });
   }
 
-  return {
+  const result = {
     status: "success",
     emp: {
       empId: emp.empId,
@@ -4181,6 +4223,15 @@ function handleGetLeaves(userId) {
     quota: quota,
     leaves: myLeaves
   };
+
+  try {
+    const jsonStr = JSON.stringify(result);
+    if (Utilities.newBlob(jsonStr).getBytes().length < 95000) {
+      CacheService.getScriptCache().put(cacheKey, jsonStr, 120);
+    }
+  } catch (e) {}
+
+  return result;
 }
 
 function handleSubmitLeave(body) {
@@ -4447,119 +4498,114 @@ function handleUpdateLeaveStatus(body) {
 // ============================================================================
 
 function handleGetAdminData() {
-  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
-  const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
-  const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
+  return getCachedSheetData("CACHE_ADMIN_DATA", function () {
+    const cachedEmps = getCachedEmployeesList_();
+    const employees = [];
+    const empMap = {};
+    for (let i = 0; i < cachedEmps.length; i++) {
+      const e = cachedEmps[i];
+      if (!e.empId) continue;
+      employees.push({
+        bound: Boolean(e.userId),
+        userId: e.userId || "",
+        empId: e.empId,
+        name: e.name,
+        nickname: e.nickname || "",
+        displayName: e.displayName || e.name,
+        role: e.role || "Employee",
+        pin: e.pin || "1234",
+        baseSalary: Number(e.baseSalary || 18000),
+        allowance: Number(e.allowance || 0),
+        department: e.department || "General",
+        startDate: e.startDate || "",
+        empStatus: e.status || "Active",
+        personalLeaveBal: e.personalLeaveBal !== undefined ? e.personalLeaveBal : null,
+        sickLeaveBal: e.sickLeaveBal !== undefined ? e.sickLeaveBal : null,
+        annualLeaveBal: e.annualLeaveBal !== undefined ? e.annualLeaveBal : null,
+        tenure: calculateEmployeeTenure(e.startDate || "")
+      });
+      empMap[e.empId.toUpperCase()] = {
+        empId: e.empId,
+        name: e.name,
+        nickname: e.nickname || "",
+        displayName: e.displayName || e.name,
+        role: e.role || "Employee",
+        status: e.status || "Active"
+      };
+    }
 
-  const empRows = empSheet.getDataRange().getValues();
-  const employees = [];
-  const empMap = {};
-  for (let i = 1; i < empRows.length; i++) {
-    if (!empRows[i][1]) continue;
-    const empId = String(empRows[i][1]).trim();
-    const name = String(empRows[i][2] || "").trim();
-    const nickname = String(empRows[i][3] || "").trim();
-    const displayName = formatEmpDisplayName(name, nickname);
-    const role = String(empRows[i][4] || "Employee").trim();
-    const empStatus = String(empRows[i][10] || "Active").trim() || "Active";
-    const startDate = formatSheetDateISO(empRows[i][9]);
-    employees.push({
-      bound: Boolean(String(empRows[i][0]).trim()),
-      userId: String(empRows[i][0] || "").trim(),
-      empId: empId,
-      name: name,
-      nickname: nickname,
-      displayName: displayName,
-      role: role,
-      pin: String(empRows[i][5] || "1234").replace(/^'/, "").trim(),
-      baseSalary: Number(empRows[i][6] || 18000),
-      allowance: Number(empRows[i][7] || 0),
-      department: String(empRows[i][8] || "General").trim(),
-      startDate: startDate,
-      empStatus: empStatus,
-      personalLeaveBal: empRows[i][11] !== "" && empRows[i][11] !== undefined ? Number(empRows[i][11]) : null,
-      sickLeaveBal: empRows[i][12] !== "" && empRows[i][12] !== undefined ? Number(empRows[i][12]) : null,
-      annualLeaveBal: empRows[i][13] !== "" && empRows[i][13] !== undefined ? Number(empRows[i][13]) : null,
-      tenure: calculateEmployeeTenure(startDate)
-    });
-    empMap[empId.toUpperCase()] = {
-      empId: empId,
-      name: name,
-      nickname: nickname,
-      displayName: displayName,
-      role: role,
-      status: empStatus
-    };
-  }
+    const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
+    const leaveSheet = getOrCreateSheet("Leaves", ["LeaveID", "EmpID", "Name", "LeaveType", "StartDate", "EndDate", "Status", "Reason", "Approved_By"]);
+    const corrSheet = getOrCreateSheet("Corrections", ["ReqID", "EmpID", "Name", "ReqType", "TargetDate", "TargetTime", "WorkType", "Reason", "Status", "CreatedAt", "Approved_By"]);
 
-  const lastLogRow = logSheet.getLastRow();
-  const logs = [];
-  if (lastLogRow > 1) {
-    const startLogRow = Math.max(2, lastLogRow - 299);
-    const numLogRows = lastLogRow - startLogRow + 1;
-    const logRows = logSheet.getRange(startLogRow, 1, numLogRows, 9).getValues();
-    for (let i = logRows.length - 1; i >= 0; i--) {
-      logs.push({
-        date: formatSheetDate(logRows[i][1]),
-        time: formatSheetTime(logRows[i][2]),
-        empId: String(logRows[i][3]).trim(),
-        name: String(logRows[i][4]).trim(),
-        type: String(logRows[i][5]).trim(),
-        branch: String(logRows[i][6] || "").trim(),
-        gps: String(logRows[i][7] || "").trim(),
-        workType: String(logRows[i][8] || "Office").trim()
+    const lastLogRow = logSheet.getLastRow();
+    const logs = [];
+    if (lastLogRow > 1) {
+      const startLogRow = Math.max(2, lastLogRow - 299);
+      const numLogRows = lastLogRow - startLogRow + 1;
+      const logRows = logSheet.getRange(startLogRow, 1, numLogRows, 9).getValues();
+      for (let i = logRows.length - 1; i >= 0; i--) {
+        logs.push({
+          date: formatSheetDate(logRows[i][1]),
+          time: formatSheetTime(logRows[i][2]),
+          empId: String(logRows[i][3]).trim(),
+          name: String(logRows[i][4]).trim(),
+          type: String(logRows[i][5]).trim(),
+          branch: String(logRows[i][6] || "").trim(),
+          gps: String(logRows[i][7] || "").trim(),
+          workType: String(logRows[i][8] || "Office").trim()
+        });
+      }
+    }
+
+    const leaveRows = leaveSheet.getDataRange().getValues();
+    const leaves = [];
+    for (let i = leaveRows.length - 1; i >= 1; i--) {
+      if (!leaveRows[i][0]) continue;
+      leaves.push({
+        leaveId: String(leaveRows[i][0]).trim(),
+        empId: String(leaveRows[i][1]).trim(),
+        name: String(leaveRows[i][2]).trim(),
+        leaveType: String(leaveRows[i][3]).trim(),
+        startDate: formatSheetDateISO(leaveRows[i][4]),
+        endDate: formatSheetDateISO(leaveRows[i][5]),
+        status: String(leaveRows[i][6] || "Pending").trim(),
+        reason: String(leaveRows[i][7] || "").trim()
       });
     }
-  }
 
-  const leaveRows = leaveSheet.getDataRange().getValues();
-  const leaves = [];
-  for (let i = leaveRows.length - 1; i >= 1; i--) {
-    if (!leaveRows[i][0]) continue;
-    leaves.push({
-      leaveId: String(leaveRows[i][0]).trim(),
-      empId: String(leaveRows[i][1]).trim(),
-      name: String(leaveRows[i][2]).trim(),
-      leaveType: String(leaveRows[i][3]).trim(),
-      startDate: formatSheetDateISO(leaveRows[i][4]),
-      endDate: formatSheetDateISO(leaveRows[i][5]),
-      status: String(leaveRows[i][6] || "Pending").trim(),
-      reason: String(leaveRows[i][7] || "").trim()
-    });
-  }
+    const corrRows = corrSheet.getDataRange().getValues();
+    const corrections = [];
+    for (let i = corrRows.length - 1; i >= 1; i--) {
+      if (!corrRows[i][0]) continue;
+      corrections.push({
+        reqId: String(corrRows[i][0]).trim(),
+        empId: String(corrRows[i][1]).trim(),
+        name: String(corrRows[i][2]).trim(),
+        reqType: String(corrRows[i][3]).trim(),
+        targetDate: formatSheetDateISO(corrRows[i][4]),
+        targetTime: formatSheetTime(corrRows[i][5]),
+        workType: String(corrRows[i][6] || "Office").trim(),
+        reason: String(corrRows[i][7] || "").trim(),
+        status: String(corrRows[i][8] || "Pending").trim()
+      });
+    }
 
-  const corrRows = corrSheet.getDataRange().getValues();
-  const corrections = [];
-  for (let i = corrRows.length - 1; i >= 1; i--) {
-    if (!corrRows[i][0]) continue;
-    corrections.push({
-      reqId: String(corrRows[i][0]).trim(),
-      empId: String(corrRows[i][1]).trim(),
-      name: String(corrRows[i][2]).trim(),
-      reqType: String(corrRows[i][3]).trim(),
-      targetDate: formatSheetDateISO(corrRows[i][4]),
-      targetTime: formatSheetTime(corrRows[i][5]),
-      workType: String(corrRows[i][6] || "Office").trim(),
-      reason: String(corrRows[i][7] || "").trim(),
-      status: String(corrRows[i][8] || "Pending").trim()
-    });
-  }
-
-  return {
-    status: "success",
-    todayDate: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy"),
-    todayIso: Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd"),
-    geofence: getBranchGeofence("Office"),
-    lineTokenConfigured: Boolean(getLineAccessToken()),
-    employees: employees,
-    logs: logs,
-    leaves: leaves,
-    corrections: corrections,
-    holidays: getHolidaysList(),
-    leaveRules: getLeaveRules(),
-    projects: getProjectsList_({}, empMap)
-  };
+    return {
+      status: "success",
+      todayDate: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy"),
+      todayIso: Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd"),
+      geofence: getBranchGeofence("Office"),
+      lineTokenConfigured: Boolean(getLineAccessToken()),
+      employees: employees,
+      logs: logs,
+      leaves: leaves,
+      corrections: corrections,
+      holidays: getHolidaysList(),
+      leaveRules: getLeaveRules(),
+      projects: getProjectsList_({}, empMap)
+    };
+  }, 30);
 }
 
 // ============================================================================
@@ -4815,32 +4861,43 @@ function getProjectsList_(filters, prebuiltEmpMap) {
   const f = filters || {};
   const filterDate = String(f.date || "").trim();
   const filterMonth = String(f.month || "").trim();
-  const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
-  const rows = sheet.getDataRange().getValues();
+  const rawProjects = getCachedSheetData("CACHE_PROJECTS", function () {
+    const sheet = getOrCreateSheet("Projects", PROJECTS_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    const arr = [];
+    for (let i = 1; i < rows.length; i++) {
+      const projectId = String(rows[i][0] || "").trim();
+      const projectDate = formatSheetDateISO(rows[i][1]);
+      const projectName = String(rows[i][2] || "").trim();
+      if (!projectId && !projectName) continue;
+      arr.push({
+        projectId: projectId,
+        projectDate: projectDate,
+        projectName: projectName,
+        callTime: formatProjectCallTime_(rows[i][3]) || "10:00",
+        leaderEmpId: String(rows[i][4] || "").trim().toUpperCase(),
+        status: String(rows[i][5] || "Active").trim() || "Active"
+      });
+    }
+    return arr;
+  }, 120);
+
   const empMap = prebuiltEmpMap || getEmployeeDisplayMap_();
   const list = [];
 
-  for (let i = 1; i < rows.length; i++) {
-    const projectId = String(rows[i][0] || "").trim();
-    const projectDate = formatSheetDateISO(rows[i][1]);
-    const projectName = String(rows[i][2] || "").trim();
-    if (!projectId && !projectName) continue;
-    if (filterDate && projectDate !== filterDate) continue;
-    if (filterMonth && projectDate.indexOf(filterMonth) !== 0) continue;
-
-    const callTime = formatProjectCallTime_(rows[i][3]) || "10:00";
-    const leaderEmpId = String(rows[i][4] || "").trim().toUpperCase();
-    const status = String(rows[i][5] || "Active").trim() || "Active";
-    const leaderInfo = empMap[leaderEmpId] || null;
-
+  for (let i = 0; i < rawProjects.length; i++) {
+    const p = rawProjects[i];
+    if (filterDate && p.projectDate !== filterDate) continue;
+    if (filterMonth && p.projectDate.indexOf(filterMonth) !== 0) continue;
+    const leaderInfo = empMap[p.leaderEmpId] || null;
     list.push({
-      projectId: projectId,
-      projectDate: projectDate,
-      projectName: projectName,
-      callTime: callTime,
-      leaderEmpId: leaderEmpId,
-      leaderName: leaderInfo ? leaderInfo.displayName : leaderEmpId,
-      status: status
+      projectId: p.projectId,
+      projectDate: p.projectDate,
+      projectName: p.projectName,
+      callTime: p.callTime,
+      leaderEmpId: p.leaderEmpId,
+      leaderName: leaderInfo ? leaderInfo.displayName : p.leaderEmpId,
+      status: p.status
     });
   }
 
@@ -4913,6 +4970,7 @@ function handleSaveProject(body) {
     } else {
       sheet.appendRow(rowValues);
     }
+    invalidateCache(["CACHE_PROJECTS", "CACHE_ADMIN_DATA"]);
 
     return {
       status: "success",
@@ -4946,6 +5004,7 @@ function handleCancelProject(body) {
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][0] || "").trim().toUpperCase() === projectId) {
         sheet.getRange(i + 1, 6).setValue("Cancelled");
+        invalidateCache(["CACHE_PROJECTS", "CACHE_ADMIN_DATA"]);
         return {
           status: "success",
           message: "ยกเลิกตารางออกกอง " + projectId + " เรียบร้อยแล้ว"
@@ -5575,6 +5634,7 @@ function handleCancelRequest(body) {
             sheet.getRange(i + 1, 9).setValue("Cancelled");
             sheet.getRange(i + 1, 11).setValue(cancelNote);
             updateUnifiedRequestStatus(reqId, "Cancelled", cancelNote);
+            invalidateUserInfoCache_(emp.userId);
             return {
               status: "success",
               reqId: reqId,
@@ -5599,6 +5659,7 @@ function handleCancelRequest(body) {
             }
             sheet.getRange(i + 1, 7).setValue("Cancelled");
             sheet.getRange(i + 1, 8).setValue(cancelNote);
+            invalidateUserInfoCache_(emp.userId);
             return {
               status: "success",
               reqId: reqId,

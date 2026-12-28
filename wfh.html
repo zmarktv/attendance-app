@@ -9,14 +9,18 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261228a">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228a">
-  <link rel="stylesheet" href="css/components.css?v=20261228a">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
+  <link rel="stylesheet" href="css/components.css?v=20261228b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228a"></script>
-  <script src="js/ui.js?v=20261228a"></script>
-  <script src="js/liff-session.js?v=20261228a"></script>
+  <script src="js/config.js?v=20261228b"></script>
+  <script src="js/ui.js?v=20261228b"></script>
+  <script src="js/liff-session.js?v=20261228b"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -170,7 +174,7 @@
         el.btnCheckin.disabled = false;
         el.btnCheckout.disabled = false;
         el.btnReqWfh.disabled = false;
-        el.btnReqWfh.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งคำร้องขอ WFH ให้หัวหน้างาน / HR</span>';
+        el.btnReqWfh.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งคำร้องขอ WFH</span>';
         el.btnRefresh.disabled = false;
       }
 
@@ -484,7 +488,7 @@
         if (!currentUserId) return;
         if (showSkeleton) renderHistorySkeleton();
         try {
-          const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId });
+          const data = await MesatiSession.apiGet({ action: 'getCorrections', userId: currentUserId }, { silentRetry: !showSkeleton });
           if (data.status === 'unregistered') {
             window.location.replace('index.html');
             return;
@@ -495,9 +499,12 @@
             const workType = String(item.workType || '').toLowerCase();
             return reqType.indexOf('wfh') !== -1 || workType === 'wfh';
           });
+          MesatiSession.setPageCache('wfh', currentUserId, wfhOnly);
           renderWfhHistory(wfhOnly);
         } catch (err) {
-          renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+          if (showSkeleton) {
+            renderHistoryError(err && err.message ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+          }
         }
       }
 
@@ -549,10 +556,23 @@
             if (window.liff && liff.isInClient() && data.flexMessage) {
               try { await liff.sendMessages([data.flexMessage]); } catch (_) {}
             }
-            MesatiUI.showToast('ส่งคำร้องขอ WFH วันที่ ' + MesatiUI.formatThaiDate(targetDate) + ' ให้หัวหน้างาน / HR เรียบร้อยแล้ว', 'success');
+            MesatiUI.showToast('ส่งคำร้องขอ WFH วันที่ ' + MesatiUI.formatThaiDate(targetDate) + ' เรียบร้อยแล้ว', 'success');
             el.wfhReason.value = '';
             clearFieldError(el.wfhReason, el.wfhReasonError);
-            await loadWfhHistory(false);
+            // Optimistic UI prepend + cache update
+            const prevList = MesatiSession.getPageCache('wfh', currentUserId) || [];
+            const nextList = [{
+              reqId: data.reqId || '',
+              reqType: 'ขออนุญาต WFH',
+              targetDate: targetDate,
+              targetTime: '10:00 - 18:00',
+              workType: 'WFH',
+              reason: reason,
+              status: 'Pending'
+            }].concat(Array.isArray(prevList) ? prevList : []);
+            MesatiSession.setPageCache('wfh', currentUserId, nextList);
+            renderWfhHistory(nextList);
+            loadWfhHistory(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
           } else {
             MesatiUI.haptic('error');
@@ -598,7 +618,7 @@
           }
         });
 
-        // Pre-LIFF Instant Hydration — unlock Check-in/Check-out WFH buttons immediately
+        // Pre-LIFF Instant Hydration — unlock Check-in/Check-out WFH buttons & render cached history at 0ms
         function applyWfhHeader_(emp) {
           if (!emp) return;
           currentEmp = emp;
@@ -610,14 +630,20 @@
 
         const preCache = MesatiSession.getSessionCache();
         let hydratedFromCache = false;
+        let speculativeUserInfoPromise = null;
         if (preCache && preCache.userId && preCache.emp) {
           currentUserId = preCache.userId;
           applyWfhHeader_(preCache.emp);
           isSessionReady = true;
           enableInteractiveControls();
           hydratedFromCache = true;
-          // Start fetching WFH history immediately without waiting for liff.init()
+          const cachedHistory = MesatiSession.getPageCache('wfh', currentUserId);
+          if (Array.isArray(cachedHistory)) {
+            renderWfhHistory(cachedHistory);
+          }
+          // Fire BOTH getCorrections and getUserInfo immediately in parallel with liff.init()
           loadWfhHistory(false);
+          speculativeUserInfoPromise = MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: true }).catch(function () { return null; });
         }
 
         try {
@@ -629,12 +655,12 @@
           if (userChanged) {
             MesatiSession.clearSessionCache();
             hydratedFromCache = false;
+            speculativeUserInfoPromise = null;
           }
           currentUserId = liffUid;
 
-          const promises = [
-            MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache })
-          ];
+          const userInfoPromise = speculativeUserInfoPromise || MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache });
+          const promises = [userInfoPromise];
           if (!hydratedFromCache || userChanged) {
             promises.push(loadWfhHistory(false));
           }

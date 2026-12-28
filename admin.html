@@ -9,16 +9,18 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261228a">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228a">
-  <link rel="stylesheet" href="css/components.css?v=20261228a">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
+  <link rel="stylesheet" href="css/components.css?v=20261228b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <!-- SheetJS สำหรับส่งออกรายงาน Excel (.xlsx) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script src="js/config.js?v=20261228a"></script>
-  <script src="js/ui.js?v=20261228a"></script>
-  <script src="js/liff-session.js?v=20261228a"></script>
+  <script src="js/config.js?v=20261228b"></script>
+  <script src="js/ui.js?v=20261228b"></script>
+  <script src="js/liff-session.js?v=20261228b"></script>
   <style>
     body {
       font-family: var(--font-sans);
@@ -3082,9 +3084,36 @@
         document.getElementById('monthly-lv-annual-left').textContent = d.leaves.annual.left;
       }
 
-      function exportCurrentEmployeeMonthlyExcel() {
+      let xlsxLoadPromise = null;
+      function ensureXlsxLoaded() {
+        if (typeof XLSX !== 'undefined') return Promise.resolve(true);
+        if (xlsxLoadPromise) return xlsxLoadPromise;
+        xlsxLoadPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+          s.async = true;
+          s.onload = () => resolve(typeof XLSX !== 'undefined');
+          s.onerror = () => {
+            xlsxLoadPromise = null;
+            reject(new Error('ไม่สามารถโหลดไลบรารี Excel ได้'));
+          };
+          document.head.appendChild(s);
+        });
+        return xlsxLoadPromise;
+      }
+
+      async function exportCurrentEmployeeMonthlyExcel() {
         if (state.isDemoMode) {
           UI.showToast('ไม่สามารถส่งออกไฟล์ในโหมดข้อมูลตัวอย่างได้ กรุณาปิดโหมดตัวอย่างก่อน', 'warning');
+          return;
+        }
+        try {
+          if (typeof XLSX === 'undefined') {
+            const loadingToast = UI.showToast('กำลังเตรียมเครื่องมือสร้างไฟล์ Excel...', 'loading', 0);
+            try { await ensureXlsxLoaded(); } finally { if (loadingToast) loadingToast.close(); }
+          }
+        } catch (err) {
+          UI.showToast('ไม่สามารถโหลดไลบรารี Excel ได้ กรุณาลองใหม่อีกครั้ง', 'error');
           return;
         }
         if (typeof XLSX === 'undefined') {
@@ -3149,9 +3178,18 @@
         UI.showToast(`ดาวน์โหลดไฟล์ ${fileName} เรียบร้อยแล้ว`, 'success');
       }
 
-      function exportReportToExcel() {
+      async function exportReportToExcel() {
         if (state.isDemoMode) {
           UI.showToast('ไม่สามารถส่งออกไฟล์ในโหมดข้อมูลตัวอย่างได้ กรุณาปิดโหมดตัวอย่างก่อน', 'warning');
+          return;
+        }
+        try {
+          if (typeof XLSX === 'undefined') {
+            const loadingToast = UI.showToast('กำลังเตรียมเครื่องมือสร้างไฟล์ Excel...', 'loading', 0);
+            try { await ensureXlsxLoaded(); } finally { if (loadingToast) loadingToast.close(); }
+          }
+        } catch (err) {
+          UI.showToast('ไม่สามารถโหลดไลบรารี Excel ได้ กรุณาลองใหม่อีกครั้ง', 'error');
           return;
         }
         if (typeof XLSX === 'undefined') {

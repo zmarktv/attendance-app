@@ -9,14 +9,18 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F4B400'/%3E%3Cpath d='M16 46V18h7.5l8.5 14.5L40.5 18H48v28h-6.8V28.8L34.3 40h-4.6l-6.9-11.2V46H16z' fill='%23222222'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.min.css?v=20261228a">
-  <link rel="stylesheet" href="css/tokens.css?v=20261228a">
-  <link rel="stylesheet" href="css/components.css?v=20261228a">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="css/app.min.css?v=20261228b">
+  <link rel="stylesheet" href="css/tokens.css?v=20261228b">
+  <link rel="stylesheet" href="css/components.css?v=20261228b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20261228a"></script>
-  <script src="js/ui.js?v=20261228a"></script>
-  <script src="js/liff-session.js?v=20261228a"></script>
+  <script src="js/config.js?v=20261228b"></script>
+  <script src="js/ui.js?v=20261228b"></script>
+  <script src="js/liff-session.js?v=20261228b"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -110,7 +114,7 @@
           <p class="ms-field-hint">ลาครึ่งวันนับเป็น 0.5 วัน และจะใช้วันที่เริ่มต้นเป็นวันลา</p>
         </div>
 
-        <div id="date-fields-grid" class="grid grid-cols-2 gap-3">
+        <div id="date-fields-grid" class="ms-date-grid">
           <div class="ms-field">
             <label for="start-date" id="start-date-label" class="ms-label">ตั้งแต่วันที่ <span class="text-rose-600" aria-hidden="true">*</span></label>
             <input type="date" id="start-date" name="startDate" class="ms-input tabular-nums" required>
@@ -317,7 +321,7 @@
       }
 
       function setSubmitReadyState() {
-        el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งใบลา &amp; แจ้งเตือนหัวหน้างาน</span>';
+        el.submitBtn.innerHTML = MesatiUI.icon('send', 'w-4 h-4') + '<span>ส่งใบลา</span>';
         el.refreshBtn.disabled = false;
         updateLeaveEligibilityUI();
       }
@@ -358,15 +362,15 @@
           el.endDate.value = el.startDate.value;
           el.endDate.disabled = true;
           el.endDateWrapper.classList.add('hidden');
-          el.dateFieldsGrid.classList.remove('grid-cols-2');
-          el.dateFieldsGrid.classList.add('grid-cols-1');
+          el.dateFieldsGrid.classList.remove('ms-date-grid');
+          el.dateFieldsGrid.classList.add('grid', 'grid-cols-1', 'gap-3');
           el.startDateLabel.innerHTML = 'วันที่ลา <span class="text-rose-600" aria-hidden="true">*</span>';
           clearFieldError(el.endDate, el.endDateError);
         } else {
           el.endDate.disabled = false;
           el.endDateWrapper.classList.remove('hidden');
-          el.dateFieldsGrid.classList.remove('grid-cols-1');
-          el.dateFieldsGrid.classList.add('grid-cols-2');
+          el.dateFieldsGrid.classList.remove('grid', 'grid-cols-1', 'gap-3');
+          el.dateFieldsGrid.classList.add('ms-date-grid');
           el.startDateLabel.innerHTML = 'ตั้งแต่วันที่ <span class="text-rose-600" aria-hidden="true">*</span>';
         }
         calculateDays();
@@ -839,7 +843,19 @@
             el.reason.value = '';
             if (el.specialExceptionCheckbox) el.specialExceptionCheckbox.checked = false;
             clearFieldError(el.reason, el.reasonError);
-            await loadLeaveData(false);
+            // Optimistic UI prepend + local cache update
+            const prevLeaves = MesatiSession.getPageCache('leaves', currentUserId) || [];
+            const nextLeaves = [{
+              leaveId: data.leaveId || '',
+              leaveType: leaveType,
+              startDate: startDate,
+              endDate: endDate,
+              status: 'Pending',
+              reason: fullReason
+            }].concat(Array.isArray(prevLeaves) ? prevLeaves : []);
+            MesatiSession.setPageCache('leaves', currentUserId, nextLeaves);
+            renderLeaveHistory(nextLeaves);
+            loadLeaveData(false).catch(function () {});
             MesatiSession.refreshSessionCache(currentUserId);
           } else {
             MesatiUI.haptic('error');
@@ -918,7 +934,7 @@
           }
         });
 
-        // Pre-LIFF Instant Hydration from shared mesati_session_cache
+        // Pre-LIFF Instant Hydration from shared mesati_session_cache + local leave history cache
         function applyEmpHeader_(emp) {
           if (!emp) return;
           currentEmp = emp;
@@ -930,6 +946,7 @@
 
         const preCache = MesatiSession.getSessionCache();
         let hydratedFromCache = false;
+        let speculativeLeavesPromise = null;
         if (preCache && preCache.userId && preCache.emp) {
           currentUserId = preCache.userId;
           applyEmpHeader_(preCache.emp);
@@ -938,9 +955,15 @@
             renderQuotaCards(preCache.leaveBalance.quota, preCache.leaveBalance.baseQuota || null, currentEligibility);
             updateLeaveEligibilityUI();
           }
+          const cachedLeaves = MesatiSession.getPageCache('leaves', currentUserId);
+          if (Array.isArray(cachedLeaves)) {
+            renderLeaveHistory(cachedLeaves);
+          }
           isSessionReady = true;
           setSubmitReadyState();
           hydratedFromCache = true;
+          // Fire getLeaves immediately in parallel with liff.init() (eliminates LIFF waterfall + redundant getUserInfo)
+          speculativeLeavesPromise = MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId }, { silentRetry: true }).catch(function () { return null; });
         }
 
         try {
@@ -948,32 +971,27 @@
           if (session.redirecting) return;
 
           const liffUid = session.userId || '';
-          if (preCache && liffUid && preCache.userId !== liffUid) {
+          const userChanged = Boolean(preCache && liffUid && preCache.userId !== liffUid);
+          if (userChanged) {
             MesatiSession.clearSessionCache();
             hydratedFromCache = false;
+            speculativeLeavesPromise = null;
           }
           currentUserId = liffUid;
 
-          // Fetch userInfo and leaves in parallel (eliminating sequential waterfall)
-          const results = await Promise.all([
-            MesatiSession.apiGet({ action: 'getUserInfo', userId: currentUserId }, { silentRetry: hydratedFromCache }),
-            MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId }, { silentRetry: hydratedFromCache })
-          ]);
+          const leavesRes = await (speculativeLeavesPromise || MesatiSession.apiGet({ action: 'getLeaves', userId: currentUserId }, { silentRetry: hydratedFromCache }));
 
-          const userInfoRes = results[0];
-          const leavesRes = results[1];
-
-          if ((userInfoRes && userInfoRes.status === 'unregistered') || (leavesRes && leavesRes.status === 'unregistered')) {
+          if (!leavesRes || leavesRes.status === 'unregistered') {
             MesatiSession.clearSessionCache();
             MesatiUI.showToast('กรุณาลงทะเบียนรหัสพนักงานที่หน้าหลักก่อนยื่นใบลา', 'warning', 3000);
             setTimeout(function () { window.location.replace('index.html'); }, 1200);
             return;
           }
 
-          const freshEmp = (leavesRes && leavesRes.emp) || (userInfoRes && userInfoRes.emp) || null;
+          const freshEmp = leavesRes.emp || null;
           if (freshEmp) applyEmpHeader_(freshEmp);
 
-          if (leavesRes && leavesRes.tenure && leavesRes.tenure.label) {
+          if (leavesRes.tenure && leavesRes.tenure.label) {
             currentTenure = leavesRes.tenure;
             el.tenureLabel.textContent = leavesRes.tenure.label;
             el.tenureBanner.classList.remove('hidden');
@@ -982,15 +1000,17 @@
             el.tenureBanner.classList.add('hidden');
           }
 
-          if (leavesRes && leavesRes.annualAdvanceRule) {
+          if (leavesRes.annualAdvanceRule) {
             annualAdvanceRule = leavesRes.annualAdvanceRule;
           }
-          currentEligibility = (leavesRes && leavesRes.eligibility) || (userInfoRes && userInfoRes.leaveBalance && userInfoRes.leaveBalance.eligibility) || {};
-          const freshQuota = (leavesRes && leavesRes.quota) || (userInfoRes && userInfoRes.leaveBalance && userInfoRes.leaveBalance.quota) || {};
-          const freshBaseQuota = (leavesRes && leavesRes.baseQuota) || (userInfoRes && userInfoRes.leaveBalance && userInfoRes.leaveBalance.baseQuota) || null;
+          currentEligibility = leavesRes.eligibility || {};
+          const freshQuota = leavesRes.quota || {};
+          const freshBaseQuota = leavesRes.baseQuota || null;
           renderQuotaCards(freshQuota, freshBaseQuota, currentEligibility);
           updateLeaveEligibilityUI();
-          renderLeaveHistory((leavesRes && leavesRes.leaves) || []);
+          const freshLeaves = Array.isArray(leavesRes.leaves) ? leavesRes.leaves : [];
+          MesatiSession.setPageCache('leaves', currentUserId, freshLeaves);
+          renderLeaveHistory(freshLeaves);
 
           // Update shared cross-page cache
           if (freshEmp) {
@@ -998,7 +1018,7 @@
               userId: currentUserId,
               pictureUrl: (session.profile && session.profile.pictureUrl) || (preCache && preCache.pictureUrl) || '',
               emp: freshEmp,
-              leaveBalance: (userInfoRes && userInfoRes.leaveBalance) || {
+              leaveBalance: {
                 personal: freshQuota['ลากิจ'],
                 sick: freshQuota['ลาป่วย'],
                 annual: freshQuota['ลาพักร้อน'],
@@ -1006,8 +1026,8 @@
                 baseQuota: freshBaseQuota,
                 eligibility: currentEligibility
               },
-              stats: (userInfoRes && userInfoRes.stats) || (preCache && preCache.stats) || null,
-              geofence: (userInfoRes && userInfoRes.geofence) || (preCache && preCache.geofence) || null
+              stats: (preCache && preCache.stats) || null,
+              geofence: (preCache && preCache.geofence) || null
             });
           }
 
