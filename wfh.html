@@ -208,7 +208,7 @@
             function () {
               reject(new Error('กรุณาเปิด GPS และกดอนุญาต (Allow) เพื่อส่งพิกัดสถานที่ทำงาน WFH'));
             },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            { enableHighAccuracy: false, timeout: 3000, maximumAge: 30000 }
           );
         });
       }
@@ -240,7 +240,7 @@
           }
         }
 
-        MesatiUI.setButtonLoading(activeBtn, true, 'กำลังบันทึกเวลา…');
+        MesatiUI.setButtonLoading(activeBtn, true, 'กำลังบันทึกข้อมูล...');
         try {
           const data = await MesatiSession.apiPost({
             action: 'checkin',
@@ -254,6 +254,7 @@
 
           loadingToast.close();
           if (data.status === 'success') {
+            try { localStorage.removeItem('mesati_profile_' + currentUserId); } catch (_) {}
             MesatiUI.haptic('success');
             const smartText = data.smartMessage || (data.message + '\nเวลา ' + data.time + ' น.');
             MesatiUI.showToast(smartText, 'success', 5500);

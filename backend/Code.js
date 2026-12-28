@@ -346,13 +346,12 @@ function getAppBaseUrl() {
 }
 
 function getAdminLineUserIds() {
-  const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
-  const rows = sheet.getDataRange().getValues();
+  const list = getCachedEmployeesList_();
   const adminIds = [];
 
-  for (let i = 1; i < rows.length; i++) {
-    const uid = String(rows[i][0] || "").trim();
-    const role = String(rows[i][4] || "").trim().toLowerCase();
+  for (let i = 0; i < list.length; i++) {
+    const uid = String(list[i].userId || "").trim();
+    const role = String(list[i].role || "").trim().toLowerCase();
     if (uid && (role === "admin" || role === "super admin" || role === "hr") && adminIds.indexOf(uid) === -1) {
       adminIds.push(uid);
     }
@@ -1822,6 +1821,98 @@ function handleSendRichMenuCard(body) {
 // 🗂️ ระบบฐานข้อมูลรายเดือน (Logs_YYYY_MM), Monthly_Summary & Dynamic Settings
 // ============================================================================
 
+// ============================================================================
+// 🚀 Backend CacheService Layer (Employees / Settings / Holidays)
+// ============================================================================
+
+function getCachedSheetData(cacheKey, fetchFn, ttlSeconds) {
+  const ttl = typeof ttlSeconds === "number" && ttlSeconds > 0 ? ttlSeconds : 300;
+  try {
+    const cache = CacheService.getScriptCache();
+    const cached = cache.get(cacheKey);
+    if (cached !== null) {
+      return JSON.parse(cached);
+    }
+    const freshData = fetchFn();
+    try {
+      const jsonStr = JSON.stringify(freshData);
+      const byteLen = Utilities.newBlob(jsonStr).getBytes().length;
+      if (byteLen < 95000) {
+        cache.put(cacheKey, jsonStr, ttl);
+      }
+    } catch (putErr) {
+      Logger.log("getCachedSheetData put skipped (" + cacheKey + "): " + putErr);
+    }
+    return freshData;
+  } catch (e) {
+    Logger.log("getCachedSheetData fallback (" + cacheKey + "): " + e);
+    return fetchFn();
+  }
+}
+
+function invalidateCache(keysArray) {
+  if (!Array.isArray(keysArray) || keysArray.length === 0) return;
+  try {
+    CacheService.getScriptCache().removeAll(keysArray);
+  } catch (e) {
+    Logger.log("invalidateCache warning: " + e);
+  }
+}
+
+function getCachedEmployeesList_() {
+  return getCachedSheetData("CACHE_EMPLOYEES", function () {
+    const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const userId = String(rows[i][0] || "").trim();
+      const empId = String(rows[i][1] || "").trim();
+      if (!userId && !empId) continue;
+      const name = String(rows[i][2] || "").trim();
+      const nickname = String(rows[i][3] || "").trim();
+      const startDate = formatSheetDateISO(rows[i][9]);
+      list.push({
+        rowIndex: i + 1,
+        userId: userId,
+        empId: empId,
+        name: name,
+        nickname: nickname,
+        displayName: formatEmpDisplayName(name, nickname),
+        role: String(rows[i][4] || "Employee").trim(),
+        pin: String(rows[i][5] || "1234").replace(/^'/, "").trim(),
+        baseSalary: Number(rows[i][6] || 18000),
+        allowance: Number(rows[i][7] || 0),
+        department: String(rows[i][8] || "General").trim(),
+        startDate: startDate,
+        status: String(rows[i][10] || "Active").trim() || "Active",
+        personalLeaveBal: rows[i][11] !== "" && rows[i][11] !== undefined ? Number(rows[i][11]) : null,
+        sickLeaveBal: rows[i][12] !== "" && rows[i][12] !== undefined ? Number(rows[i][12]) : null,
+        annualLeaveBal: rows[i][13] !== "" && rows[i][13] !== undefined ? Number(rows[i][13]) : null
+      });
+    }
+    return list;
+  }, 300);
+}
+
+function getCachedSettingsRows_() {
+  return getCachedSheetData("CACHE_SETTINGS", function () {
+    const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
+    const rows = sheet.getDataRange().getValues();
+    const out = [];
+    for (let i = 1; i < rows.length; i++) {
+      out.push([
+        String(rows[i][0] || "").trim(),
+        rows[i][1],
+        rows[i][2],
+        rows[i][3],
+        rows[i][4],
+        String(rows[i][5] || "").trim()
+      ]);
+    }
+    return out;
+  }, 600);
+}
+
 function getSystemSettings() {
   const props = PropertiesService.getScriptProperties();
   const propAdv = props.getProperty("ANNUAL_LEAVE_MIN_ADVANCE_DAYS");
@@ -1838,9 +1929,8 @@ function getSystemSettings() {
   };
 
   try {
-    const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
-    const rows = sheet.getDataRange().getValues();
-    for (let i = 1; i < rows.length; i++) {
+    const rows = getCachedSettingsRows_();
+    for (let i = 0; i < rows.length; i++) {
       const k = String(rows[i][0] || "").trim().toUpperCase();
       const v = String(rows[i][1] || "").trim();
       if (!k || !v) continue;
@@ -2212,6 +2302,7 @@ function syncEmployeeLeaveBalances(empId) {
   for (let i = 1; i < empRows.length; i++) {
     if (String(empRows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
       empSheet.getRange(i + 1, 12, 1, 3).setValues([[quota["ลากิจ"], quota["ลาป่วย"], quota["ลาพักร้อน"]]]);
+      invalidateCache(["CACHE_EMPLOYEES"]);
       break;
     }
   }
@@ -2223,11 +2314,10 @@ function syncEmployeeLeaveBalances(empId) {
 
 function getBranchGeofence(branchName) {
   const targetBranch = String(branchName || "Office").trim();
-  const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
-  const rows = sheet.getDataRange().getValues();
+  const rows = getCachedSettingsRows_();
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === targetBranch || i === 1) {
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === targetBranch || i === 0) {
       const enabled = rows[i][1] !== false && String(rows[i][1]).toLowerCase() !== "false";
       const lat = parseFloat(rows[i][2]);
       const lng = parseFloat(rows[i][3]);
@@ -2251,19 +2341,27 @@ function handleSaveGeofence(body) {
     return { status: "error", message: "กรุณาระบุพิกัด Latitude และ Longitude ให้ถูกต้อง" };
   }
 
-  const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
-  const rows = sheet.getDataRange().getValues();
-  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Settings", ["Branch", "Enabled", "Lat", "Lng", "RadiusMeters", "UpdatedAt"]);
+    const rows = sheet.getDataRange().getValues();
+    const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
 
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === branch || i === 1) {
-      sheet.getRange(i + 1, 1, 1, 6).setValues([[branch, enabled, lat, lng, radius, nowStr]]);
-      return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === branch || i === 1) {
+        sheet.getRange(i + 1, 1, 1, 6).setValues([[branch, enabled, lat, lng, radius, nowStr]]);
+        invalidateCache(["CACHE_SETTINGS"]);
+        return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
+      }
     }
-  }
 
-  sheet.appendRow([branch, enabled, lat, lng, radius, nowStr]);
-  return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
+    sheet.appendRow([branch, enabled, lat, lng, radius, nowStr]);
+    invalidateCache(["CACHE_SETTINGS"]);
+    return { status: "success", message: "บันทึกพิกัดจุดเช็กอินเรียบร้อยแล้ว" };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
@@ -2299,61 +2397,20 @@ function getFormattedEmployeeName(empId, fallbackName, nicknameOpt) {
 
 function findEmployeeByUserId(userId) {
   if (!userId) return null;
-  const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
-  const rows = sheet.getDataRange().getValues();
-
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === String(userId).trim()) {
-      const name = String(rows[i][2] || "").trim();
-      const nickname = String(rows[i][3] || "").trim();
-      const startDate = formatSheetDateISO(rows[i][9]);
-      return {
-        rowIndex: i + 1,
-        userId: String(rows[i][0]).trim(),
-        empId: String(rows[i][1]).trim(),
-        name: name,
-        nickname: nickname,
-        displayName: formatEmpDisplayName(name, nickname),
-        role: String(rows[i][4] || "Employee").trim(),
-        pin: String(rows[i][5] || "1234").replace(/^'/, "").trim(),
-        baseSalary: Number(rows[i][6] || 18000),
-        allowance: Number(rows[i][7] || 0),
-        department: String(rows[i][8] || "General").trim(),
-        startDate: startDate,
-        status: String(rows[i][10] || "Active").trim() || "Active",
-        personalLeaveBal: rows[i][11] !== "" && rows[i][11] !== undefined ? Number(rows[i][11]) : null,
-        sickLeaveBal: rows[i][12] !== "" && rows[i][12] !== undefined ? Number(rows[i][12]) : null,
-        annualLeaveBal: rows[i][13] !== "" && rows[i][13] !== undefined ? Number(rows[i][13]) : null
-      };
-    }
+  const target = String(userId).trim();
+  const list = getCachedEmployeesList_();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].userId === target) return list[i];
   }
   return null;
 }
 
 function findEmployeeByEmpId(empId) {
   if (!empId) return null;
-  const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
-  const rows = sheet.getDataRange().getValues();
-
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][1]).trim().toUpperCase() === String(empId).trim().toUpperCase()) {
-      const name = String(rows[i][2] || "").trim();
-      const nickname = String(rows[i][3] || "").trim();
-      return {
-        userId: String(rows[i][0] || "").trim(),
-        empId: String(rows[i][1]).trim(),
-        name: name,
-        nickname: nickname,
-        displayName: formatEmpDisplayName(name, nickname),
-        role: String(rows[i][4] || "Employee").trim(),
-        pin: String(rows[i][5] || "1234").replace(/^'/, "").trim(),
-        baseSalary: Number(rows[i][6] || 18000),
-        allowance: Number(rows[i][7] || 0),
-        department: String(rows[i][8] || "General").trim(),
-        startDate: formatSheetDateISO(rows[i][9]),
-        status: String(rows[i][10] || "Active").trim() || "Active"
-      };
-    }
+  const target = String(empId).trim().toUpperCase();
+  const list = getCachedEmployeesList_();
+  for (let i = 0; i < list.length; i++) {
+    if (String(list[i].empId || "").toUpperCase() === target) return list[i];
   }
   return null;
 }
@@ -2411,6 +2468,7 @@ function handleBindAccount(body) {
         if (!String(rows[i][10] || "").trim()) {
           sheet.getRange(i + 1, 11).setValue("Active");
         }
+        invalidateCache(["CACHE_EMPLOYEES"]);
         return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
       }
     }
@@ -2485,6 +2543,7 @@ function handleSaveEmployee(body) {
         balS,                                // Col M (12): Sick_Leave_Bal
         balA                                 // Col N (13): Annual_Leave_Bal
       ]]);
+      invalidateCache(["CACHE_EMPLOYEES"]);
       return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(name, finalNickname) + ") เรียบร้อยแล้ว" };
     }
 
@@ -2505,6 +2564,7 @@ function handleSaveEmployee(body) {
       rules.sickQuota,                     // Col M (12): Sick_Leave_Bal
       newAnnualQuota                       // Col N (13): Annual_Leave_Bal
     ]);
+    invalidateCache(["CACHE_EMPLOYEES"]);
     return { status: "success", message: "เพิ่มพนักงานใหม่ " + empId + " (" + formatEmpDisplayName(name, nickname) + ") เรียบร้อยแล้ว" };
   } finally {
     lock.releaseLock();
@@ -2640,6 +2700,7 @@ function handleSaveLeaveRules(body) {
     annualQuota: Math.max(0, Number(body.annualQuota !== undefined ? body.annualQuota : 6))
   };
   PropertiesService.getScriptProperties().setProperty("LEAVE_RULES_JSON", JSON.stringify(rules));
+  invalidateCache(["CACHE_SETTINGS"]);
   return {
     status: "success",
     message: "บันทึกเงื่อนไขสิทธิ์การลาและโควตาเรียบร้อยแล้ว",
@@ -2790,6 +2851,7 @@ function handleUnbindEmployee(body) {
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim().toUpperCase() === empId) {
         sheet.getRange(i + 1, 1).setValue("");
+        invalidateCache(["CACHE_EMPLOYEES"]);
         return { status: "success", message: "รีเซ็ตการผูก LINE ของรหัส " + empId + " เรียบร้อยแล้ว" };
       }
     }
@@ -2813,6 +2875,7 @@ function handleDeleteEmployee(body) {
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim().toUpperCase() === empId) {
         sheet.deleteRow(i + 1);
+        invalidateCache(["CACHE_EMPLOYEES"]);
         return { status: "success", message: "ลบข้อมูลพนักงาน " + empId + " เรียบร้อยแล้ว" };
       }
     }
@@ -4401,23 +4464,25 @@ function handleGetAdminData() {
 // ============================================================================
 
 function getHolidaysList() {
-  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
-  const rows = sheet.getDataRange().getValues();
-  const list = [];
-  for (let i = 1; i < rows.length; i++) {
-    const id = String(rows[i][0] || "").trim();
-    const dateIso = formatSheetDateISO(rows[i][1]);
-    const name = String(rows[i][2] || "").trim();
-    if (!id || !dateIso || !name) continue;
-    list.push({
-      holidayId: id,
-      date: dateIso,
-      name: name,
-      type: String(rows[i][3] || "วันหยุดนักขัตฤกษ์").trim()
-    });
-  }
-  list.sort(function(a, b) { return a.date.localeCompare(b.date); });
-  return list;
+  return getCachedSheetData("CACHE_HOLIDAYS", function () {
+    const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+    const rows = sheet.getDataRange().getValues();
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const id = String(rows[i][0] || "").trim();
+      const dateIso = formatSheetDateISO(rows[i][1]);
+      const name = String(rows[i][2] || "").trim();
+      if (!id || !dateIso || !name) continue;
+      list.push({
+        holidayId: id,
+        date: dateIso,
+        name: name,
+        type: String(rows[i][3] || "วันหยุดนักขัตฤกษ์").trim()
+      });
+    }
+    list.sort(function(a, b) { return a.date.localeCompare(b.date); });
+    return list;
+  }, 3600);
 }
 
 function getHolidayDateMap() {
@@ -4449,28 +4514,36 @@ function handleSaveHoliday(body) {
     return { status: "error", message: "กรุณาระบุวันที่และชื่อวันหยุดให้ครบถ้วน" };
   }
 
-  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
-  const rows = sheet.getDataRange().getValues();
-  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+    const rows = sheet.getDataRange().getValues();
+    const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
 
-  for (let i = 1; i < rows.length; i++) {
-    if (formatSheetDateISO(rows[i][1]) === dateIso) {
-      sheet.getRange(i + 1, 3, 1, 3).setValues([[name, type, nowStr]]);
-      return {
-        status: "success",
-        message: "อัปเดตวันหยุดวันที่ " + dateIso + " (" + name + ") เรียบร้อยแล้ว"
-      };
+    for (let i = 1; i < rows.length; i++) {
+      if (formatSheetDateISO(rows[i][1]) === dateIso) {
+        sheet.getRange(i + 1, 3, 1, 3).setValues([[name, type, nowStr]]);
+        invalidateCache(["CACHE_HOLIDAYS"]);
+        return {
+          status: "success",
+          message: "อัปเดตวันหยุดวันที่ " + dateIso + " (" + name + ") เรียบร้อยแล้ว"
+        };
+      }
     }
+
+    const holidayId = "HOL-" + dateIso.replace(/-/g, "");
+    sheet.appendRow([holidayId, "'" + dateIso, name, type, nowStr]);
+    invalidateCache(["CACHE_HOLIDAYS"]);
+
+    return {
+      status: "success",
+      holidayId: holidayId,
+      message: "เพิ่มวันหยุด " + name + " (" + dateIso + ") เรียบร้อยแล้ว"
+    };
+  } finally {
+    lock.releaseLock();
   }
-
-  const holidayId = "HOL-" + dateIso.replace(/-/g, "");
-  sheet.appendRow([holidayId, "'" + dateIso, name, type, nowStr]);
-
-  return {
-    status: "success",
-    holidayId: holidayId,
-    message: "เพิ่มวันหยุด " + name + " (" + dateIso + ") เรียบร้อยแล้ว"
-  };
 }
 
 function handleDeleteHoliday(body) {
@@ -4480,17 +4553,24 @@ function handleDeleteHoliday(body) {
     return { status: "error", message: "กรุณาระบุรหัสหรือวันที่ของวันหยุดที่ต้องการลบ" };
   }
 
-  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
-  const rows = sheet.getDataRange().getValues();
-  for (let i = rows.length - 1; i >= 1; i--) {
-    const rId = String(rows[i][0] || "").trim();
-    const rDate = formatSheetDateISO(rows[i][1]);
-    if ((holidayId && rId === holidayId) || (dateIso && rDate === dateIso)) {
-      sheet.deleteRow(i + 1);
-      return { status: "success", message: "ลบวันหยุดเรียบร้อยแล้ว" };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+      const rId = String(rows[i][0] || "").trim();
+      const rDate = formatSheetDateISO(rows[i][1]);
+      if ((holidayId && rId === holidayId) || (dateIso && rDate === dateIso)) {
+        sheet.deleteRow(i + 1);
+        invalidateCache(["CACHE_HOLIDAYS"]);
+        return { status: "success", message: "ลบวันหยุดเรียบร้อยแล้ว" };
+      }
     }
+    return { status: "error", message: "ไม่พบข้อมูลวันหยุดที่ต้องการลบ" };
+  } finally {
+    lock.releaseLock();
   }
-  return { status: "error", message: "ไม่พบข้อมูลวันหยุดที่ต้องการลบ" };
 }
 
 function handleSeedThaiHolidays(body) {
@@ -4513,25 +4593,33 @@ function handleSeedThaiHolidays(body) {
     { md: "12-31", name: "วันสิ้นปี" }
   ];
 
-  const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
-  const existingMap = getHolidayDateMap();
-  const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
-  let added = 0;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
+    const existingMap = getHolidayDateMap();
+    const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
+    let added = 0;
 
-  presets.forEach(function(item) {
-    const dateIso = targetYear + "-" + item.md;
-    if (!existingMap[dateIso]) {
-      const holidayId = "HOL-" + dateIso.replace(/-/g, "");
-      sheet.appendRow([holidayId, "'" + dateIso, item.name, "วันหยุดนักขัตฤกษ์", nowStr]);
-      added++;
-    }
-  });
+    presets.forEach(function(item) {
+      const dateIso = targetYear + "-" + item.md;
+      if (!existingMap[dateIso]) {
+        const holidayId = "HOL-" + dateIso.replace(/-/g, "");
+        sheet.appendRow([holidayId, "'" + dateIso, item.name, "วันหยุดนักขัตฤกษ์", nowStr]);
+        added++;
+      }
+    });
 
-  return {
-    status: "success",
-    addedCount: added,
-    message: "เพิ่มวันหยุดนักขัตฤกษ์ไทย ประจำปี " + (targetYear + 543) + " จำนวน " + added + " วันเรียบร้อยแล้ว"
-  };
+    if (added > 0) invalidateCache(["CACHE_HOLIDAYS"]);
+
+    return {
+      status: "success",
+      addedCount: added,
+      message: "เพิ่มวันหยุดนักขัตฤกษ์ไทย ประจำปี " + (targetYear + 543) + " จำนวน " + added + " วันเรียบร้อยแล้ว"
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleVerifyPin(body) {
@@ -4602,21 +4690,19 @@ function formatProjectCallTime_(val) {
 }
 
 function getEmployeeDisplayMap_() {
-  const empSheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
-  const rows = empSheet.getDataRange().getValues();
+  const list = getCachedEmployeesList_();
   const map = {};
-  for (let i = 1; i < rows.length; i++) {
-    const id = String(rows[i][1] || "").trim().toUpperCase();
+  for (let i = 0; i < list.length; i++) {
+    const emp = list[i];
+    const id = String(emp.empId || "").trim().toUpperCase();
     if (!id) continue;
-    const name = String(rows[i][2] || "").trim();
-    const nickname = String(rows[i][3] || "").trim();
     map[id] = {
-      empId: String(rows[i][1] || "").trim(),
-      name: name,
-      nickname: nickname,
-      displayName: formatEmpDisplayName(name, nickname),
-      role: String(rows[i][4] || "Employee").trim(),
-      status: String(rows[i][10] || "Active").trim() || "Active"
+      empId: emp.empId,
+      name: emp.name,
+      nickname: emp.nickname || "",
+      displayName: emp.displayName || formatEmpDisplayName(emp.name, emp.nickname),
+      role: emp.role || "Employee",
+      status: emp.status || "Active"
     };
   }
   return map;
@@ -5678,4 +5764,11 @@ function jsonResponse(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Lightweight Time-Driven Trigger function (e.g. every 5-10 mins) to keep Apps Script warm.
+ */
+function keepWarm() {
+  return true;
 }

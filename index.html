@@ -1087,7 +1087,7 @@
               reject(new Error('ไม่สามารถระบุพิกัด GPS ได้ กรุณาเปิด Location Services ในมือถือ'));
             }
           },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+          { enableHighAccuracy: false, timeout: 3000, maximumAge: 30000 }
         );
       });
     }
@@ -1348,6 +1348,90 @@
       }
     }
 
+    // --- Instant-Load Stale-While-Revalidate Profile Cache ---
+    function getProfileCacheKey_(uid) {
+      return 'mesati_profile_' + String(uid || '').trim();
+    }
+
+    function readCachedProfile_(uid) {
+      if (!uid) return null;
+      try {
+        const raw = localStorage.getItem(getProfileCacheKey_(uid));
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeCachedProfile_(uid, data) {
+      if (!uid || !data) return;
+      try {
+        localStorage.setItem(getProfileCacheKey_(uid), JSON.stringify(data));
+      } catch (_) {}
+    }
+
+    function clearCachedProfile_(uid) {
+      if (!uid) return;
+      try {
+        localStorage.removeItem(getProfileCacheKey_(uid));
+      } catch (_) {}
+    }
+
+    function renderUserDashboardUI(data, profile) {
+      const emp = data && data.emp ? data.emp : null;
+      const stats = data && data.stats ? data.stats : {};
+      const geofence = data && data.geofence ? data.geofence : null;
+      const prof = profile || {};
+
+      applyServerGeofence(geofence);
+      document.getElementById('loading-skeleton').classList.add('hidden');
+      document.getElementById('init-error-card').classList.add('hidden');
+
+      if (!emp || data.status === 'unregistered') {
+        document.getElementById('checkin-section').classList.add('hidden');
+        document.getElementById('stats-card').classList.add('hidden');
+        document.getElementById('emp-name').textContent = prof.displayName || 'พนักงานใหม่';
+        document.getElementById('bind-section').classList.remove('hidden');
+        const empInput = document.getElementById('input-emp-id');
+        if (empInput) empInput.focus();
+        return false;
+      }
+
+      document.getElementById('bind-section').classList.add('hidden');
+      cachedEmp = emp;
+      cachedUserStats = stats;
+
+      const empFullDisplay = emp.displayName || (emp.nickname ? (emp.name + ' (' + emp.nickname + ')') : emp.name);
+      document.getElementById('emp-name').textContent = empFullDisplay || prof.displayName || 'พนักงาน';
+      setAvatar(prof.pictureUrl, emp.name || prof.displayName);
+
+      const badge = document.getElementById('emp-id-badge');
+      const deptLabel = String(emp.department || '').trim();
+      badge.textContent = (emp.empId || '') + (deptLabel ? (' · ' + deptLabel) : '');
+      badge.title = badge.textContent;
+      badge.classList.remove('hidden');
+
+      const roleLower = String(emp.role || '').toLowerCase();
+      if (roleLower === 'admin' || roleLower === 'super admin') {
+        document.getElementById('admin-link').classList.remove('hidden');
+        document.getElementById('leader-qr-link').classList.remove('hidden');
+      } else if (roleLower === 'project leader' || roleLower === 'leader') {
+        document.getElementById('leader-qr-link').classList.remove('hidden');
+      }
+
+      document.getElementById('stats-card').classList.remove('hidden');
+      document.getElementById('stat-days').textContent = cachedUserStats.totalDays ?? 0;
+      document.getElementById('stat-early').textContent = cachedUserStats.earlyBirdCount ?? 0;
+      document.getElementById('stat-late-count').textContent = cachedUserStats.lateCount ?? 0;
+      document.getElementById('stat-late-mins').textContent = cachedUserStats.lateMinutes ?? 0;
+      document.getElementById('stat-extra').textContent = cachedUserStats.extraEffortCount ?? 0;
+
+      renderRecentLogs(cachedUserStats.recentLogs);
+      updateTodayStatusHero(cachedUserStats.recentLogs);
+      document.getElementById('checkin-section').classList.remove('hidden');
+      return true;
+    }
+
     // --- App Initialization ---
     async function initApp() {
       document.getElementById('loading-skeleton').classList.remove('hidden');
@@ -1356,9 +1440,10 @@
       document.getElementById('checkin-section').classList.add('hidden');
 
       try {
+        // Step 1: Fast LIFF auth only (do not block UI waiting for GAS if localStorage cache exists)
         const session = await MesatiSession.init({
           branch: branchParam,
-          fetchUserInfo: true,
+          fetchUserInfo: false,
           loginIfNeeded: true
         });
 
@@ -1377,49 +1462,42 @@
 
         currentUserId = session.userId || '';
         const profile = session.profile || {};
-        setAvatar(profile.pictureUrl, (session.emp && session.emp.name) || profile.displayName);
+        setAvatar(profile.pictureUrl, profile.displayName);
 
-        applyServerGeofence(session.geofence || null);
-        document.getElementById('loading-skeleton').classList.add('hidden');
+        // Step 2: Stale-While-Revalidate — instant render from localStorage if available
+        const cachedData = readCachedProfile_(currentUserId);
+        let renderedFromCache = false;
+        if (cachedData && cachedData.status !== 'unregistered' && cachedData.emp) {
+          renderedFromCache = renderUserDashboardUI(cachedData, profile);
+          if (renderedFromCache && !qrToken && !quickActionNorm) {
+            checkUserLocation();
+          }
+        }
 
-        if (session.status === 'unregistered' || !session.emp) {
-          document.getElementById('emp-name').textContent = profile.displayName || 'พนักงานใหม่';
-          document.getElementById('bind-section').classList.remove('hidden');
-          const empInput = document.getElementById('input-emp-id');
-          if (empInput) empInput.focus();
+        // Step 3: Fetch fresh userInfo in background (or foreground if no cache)
+        const fetchFresh = async function () {
+          const freshParams = { action: 'getUserInfo', userId: currentUserId };
+          if (branchParam) freshParams.branch = branchParam;
+          const freshData = await MesatiSession.apiGet(freshParams, { silentRetry: renderedFromCache });
+
+          if (!freshData || freshData.status === 'unregistered' || !freshData.emp) {
+            clearCachedProfile_(currentUserId);
+            renderUserDashboardUI(freshData || { status: 'unregistered' }, profile);
+            return false;
+          }
+
+          writeCachedProfile_(currentUserId, freshData);
+          renderUserDashboardUI(freshData, profile);
+          return true;
+        };
+
+        if (renderedFromCache && !qrToken && !quickActionNorm) {
+          fetchFresh().catch(function () {});
           return;
         }
 
-        cachedEmp = session.emp;
-        cachedUserStats = session.stats || {};
-        const empFullDisplay = session.emp.displayName || (session.emp.nickname ? (session.emp.name + ' (' + session.emp.nickname + ')') : session.emp.name);
-        document.getElementById('emp-name').textContent = empFullDisplay || profile.displayName || 'พนักงาน';
-        setAvatar(profile.pictureUrl, session.emp.name || profile.displayName);
-
-        const badge = document.getElementById('emp-id-badge');
-        const deptLabel = String(session.emp.department || '').trim();
-        badge.textContent = (session.emp.empId || '') + (deptLabel ? (' · ' + deptLabel) : '');
-        badge.title = badge.textContent;
-        badge.classList.remove('hidden');
-
-        const roleLower = String(session.emp.role || '').toLowerCase();
-        if (roleLower === 'admin' || roleLower === 'super admin') {
-          document.getElementById('admin-link').classList.remove('hidden');
-          document.getElementById('leader-qr-link').classList.remove('hidden');
-        } else if (roleLower === 'project leader' || roleLower === 'leader') {
-          document.getElementById('leader-qr-link').classList.remove('hidden');
-        }
-
-        document.getElementById('stats-card').classList.remove('hidden');
-        document.getElementById('stat-days').textContent = cachedUserStats.totalDays ?? 0;
-        document.getElementById('stat-early').textContent = cachedUserStats.earlyBirdCount ?? 0;
-        document.getElementById('stat-late-count').textContent = cachedUserStats.lateCount ?? 0;
-        document.getElementById('stat-late-mins').textContent = cachedUserStats.lateMinutes ?? 0;
-        document.getElementById('stat-extra').textContent = cachedUserStats.extraEffortCount ?? 0;
-
-        renderRecentLogs(cachedUserStats.recentLogs);
-        updateTodayStatusHero(cachedUserStats.recentLogs);
-        document.getElementById('checkin-section').classList.remove('hidden');
+        const isRegistered = await fetchFresh();
+        if (!isRegistered) return;
 
         if (quickActionNorm === 'leaverequest') {
           await sendLeaveRequestCardToLine();
@@ -1521,6 +1599,7 @@
         });
 
         if (data && data.status === 'success') {
+          clearCachedProfile_(currentUserId);
           MesatiUI.haptic('success');
           MesatiUI.showToast('ผูกบัญชีพนักงานเรียบร้อยแล้ว กำลังเข้าสู่ระบบ...', 'success');
           setTimeout(function () { location.reload(); }, 700);
@@ -1900,6 +1979,7 @@
           });
 
           if (data && data.status === 'success') {
+            clearCachedProfile_(currentUserId);
             setStepState('step-save', 'done');
             const displayMsg = data.smartMessage || ((data.message || 'บันทึกเวลาสำเร็จ') + '\nเวลา ' + (data.time || '') + ' น.');
 
