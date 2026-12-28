@@ -1859,6 +1859,12 @@ function invalidateCache(keysArray) {
   }
 }
 
+function invalidateUserInfoCache_(userId) {
+  const uid = String(userId || "").trim();
+  if (!uid) return;
+  invalidateCache(["CACHE_USERINFO_" + uid]);
+}
+
 function getCachedEmployeesList_() {
   return getCachedSheetData("CACHE_EMPLOYEES", function () {
     const sheet = getOrCreateSheet("Employees", EMPLOYEES_HEADERS);
@@ -2464,15 +2470,30 @@ function getAnnualLeaveBalance(emp) {
 }
 
 function handleGetUserInfo(userId, branch) {
+  const uid = String(userId || "").trim();
   const geofence = getBranchGeofence(branch);
-  const emp = findEmployeeByUserId(userId);
+  if (!uid) {
+    return { status: "unregistered", geofence: geofence };
+  }
+
+  const cacheKey = "CACHE_USERINFO_" + uid;
+  try {
+    const cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached !== null) {
+      const parsed = JSON.parse(cached);
+      parsed.geofence = geofence;
+      return parsed;
+    }
+  } catch (e) {}
+
+  const emp = findEmployeeByUserId(uid);
   if (!emp) {
     return { status: "unregistered", geofence: geofence };
   }
 
   const stats = getEmployeeMonthlyStats(emp.empId);
   const leaveBal = getAnnualLeaveBalance(emp);
-  return {
+  const result = {
     status: "success",
     emp: {
       empId: emp.empId,
@@ -2499,6 +2520,15 @@ function handleGetUserInfo(userId, branch) {
     stats: stats,
     geofence: geofence
   };
+
+  try {
+    const jsonStr = JSON.stringify(result);
+    if (Utilities.newBlob(jsonStr).getBytes().length < 95000) {
+      CacheService.getScriptCache().put(cacheKey, jsonStr, 120);
+    }
+  } catch (e) {}
+
+  return result;
 }
 
 function handleBindAccount(body) {
@@ -2528,6 +2558,7 @@ function handleBindAccount(body) {
           sheet.getRange(i + 1, 11).setValue("Active");
         }
         invalidateCache(["CACHE_EMPLOYEES"]);
+        invalidateUserInfoCache_(userId);
         return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
       }
     }
@@ -2603,6 +2634,7 @@ function handleSaveEmployee(body) {
         balA                                 // Col N (13): Annual_Leave_Bal
       ]]);
       invalidateCache(["CACHE_EMPLOYEES"]);
+      invalidateUserInfoCache_(rows[i][0]);
       return { status: "success", message: "อัปเดตข้อมูลพนักงาน " + empId + " (" + formatEmpDisplayName(name, finalNickname) + ") เรียบร้อยแล้ว" };
     }
 
@@ -2909,8 +2941,10 @@ function handleUnbindEmployee(body) {
 
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim().toUpperCase() === empId) {
+        const oldUid = rows[i][0];
         sheet.getRange(i + 1, 1).setValue("");
         invalidateCache(["CACHE_EMPLOYEES"]);
+        invalidateUserInfoCache_(oldUid);
         return { status: "success", message: "รีเซ็ตการผูก LINE ของรหัส " + empId + " เรียบร้อยแล้ว" };
       }
     }
@@ -2933,8 +2967,10 @@ function handleDeleteEmployee(body) {
 
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][1]).trim().toUpperCase() === empId) {
+        const oldUid = rows[i][0];
         sheet.deleteRow(i + 1);
         invalidateCache(["CACHE_EMPLOYEES"]);
+        invalidateUserInfoCache_(oldUid);
         return { status: "success", message: "ลบข้อมูลพนักงาน " + empId + " เรียบร้อยแล้ว" };
       }
     }
@@ -3308,6 +3344,7 @@ function handleCheckin(body) {
   }
 
   const missingCheckin = (type === "ออกงาน" && !hasCheckinToday);
+  invalidateUserInfoCache_(emp.userId);
 
   const updatedStats = getEmployeeMonthlyStats(emp.empId);
   const smartMessage = buildSmartAttendanceMessage(type, timeStr, updatedStats, missingCheckin, projStart);
@@ -3359,17 +3396,22 @@ function getEmployeeMonthlyStats(empId) {
   }
 
   const logSheet = getOrCreateSheet("Logs", ["Timestamp", "Date", "Time", "EmpID", "Name", "Type", "Branch", "GPS", "WorkType"]);
-  const rows = logSheet.getDataRange().getValues();
+  const lastLogRow = logSheet.getLastRow();
   const empLogs = [];
-  for (let i = rows.length - 1; i >= 1 && empLogs.length < 5; i--) {
-    if (String(rows[i][3]).trim() !== empId) continue;
-    empLogs.push({
-      date: formatSheetDate(rows[i][1]),
-      time: formatSheetTime(rows[i][2]),
-      type: String(rows[i][5]).trim(),
-      branch: String(rows[i][6] || "").trim(),
-      workType: String(rows[i][8] || "Office").trim()
-    });
+  if (lastLogRow > 1) {
+    const startRow = Math.max(2, lastLogRow - 299);
+    const numRows = lastLogRow - startRow + 1;
+    const rows = logSheet.getRange(startRow, 1, numRows, 9).getValues();
+    for (let i = rows.length - 1; i >= 0 && empLogs.length < 5; i--) {
+      if (String(rows[i][3]).trim() !== empId) continue;
+      empLogs.push({
+        date: formatSheetDate(rows[i][1]),
+        time: formatSheetTime(rows[i][2]),
+        type: String(rows[i][5]).trim(),
+        branch: String(rows[i][6] || "").trim(),
+        workType: String(rows[i][8] || "Office").trim()
+      });
+    }
   }
 
   summaryStats.recentLogs = empLogs;
@@ -4232,6 +4274,7 @@ function handleSubmitLeave(body) {
 
   const notifiedAdmins = notifyAdminsNewLeaveRequest(leavePayload);
   const flexCard = buildLeaveRequestFlexCard(leavePayload);
+  invalidateUserInfoCache_(emp.userId);
 
   return {
     status: "success",
@@ -4327,6 +4370,7 @@ function handleUpdateLeaveStatus(body) {
         updateUnifiedRequestStatus(leaveId, newStatus, approvedBy);
 
         syncEmployeeLeaveBalances(empId);
+        if (targetEmp && targetEmp.userId) invalidateUserInfoCache_(targetEmp.userId);
 
         if (newStatus === "Approved" || newStatus === "อนุมัติ") {
           const holidaySet = getHolidayDateMap();
@@ -5159,6 +5203,7 @@ function handleLeaderSelfCheckin(body) {
   }
 
   const missingCheckin = (upsertMode === "CHECK_OUT" && !curAtt.hasCheckIn);
+  invalidateUserInfoCache_(emp.userId);
   const updatedStats = getEmployeeMonthlyStats(emp.empId);
   const smartFlexCard = buildSmartAttendanceFlexCard(logType, biz.timeStr, updatedStats, missingCheckin, targetProject.callTime);
   if (emp.userId) {
@@ -5505,6 +5550,7 @@ function handleCancelRequest(body) {
             sheet.getRange(i + 1, 9).setValue(cancelNote);
             updateUnifiedRequestStatus(reqId, "Cancelled", cancelNote);
             try { syncEmployeeLeaveBalances(emp.empId); } catch (e) {}
+            invalidateUserInfoCache_(emp.userId);
             return {
               status: "success",
               reqId: reqId,
