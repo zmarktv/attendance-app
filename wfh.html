@@ -453,7 +453,11 @@
           banner.textContent = 'เช็กอินแล้วเวลา ' + (att.checkInTime || '-').slice(0, 5) + ' น. — สามารถกด Check-out WFH เมื่อเลิกงานได้';
         } else if (!requireApp || approved) {
           banner.className = 'rounded-2xl p-3 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-800';
-          banner.textContent = approved ? 'ได้รับสิทธิ์/อนุมัติ WFH วันนี้แล้ว พร้อมกด Check-in WFH ได้เลย' : 'โหมด WFH ไม่บังคับอนุมัติล่วงหน้า สามารถกด Check-in WFH ได้เลย';
+          if (info.isHybridDay) {
+            banner.textContent = 'วันนี้เป็นวัน Hybrid (WFH) ตามประกาศบริษัท — สามารถกด Check-in WFH ได้ทันทีโดยไม่ต้องขออนุมัติล่วงหน้า';
+          } else {
+            banner.textContent = approved ? 'ได้รับสิทธิ์/อนุมัติ WFH วันนี้แล้ว พร้อมกด Check-in WFH ได้เลย' : 'โหมด WFH ไม่บังคับอนุมัติล่วงหน้า สามารถกด Check-in WFH ได้เลย';
+          }
         } else {
           banner.className = 'rounded-2xl p-3 text-xs font-medium border bg-amber-50 border-amber-200 text-amber-800';
           banner.textContent = 'ยังไม่มีคำขอ WFH ที่ได้รับอนุมัติสำหรับวันนี้ กรุณายื่นคำร้องขออนุญาต WFH ด้านล่างและรอหัวหน้าอนุมัติก่อนเช็กอิน';

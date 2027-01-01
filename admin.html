@@ -1516,8 +1516,8 @@
           <div id="set-panel-holidays" role="tabpanel" aria-labelledby="set-tab-holidays" class="ms-card space-y-5 hidden">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-divider pb-4">
               <div>
-                <h2 class="ms-heading text-base font-bold text-brand-ink">จัดการวันหยุดนักขัตฤกษ์ &amp; วันหยุดบริษัท</h2>
-                <p class="text-xs text-brand-muted mt-0.5">วันหยุดที่กำหนดจะไม่ถูกนับเป็นวันทำงาน ไม่หักวันลาเมื่อลาคร่อมวันหยุด และงดแจ้งเตือนลืมลงเวลา</p>
+                <h2 class="ms-heading text-base font-bold text-brand-ink">จัดการวันหยุดบริษัท &amp; วัน Hybrid (WFH)</h2>
+                <p class="text-xs text-brand-muted mt-0.5">วันหยุด (Day-Off) จะไม่ถูกนับเป็นวันทำงานและงดแจ้งเตือน ส่วนวัน Hybrid (WFH) เป็นวันทำงานปกติที่พนักงานเช็กอิน WFH ได้ทันทีโดยไม่ต้องขออนุมัติล่วงหน้า</p>
               </div>
               <button type="button" id="btn-seed-holidays" class="ms-btn ms-btn-secondary ms-btn-sm">
                 <span data-icon="calendar" data-icon-class="w-4 h-4"></span>
@@ -1527,18 +1527,19 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <div class="ms-field">
-                <label for="holiday-date-input" class="ms-label text-xs">วันที่หยุด <span class="text-rose-600">*</span></label>
+                <label for="holiday-date-input" class="ms-label text-xs">วันที่ <span class="text-rose-600">*</span></label>
                 <input type="date" id="holiday-date-input" class="ms-input !min-h-[40px] !py-1.5">
               </div>
               <div class="ms-field sm:col-span-2">
-                <label for="holiday-name-input" class="ms-label text-xs">ชื่อวันหยุด <span class="text-rose-600">*</span></label>
-                <input type="text" id="holiday-name-input" placeholder="เช่น วันขึ้นปีใหม่, วันหยุดพิเศษบริษัท" class="ms-input !min-h-[40px] !py-1.5">
+                <label for="holiday-name-input" class="ms-label text-xs">ชื่อวันหยุด / กิจกรรม <span class="text-rose-600">*</span></label>
+                <input type="text" id="holiday-name-input" placeholder="เช่น วันขึ้นปีใหม่, วันทำงาน Hybrid (WFH)" class="ms-input !min-h-[40px] !py-1.5">
               </div>
               <div class="ms-field">
                 <label for="holiday-type-input" class="ms-label text-xs">ประเภท</label>
                 <select id="holiday-type-input" class="ms-select !min-h-[40px] !py-1.5">
                   <option value="วันหยุดนักขัตฤกษ์">วันหยุดนักขัตฤกษ์</option>
                   <option value="วันหยุดบริษัท">วันหยุดบริษัท</option>
+                  <option value="Hybrid (WFH)">Hybrid (WFH)</option>
                 </select>
               </div>
             </div>
@@ -2442,8 +2443,13 @@
         return Math.max(0, mins - 600);
       }
 
+      function isHybridWfhEntry(h) {
+        const t = String((h && h.type) || '').toLowerCase();
+        return t.includes('hybrid') || t.includes('wfh');
+      }
+
       function isHolidayDateIso(isoStr) {
-        return state.allHolidays.some(h => h.date === isoStr);
+        return state.allHolidays.some(h => h.date === isoStr && !isHybridWfhEntry(h));
       }
 
       function countScheduledWeekdaysInRange(startIso, endIso) {
@@ -2782,6 +2788,7 @@
           const projs = Array.isArray(apiDay.projects) ? apiDay.projects.filter(p => p.status !== 'Cancelled') : [];
           let subParts = [`ข้อมูลวันที่ ${UI.formatThaiDate(targetIso, { longMonth: true })}`];
           if (di.isHoliday) subParts.push(`🎉 วันหยุด: ${di.holidayName}`);
+          else if (di.isHybrid) subParts.push(`🏠 ${di.hybridName || 'วันทำงาน Hybrid (WFH)'}`);
           else if (di.isWeekend) subParts.push('วันหยุดสุดสัปดาห์');
           if (projs.length > 0) subParts.push('🎬 กองถ่าย: ' + projs.map(p => `${p.projectName} (${p.callTime} น.)`).join(', '));
           document.getElementById('daily-overview-subtitle').textContent = subParts.join(' • ');
@@ -4542,14 +4549,16 @@
         }
 
         tbody.innerHTML = holidays.map(h => {
+          const isHybrid = isHybridWfhEntry(h);
           const isComp = h.type === 'วันหยุดบริษัท';
+          const badgeHtml = isHybrid
+            ? `<span class="ms-badge bg-indigo-50 text-indigo-700 border border-indigo-200">${UI.escapeHtml(h.type || 'Hybrid (WFH)')}</span>`
+            : `<span class="ms-badge ${isComp ? 'ms-badge-warning' : 'ms-badge-info'}">${UI.escapeHtml(h.type || 'วันหยุดนักขัตฤกษ์')}</span>`;
           return `
             <tr>
               <td class="font-mono font-semibold text-brand-sub">${UI.escapeHtml(h.date)}</td>
               <td class="font-medium text-brand-ink">${UI.escapeHtml(h.name)}</td>
-              <td>
-                <span class="ms-badge ${isComp ? 'ms-badge-warning' : 'ms-badge-info'}">${UI.escapeHtml(h.type || 'วันหยุดนักขัตฤกษ์')}</span>
-              </td>
+              <td>${badgeHtml}</td>
               <td class="text-right">
                 <button type="button" data-holiday-delete="${UI.escapeHtml(h.holidayId)}" data-holiday-name="${UI.escapeHtml(h.name)}" class="ms-btn ms-btn-danger ms-btn-sm !min-h-[34px] !px-2.5 !text-xs">
                   ${UI.icon('trash', 'w-3.5 h-3.5')} ลบ

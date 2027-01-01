@@ -3029,11 +3029,14 @@ function handleGetUserInfo(userId, branch) {
   const props = PropertiesService.getScriptProperties();
   const wfhProp = props.getProperty("WFH_REQUIRE_APPROVAL");
   const wfhRequireApproval = (wfhProp === null || wfhProp === "") ? true : String(wfhProp).toLowerCase() === "true";
-  const wfhApprovedToday = isEmployeeAdminRole_(emp.role) || hasApprovedWfhToday_(emp.empId, biz.businessDateIso);
+  const hybridDayName = isCompanyHybridWfhToday_(biz.businessDateIso);
+  const wfhApprovedToday = isEmployeeAdminRole_(emp.role) || Boolean(hybridDayName) || hasApprovedWfhToday_(emp.empId, biz.businessDateIso);
 
   const result = {
     status: "success",
     businessDate: biz.businessDateIso,
+    isHybridDay: Boolean(hybridDayName),
+    hybridDayName: hybridDayName,
     wfhRequireApproval: wfhRequireApproval,
     wfhApprovedToday: wfhApprovedToday,
     emp: {
@@ -3930,12 +3933,13 @@ function handleCheckin(body) {
   const businessDateIso = biz.businessDateIso;
   const timeStr = biz.timeStr;
 
-  // Enforce WFH pre-approval rule for Check-in (exempt HR / Admin / Super Admin)
+  // Enforce WFH pre-approval rule for Check-in (exempt HR / Admin / Super Admin and scheduled Hybrid WFH days)
   if (workType === "WFH" && type === "เข้างาน") {
     const props = PropertiesService.getScriptProperties();
     const wfhProp = props.getProperty("WFH_REQUIRE_APPROVAL");
     const requireApproval = (wfhProp === null || wfhProp === "") ? true : String(wfhProp).toLowerCase() === "true";
-    if (requireApproval && !isEmployeeAdminRole_(emp.role) && !hasApprovedWfhToday_(emp.empId, businessDateIso)) {
+    const isHybridToday = Boolean(isCompanyHybridWfhToday_(businessDateIso));
+    if (requireApproval && !isHybridToday && !isEmployeeAdminRole_(emp.role) && !hasApprovedWfhToday_(emp.empId, businessDateIso)) {
       clearIdempotencyKey_(idem.key);
       return {
         status: "error",
@@ -5859,16 +5863,38 @@ function getHolidaysList() {
   }, 3600);
 }
 
+function isHybridWfhType_(typeStr) {
+  const t = String(typeStr || "").trim().toLowerCase();
+  return t.indexOf("hybrid") !== -1 || t.indexOf("wfh") !== -1;
+}
+
 function getHolidayDateMap() {
   const map = {};
   getHolidaysList().forEach(function(h) {
-    map[h.date] = h.name;
+    if (!isHybridWfhType_(h.type)) {
+      map[h.date] = h.name;
+    }
+  });
+  return map;
+}
+
+function getHybridDateMap() {
+  const map = {};
+  getHolidaysList().forEach(function(h) {
+    if (isHybridWfhType_(h.type)) {
+      map[h.date] = h.name || "Hybrid (WFH)";
+    }
   });
   return map;
 }
 
 function isCompanyHolidayToday(todayIsoStr) {
   const map = getHolidayDateMap();
+  return map[todayIsoStr] || "";
+}
+
+function isCompanyHybridWfhToday_(todayIsoStr) {
+  const map = getHybridDateMap();
   return map[todayIsoStr] || "";
 }
 
@@ -5900,12 +5926,13 @@ function handleSaveHoliday(body, auth) {
         appendAuditLog_(auth, "UPDATE_HOLIDAY", dateIso, { name: rows[i][2] }, { name: name, type: type }, "");
         return {
           status: "success",
-          message: "อัปเดตวันหยุดวันที่ " + dateIso + " (" + name + ") เรียบร้อยแล้ว"
+          message: "อัปเดตวันหยุด/Hybrid วันที่ " + dateIso + " (" + name + ") เรียบร้อยแล้ว"
         };
       }
     }
 
-    const holidayId = "HOL-" + dateIso.replace(/-/g, "");
+    const prefix = isHybridWfhType_(type) ? "HYB-" : "HOL-";
+    const holidayId = prefix + dateIso.replace(/-/g, "");
     sheet.appendRow([holidayId, "'" + dateIso, sanitizeSheetCell_(name), sanitizeSheetCell_(type), nowStr]);
     invalidateCache(["CACHE_HOLIDAYS"]);
     appendAuditLog_(auth, "CREATE_HOLIDAY", dateIso, "", { name: name, type: type }, "");
@@ -5913,7 +5940,7 @@ function handleSaveHoliday(body, auth) {
     return {
       status: "success",
       holidayId: holidayId,
-      message: "เพิ่มวันหยุด " + name + " (" + dateIso + ") เรียบร้อยแล้ว"
+      message: "เพิ่มรายการ " + name + " (" + dateIso + ") เรียบร้อยแล้ว"
     };
   });
 }
@@ -5944,35 +5971,70 @@ function handleDeleteHoliday(body, auth) {
 
 function handleSeedThaiHolidays(body, auth) {
   const targetYear = parseInt((body && body.year) || new Date().getFullYear(), 10);
-  const presets = [
-    { md: "01-01", name: "วันขึ้นปีใหม่" },
-    { md: "04-06", name: "วันจักรี" },
-    { md: "04-13", name: "วันสงกรานต์" },
-    { md: "04-14", name: "วันสงกรานต์" },
-    { md: "04-15", name: "วันสงกรานต์" },
-    { md: "05-01", name: "วันแรงงานแห่งชาติ" },
-    { md: "05-04", name: "วันฉัตรมงคล" },
-    { md: "06-03", name: "วันเฉลิมพระชนมพรรษาพระราชินี" },
-    { md: "07-28", name: "วันเฉลิมพระชนมพรรษา ร.10" },
-    { md: "08-12", name: "วันแม่แห่งชาติ" },
-    { md: "10-13", name: "วันนวมินทรมหาราช" },
-    { md: "10-23", name: "วันปิยมหาราช" },
-    { md: "12-05", name: "วันพ่อแห่งชาติ" },
-    { md: "12-10", name: "วันรัฐธรรมนูญ" },
-    { md: "12-31", name: "วันสิ้นปี" }
-  ];
+  const presets = (targetYear === 2027)
+    ? [
+        // Day-Off — วันหยุดบริษัท 2027 (18 วัน)
+        { md: "01-01", name: "วันขึ้นปีใหม่", type: "วันหยุดบริษัท" },
+        { md: "02-22", name: "ชดเชยวันมาฆบูชา", type: "วันหยุดบริษัท" },
+        { md: "04-06", name: "วันจักรี", type: "วันหยุดบริษัท" },
+        { md: "04-13", name: "วันสงกรานต์", type: "วันหยุดบริษัท" },
+        { md: "04-14", name: "วันสงกรานต์", type: "วันหยุดบริษัท" },
+        { md: "04-15", name: "วันสงกรานต์", type: "วันหยุดบริษัท" },
+        { md: "05-03", name: "ชดเชยวันแรงงานแห่งชาติ", type: "วันหยุดบริษัท" },
+        { md: "05-04", name: "วันฉัตรมงคล", type: "วันหยุดบริษัท" },
+        { md: "05-20", name: "วันวิสาขบูชา", type: "วันหยุดบริษัท" },
+        { md: "06-03", name: "วันเฉลิมพระชนมพรรษาสมเด็จพระราชินี", type: "วันหยุดบริษัท" },
+        { md: "07-19", name: "วันเข้าพรรษา", type: "วันหยุดบริษัท" },
+        { md: "07-20", name: "ชดเชยวันอาสาฬหบูชา", type: "วันหยุดบริษัท" },
+        { md: "07-28", name: "วันเฉลิมพระชนมพรรษาพระบาทสมเด็จพระเจ้าอยู่หัว", type: "วันหยุดบริษัท" },
+        { md: "08-12", name: "วันแม่แห่งชาติ", type: "วันหยุดบริษัท" },
+        { md: "10-13", name: "วันนวมินทรมหาราช", type: "วันหยุดบริษัท" },
+        { md: "10-25", name: "ชดเชยวันปิยมหาราช", type: "วันหยุดบริษัท" },
+        { md: "12-06", name: "ชดเชยวันพ่อแห่งชาติ", type: "วันหยุดบริษัท" },
+        { md: "12-31", name: "วันสิ้นปี", type: "วันหยุดบริษัท" },
+        // Hybrid — วันทำงาน WFH 2027 (9 วัน)
+        { md: "04-12", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "04-16", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "05-21", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "06-04", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "08-13", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "12-27", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "12-28", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "12-29", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" },
+        { md: "12-30", name: "วันทำงาน Hybrid (WFH)", type: "Hybrid (WFH)" }
+      ]
+    : [
+        { md: "01-01", name: "วันขึ้นปีใหม่", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "04-06", name: "วันจักรี", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "04-13", name: "วันสงกรานต์", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "04-14", name: "วันสงกรานต์", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "04-15", name: "วันสงกรานต์", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "05-01", name: "วันแรงงานแห่งชาติ", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "05-04", name: "วันฉัตรมงคล", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "06-03", name: "วันเฉลิมพระชนมพรรษาพระราชินี", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "07-28", name: "วันเฉลิมพระชนมพรรษา ร.10", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "08-12", name: "วันแม่แห่งชาติ", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "10-13", name: "วันนวมินทรมหาราช", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "10-23", name: "วันปิยมหาราช", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "12-05", name: "วันพ่อแห่งชาติ", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "12-10", name: "วันรัฐธรรมนูญ", type: "วันหยุดนักขัตฤกษ์" },
+        { md: "12-31", name: "วันสิ้นปี", type: "วันหยุดนักขัตฤกษ์" }
+      ];
 
   return withScriptLock_(function () {
     const sheet = getOrCreateSheet("Holidays", ["HolidayID", "Date", "Name", "Type", "CreatedAt"]);
-    const existingMap = getHolidayDateMap();
+    const existingDates = {};
+    getHolidaysList().forEach(function (h) { existingDates[h.date] = true; });
     const nowStr = Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy HH:mm:ss");
     let added = 0;
 
     presets.forEach(function(item) {
       const dateIso = targetYear + "-" + item.md;
-      if (!existingMap[dateIso]) {
-        const holidayId = "HOL-" + dateIso.replace(/-/g, "");
-        sheet.appendRow([holidayId, "'" + dateIso, item.name, "วันหยุดนักขัตฤกษ์", nowStr]);
+      if (!existingDates[dateIso]) {
+        const itemType = item.type || "วันหยุดนักขัตฤกษ์";
+        const prefix = isHybridWfhType_(itemType) ? "HYB-" : "HOL-";
+        const holidayId = prefix + dateIso.replace(/-/g, "");
+        sheet.appendRow([holidayId, "'" + dateIso, item.name, itemType, nowStr]);
         added++;
       }
     });
@@ -5985,7 +6047,7 @@ function handleSeedThaiHolidays(body, auth) {
     return {
       status: "success",
       addedCount: added,
-      message: "เพิ่มวันหยุดนักขัตฤกษ์ไทย ประจำปี " + (targetYear + 543) + " จำนวน " + added + " วันเรียบร้อยแล้ว"
+      message: "เพิ่มวันหยุด/Hybrid ประจำปี " + (targetYear + 543) + " จำนวน " + added + " วันเรียบร้อยแล้ว"
     };
   });
 }
@@ -8363,6 +8425,8 @@ function readMonthlyLogsRange_(startIso, endIso) {
 function getHolidayInfoForDate_(dateIso) {
   const map = getHolidayDateMap();
   const holidayName = map[dateIso] || "";
+  const hybridMap = getHybridDateMap();
+  const hybridName = hybridMap[dateIso] || "";
   const dt = new Date(dateIso + "T12:00:00+07:00");
   const dow = isNaN(dt.getTime()) ? -1 : dt.getDay();
   const isWeekend = (dow === 0 || dow === 6);
@@ -8370,6 +8434,8 @@ function getHolidayInfoForDate_(dateIso) {
     isWeekend: isWeekend,
     isHoliday: Boolean(holidayName),
     holidayName: holidayName,
+    isHybrid: Boolean(hybridName),
+    hybridName: hybridName,
     dayOfWeek: dow,
     isWorkingDay: !isWeekend && !holidayName
   };
