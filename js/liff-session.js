@@ -465,6 +465,8 @@
         userId: uid,
         pictureUrl: (prev && prev.userId === uid && prev.pictureUrl) ? prev.pictureUrl : '',
         emp: data.emp,
+        isHybridDay: Boolean(data.isHybridDay),
+        hybridDayName: data.hybridDayName || '',
         wfhRequireApproval: data.wfhRequireApproval,
         wfhApprovedToday: data.wfhApprovedToday,
         leaveBalance: data.leaveBalance || (prev && prev.leaveBalance) || null,
