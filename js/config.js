@@ -3,14 +3,53 @@
 // Final Development Requirement Brief Edition (Simple, Friendly & Flexible)
 // ============================================================================
 
+const ENVIRONMENTS = {
+  production: {
+    LABEL: "Production (GAS)",
+    LIFF_ID: "2013099942-yViZrXCF",
+    API_URL: "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec"
+  },
+  staging: {
+    LABEL: "Staging / Sandbox",
+    LIFF_ID: "2013099942-yViZrXCF",
+    API_URL: "" // ใส่ URL ของ Staging GAS หรือ Supabase Edge Function เมื่อต้องการทดสอบแยกจากตัวจริง
+  }
+};
+
+function resolveActiveEnvironment_() {
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const qEnv = String(params.get("env") || "").trim().toLowerCase();
+    if (qEnv === "production" || qEnv === "prod") {
+      try { sessionStorage.removeItem("mesati_active_env"); } catch (_) {}
+      return "production";
+    }
+    if (qEnv && ENVIRONMENTS[qEnv] && ENVIRONMENTS[qEnv].API_URL) {
+      try { sessionStorage.setItem("mesati_active_env", qEnv); } catch (_) {}
+      return qEnv;
+    }
+    const saved = (window.sessionStorage && sessionStorage.getItem("mesati_active_env")) || "";
+    if (saved && ENVIRONMENTS[saved] && ENVIRONMENTS[saved].API_URL) {
+      return saved;
+    }
+  } catch (_) {}
+  return "production";
+}
+
+const ACTIVE_ENV_NAME = resolveActiveEnvironment_();
+const ACTIVE_ENV = ENVIRONMENTS[ACTIVE_ENV_NAME] || ENVIRONMENTS.production;
+
 const CONFIG = {
   APP_NAME: "MESATI — Smart HR System",
+  ENV: ACTIVE_ENV_NAME,
+  ENV_LABEL: ACTIVE_ENV.LABEL,
+  ENVIRONMENTS: ENVIRONMENTS,
 
   // รหัส LINE LIFF ID จาก LINE Developers Console
-  LIFF_ID: "2013099942-yViZrXCF",
+  LIFF_ID: ACTIVE_ENV.LIFF_ID,
 
-  // Web App URL (/exec) จากการ Deploy Google Apps Script
-  API_URL: "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec",
+  // Web App URL (/exec) จากการ Deploy Google Apps Script (หรือ Supabase Edge Function)
+  API_URL: ACTIVE_ENV.API_URL,
 
   // URL ของเว็บไซต์บน GitHub Pages
   APP_BASE_URL: "https://zmarktv.github.io/attendance-app",

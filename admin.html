@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20270101a">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101a">
-  <link rel="stylesheet" href="css/components.css?v=20270101a">
+  <link rel="stylesheet" href="css/app.min.css?v=20270101b">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101b">
+  <link rel="stylesheet" href="css/components.css?v=20270101b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20270101a"></script>
-  <script src="js/ui.js?v=20270101a"></script>
-  <script src="js/liff-session.js?v=20270101a"></script>
+  <script src="js/config.js?v=20270101b"></script>
+  <script src="js/ui.js?v=20270101b"></script>
+  <script src="js/liff-session.js?v=20270101b"></script>
   <style>
     body {
       font-family: var(--font-sans);
@@ -3096,6 +3096,9 @@
           if (item.createdAt) rawMeta.push('ส่งเมื่อ: ' + item.createdAt);
           if (item.approvedBy) rawMeta.push('ผู้ดำเนินการ: ' + item.approvedBy);
 
+          const parsedReason = UI.extractAttachmentFromReason(item.reason || '');
+          const attLinkHtml = UI.renderAttachmentLinkHtml(parsedReason.attachmentUrl, 'ดูเอกสารแนบ');
+
           return `
             <div class="p-4 rounded-2xl bg-brand-surface border border-brand-divider flex flex-wrap items-start justify-between gap-4">
               <div class="flex items-start gap-3 min-w-0 flex-1">
@@ -3111,7 +3114,8 @@
                     <span class="text-xs text-brand-muted font-mono">#${UI.escapeHtml(item.id)}</span>
                   </div>
                   <p class="text-xs font-medium text-brand-sub">${UI.escapeHtml(item.subtitle)}</p>
-                  ${item.reason ? `<p class="text-xs text-brand-muted">เหตุผล: ${UI.escapeHtml(item.reason)}</p>` : ''}
+                  ${parsedReason.cleanReason ? `<p class="text-xs text-brand-muted">เหตุผล: ${UI.escapeHtml(parsedReason.cleanReason)}</p>` : ''}
+                  ${attLinkHtml}
                   ${rawMeta.length ? `<p class="text-[11px] text-brand-muted">${UI.escapeHtml(rawMeta.join(' • '))}</p>` : ''}
                 </div>
               </div>

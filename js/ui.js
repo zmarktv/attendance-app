@@ -788,6 +788,118 @@
     return html;
   }
 
+  function extractAttachmentFromReason(rawReason) {
+    const str = String(rawReason || '');
+    const m = str.match(/\[เอกสารแนบ:\s*(https?:\/\/[^\]\s]+)\]/i);
+    const attachmentUrl = m ? m[1].trim() : '';
+    const cleanReason = str.replace(/\s*\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/gi, '').trim();
+    return { cleanReason: cleanReason, attachmentUrl: attachmentUrl };
+  }
+
+  function renderAttachmentLinkHtml(url, label) {
+    if (!url || !/^https?:\/\//i.test(String(url))) return '';
+    return (
+      '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer" ' +
+        'class="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-soft text-brand-ink border border-brand-primary/40 hover:bg-brand-primary/20 transition-colors">' +
+        icon('file-text', 'w-3.5 h-3.5') +
+        '<span>' + escapeHtml(label || 'ดูเอกสารแนบ') + '</span>' +
+      '</a>'
+    );
+  }
+
+  function prepareAttachmentPayload(file, maxSizeMb) {
+    const limitMb = Number(maxSizeMb) || 3;
+    const maxBytes = limitMb * 1024 * 1024;
+    return new Promise(function (resolve, reject) {
+      if (!file) { resolve(null); return; }
+      const mime = String(file.type || '').toLowerCase();
+      const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+      const isImg = mime.indexOf('image/') === 0 || /\.(jpe?g|png|webp|heic)$/i.test(file.name || '');
+      if (!isPdf && !isImg) {
+        reject(new Error('รองรับเฉพาะไฟล์รูปภาพ (JPG/PNG/WebP) หรือ PDF เท่านั้น'));
+        return;
+      }
+      if (isPdf) {
+        if (file.size > maxBytes) {
+          reject(new Error('ไฟล์ PDF ต้องมีขนาดไม่เกิน ' + limitMb + ' MB'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = function () {
+          const dataUrl = String(reader.result || '');
+          const b64 = dataUrl.indexOf(',') !== -1 ? dataUrl.split(',')[1] : dataUrl;
+          resolve({
+            fileName: file.name || 'attachment.pdf',
+            mimeType: 'application/pdf',
+            base64: b64,
+            sizeBytes: file.size
+          });
+        };
+        reader.onerror = function () { reject(new Error('ไม่สามารถอ่านไฟล์ PDF ได้')); };
+        reader.readAsDataURL(file);
+        return;
+      }
+
+      // Compress image via canvas to max 1280px JPEG for fast mobile upload
+      const reader = new FileReader();
+      reader.onload = function () {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const maxDim = 1280;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            const b64 = dataUrl.split(',')[1] || '';
+            const approxBytes = Math.round((b64.length * 3) / 4);
+            if (approxBytes > maxBytes) {
+              reject(new Error('รูปภาพมีขนาดใหญ่เกิน ' + limitMb + ' MB กรุณาเลือกรูปที่เล็กลง'));
+              return;
+            }
+            const baseName = String(file.name || 'evidence').replace(/\.[^.]+$/, '');
+            resolve({
+              fileName: baseName + '.jpg',
+              mimeType: 'image/jpeg',
+              base64: b64,
+              sizeBytes: approxBytes
+            });
+          } catch (err) {
+            reject(new Error('ไม่สามารถบีบอัดรูปภาพได้'));
+          }
+        };
+        img.onerror = function () {
+          // Fallback for HEIC or formats not decodable by canvas
+          if (file.size > maxBytes) {
+            reject(new Error('ไฟล์รูปต้องมีขนาดไม่เกิน ' + limitMb + ' MB'));
+            return;
+          }
+          const dataUrl = String(reader.result || '');
+          const b64 = dataUrl.indexOf(',') !== -1 ? dataUrl.split(',')[1] : dataUrl;
+          resolve({
+            fileName: file.name || 'evidence.jpg',
+            mimeType: mime || 'image/jpeg',
+            base64: b64,
+            sizeBytes: file.size
+          });
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = function () { reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพได้')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
   global.MesatiUI = {
     escapeHtml: escapeHtml,
     getLocalIsoDate: getLocalIsoDate,
@@ -802,6 +914,9 @@
     icon: icon,
     renderBottomNav: renderBottomNav,
     haptic: haptic,
-    attachSheetSwipe: attachSheetSwipe
+    attachSheetSwipe: attachSheetSwipe,
+    prepareAttachmentPayload: prepareAttachmentPayload,
+    extractAttachmentFromReason: extractAttachmentFromReason,
+    renderAttachmentLinkHtml: renderAttachmentLinkHtml
   };
 })(window);

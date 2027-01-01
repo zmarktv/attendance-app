@@ -4619,6 +4619,62 @@ function buildEmployeeRequestReceiptFlexCard(info) {
 }
 
 /**
+ * บันทึกไฟล์แนบ (ใบรับรองแพทย์ / รูปหลักฐาน) ลงโฟลเดอร์ MESATI_HR_Attachments ใน Google Drive
+ * คืนค่า { url, fileName, fileId } หรือ null หากไม่มีไฟล์แนบ / ไม่ผ่านการตรวจสอบ
+ */
+function saveAttachmentToDrive_(empId, prefix, att) {
+  if (!att || !att.base64) return null;
+  const allowedMimes = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/heic": "heic",
+    "application/pdf": "pdf"
+  };
+  const rawMime = String(att.mimeType || "").trim().toLowerCase();
+  const ext = allowedMimes[rawMime];
+  if (!ext) {
+    throw new Error("ประเภทไฟล์แนบไม่รองรับ (รองรับเฉพาะ JPG, PNG, WebP, PDF)");
+  }
+
+  let b64 = String(att.base64 || "").trim();
+  const commaIdx = b64.indexOf(",");
+  if (commaIdx !== -1) b64 = b64.slice(commaIdx + 1);
+  if (b64.length > 5600000) {
+    throw new Error("ไฟล์แนบมีขนาดใหญ่เกิน 3 MB กรุณาย่อขนาดไฟล์ก่อนอัปโหลด");
+  }
+
+  const bytes = Utilities.base64Decode(b64);
+  if (bytes.length > 4 * 1024 * 1024) {
+    throw new Error("ไฟล์แนบมีขนาดใหญ่เกิน 3 MB กรุณาย่อขนาดไฟล์ก่อนอัปโหลด");
+  }
+
+  const folders = DriveApp.getFoldersByName("MESATI_HR_Attachments");
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder("MESATI_HR_Attachments");
+
+  const safeEmp = String(empId || "EMP").replace(/[^A-Za-z0-9_-]/g, "");
+  const safePrefix = String(prefix || "ATT").replace(/[^A-Za-z0-9_-]/g, "");
+  const ts = Utilities.formatDate(new Date(), TIMEZONE, "yyyyMMdd_HHmmss");
+  const origClean = String(att.fileName || ("file." + ext)).replace(/[^A-Za-z0-9ก-๙._-]/g, "_").slice(0, 60);
+  const finalName = safePrefix + "_" + safeEmp + "_" + ts + "_" + origClean;
+
+  const blob = Utilities.newBlob(bytes, rawMime, finalName);
+  const file = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {
+    Logger.log("saveAttachmentToDrive_ sharing warning: " + e);
+  }
+
+  return {
+    fileId: file.getId(),
+    fileName: file.getName(),
+    url: "https://drive.google.com/file/d/" + file.getId() + "/view"
+  };
+}
+
+/**
  * สร้างการ์ด Flex Message สำหรับคำร้องขอแก้ไขเวลา / ลืมเช็กอิน / ลืมเช็กเอาต์ / ขออนุญาต WFH
  * ผูก Request ID เฉพาะตัวลงในปุ่ม Postback อนุมัติ / ไม่อนุมัติ
  */
@@ -4630,7 +4686,11 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
   const rawReason = String(reqInfo.reason || "-");
   const rejMatch = rawReason.match(/\[เหตุผลไม่อนุมัติ:\s*([^\]]+)\]/);
   const rejectReason = String(reqInfo.rejectReason || (rejMatch ? rejMatch[1] : "")).trim();
-  const cleanReason = rawReason.replace(/\s*\[เหตุผลไม่อนุมัติ:[^\]]+\]/g, "").trim() || "-";
+  const hasAtt = /\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/i.test(rawReason) || Boolean(reqInfo.attachmentUrl);
+  const cleanReason = rawReason
+    .replace(/\s*\[เหตุผลไม่อนุมัติ:[^\]]+\]/g, "")
+    .replace(/\s*\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/gi, "")
+    .trim() || "-";
 
   const empDisplay = getFormattedEmployeeName(reqInfo.empId, reqInfo.name, reqInfo.nickname);
   const detailRows = [
@@ -4642,6 +4702,9 @@ function buildCorrectionApprovalFlexCard(reqInfo) {
     { label: "เวลา", value: (reqInfo.targetTime || "-") + " น." },
     { label: "เหตุผล", value: cleanReason }
   ];
+  if (hasAtt) {
+    detailRows.push({ label: "เอกสารแนบ", value: "📎 มีไฟล์แนบ (เปิดดูในหน้า Admin)" });
+  }
   if (rejectReason) {
     detailRows.push({ label: "เหตุผลไม่อนุมัติ", value: rejectReason });
   }
@@ -4668,11 +4731,25 @@ function handleSubmitCorrection(body) {
   const targetDate = String(body.targetDate || "").trim();
   const targetTime = String(body.targetTime || "10:00").trim();
   const workType = String(body.workType || "Office").trim();
-  const reason = String(body.reason || "").trim();
+  let reason = String(body.reason || "").trim();
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
     clearIdempotencyKey_(idem.key);
     return { status: "error", message: "กรุณาระบุวันที่ให้ถูกต้อง (YYYY-MM-DD)" };
+  }
+
+  let attachmentUrl = "";
+  if (body.attachment && body.attachment.base64) {
+    try {
+      const savedAtt = saveAttachmentToDrive_(emp.empId, "COR", body.attachment);
+      if (savedAtt && savedAtt.url) {
+        attachmentUrl = savedAtt.url;
+        reason = (reason ? (reason + " ") : "") + "[เอกสารแนบ: " + attachmentUrl + "]";
+      }
+    } catch (attErr) {
+      clearIdempotencyKey_(idem.key);
+      return { status: "error", message: String(attErr.message || "อัปโหลดไฟล์แนบไม่สำเร็จ") };
+    }
   }
 
   let reqId = "";
@@ -4701,17 +4778,19 @@ function handleSubmitCorrection(body) {
     targetTime: targetTime,
     workType: workType,
     reason: reason,
+    attachmentUrl: attachmentUrl,
     status: "Pending"
   });
 
   const isWfhReq = reqType.indexOf("WFH") !== -1;
+  const cleanEmpReason = reason.replace(/\s*\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/gi, "").trim() || "-";
   const employeeFlexCard = buildEmployeeRequestReceiptFlexCard({
     title: isWfhReq ? "ส่งคำขอ WFH แล้ว" : "ส่งคำร้องแก้ไขเวลาแล้ว",
     reqId: reqId,
     reqType: reqType,
     dateText: formatThaiFullDate(targetDate, targetDate),
     timeText: targetTime + " น.",
-    reason: reason || "-",
+    reason: cleanEmpReason + (attachmentUrl ? " (📎 มีไฟล์แนบ)" : ""),
     status: "Pending",
     liffPage: isWfhReq ? "wfh" : "correction",
     buttonLabel: "ดูสถานะคำร้อง"
@@ -4724,6 +4803,7 @@ function handleSubmitCorrection(body) {
   const responseObj = {
     status: "success",
     reqId: reqId,
+    attachmentUrl: attachmentUrl,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
     employeeFlexMessage: employeeFlexCard,
@@ -4932,9 +5012,11 @@ function buildLeaveRequestFlexCard(leaveInfo) {
   const exceptionTag = leaveInfo.exceptionTag || (excMatch ? excMatch[0] : "");
   const rejMatch = rawReason.match(/\[เหตุผลไม่อนุมัติ:\s*([^\]]+)\]/);
   const rejectReason = String(leaveInfo.rejectReason || (rejMatch ? rejMatch[1] : "")).trim();
+  const hasAtt = /\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/i.test(rawReason) || Boolean(leaveInfo.attachmentUrl);
   const cleanReason = rawReason
     .replace(/\[ข้อยกเว้น:[^\]]+\]\s*/g, "")
     .replace(/\s*\[เหตุผลไม่อนุมัติ:[^\]]+\]/g, "")
+    .replace(/\s*\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/gi, "")
     .replace(/^\[.*?\]\s*/, "")
     .trim();
 
@@ -4953,6 +5035,9 @@ function buildLeaveRequestFlexCard(leaveInfo) {
   ];
   if (exceptionTag) {
     detailRows.splice(4, 0, { label: "⚠️ คำเตือน", value: exceptionTag });
+  }
+  if (hasAtt) {
+    detailRows.push({ label: "เอกสารแนบ", value: "📎 มีไฟล์แนบ (เปิดดูในหน้า Admin)" });
   }
   if (rejectReason) {
     detailRows.push({ label: "เหตุผลไม่อนุมัติ", value: rejectReason });
@@ -5279,6 +5364,20 @@ function handleSubmitLeave(body) {
     }
   }
 
+  let attachmentUrl = "";
+  if (body.attachment && body.attachment.base64) {
+    try {
+      const savedAtt = saveAttachmentToDrive_(emp.empId, "LV", body.attachment);
+      if (savedAtt && savedAtt.url) {
+        attachmentUrl = savedAtt.url;
+        reason = (reason ? (reason + " ") : "") + "[เอกสารแนบ: " + attachmentUrl + "]";
+      }
+    } catch (attErr) {
+      clearIdempotencyKey_(idem.key);
+      return { status: "error", message: String(attErr.message || "อัปโหลดไฟล์แนบไม่สำเร็จ") };
+    }
+  }
+
   let leaveId = "";
   let remainingBalance = "-";
   const lockRes = withScriptLock_(function () {
@@ -5341,6 +5440,7 @@ function handleSubmitLeave(body) {
     days: days,
     remainingBalance: remainingBalance,
     reason: reason,
+    attachmentUrl: attachmentUrl,
     exceptionTag: exceptionTag,
     status: "Pending"
   };
@@ -5349,6 +5449,7 @@ function handleSubmitLeave(body) {
   const flexCard = buildLeaveRequestFlexCard(leavePayload);
   const cleanEmpReason = String(reason || "-")
     .replace(/\[ข้อยกเว้น:[^\]]+\]\s*/g, "")
+    .replace(/\s*\[เอกสารแนบ:\s*https?:\/\/[^\]\s]+\]/gi, "")
     .trim() || "-";
   const employeeFlexCard = buildEmployeeRequestReceiptFlexCard({
     title: "ส่งคำขอลาเรียบร้อยแล้ว",
@@ -5356,7 +5457,7 @@ function handleSubmitLeave(body) {
     reqType: leaveType,
     dateText: formatThaiFullDate(startDate, endDate),
     daysText: days + " วัน",
-    reason: cleanEmpReason,
+    reason: cleanEmpReason + (attachmentUrl ? " (📎 มีไฟล์แนบ)" : ""),
     remainingBalance: remainingBalance,
     status: "Pending",
     liffPage: "leave",
@@ -5367,6 +5468,7 @@ function handleSubmitLeave(body) {
   const responseObj = {
     status: "success",
     leaveId: leaveId,
+    attachmentUrl: attachmentUrl,
     notifiedAdmins: notifiedAdmins,
     flexMessage: flexCard,
     employeeFlexMessage: employeeFlexCard,

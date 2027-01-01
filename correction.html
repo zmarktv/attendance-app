@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/app.min.css?v=20270101a">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101a">
-  <link rel="stylesheet" href="css/components.css?v=20270101a">
+  <link rel="stylesheet" href="css/app.min.css?v=20270101b">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101b">
+  <link rel="stylesheet" href="css/components.css?v=20270101b">
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <script src="js/config.js?v=20270101a"></script>
-  <script src="js/ui.js?v=20270101a"></script>
-  <script src="js/liff-session.js?v=20270101a"></script>
+  <script src="js/config.js?v=20270101b"></script>
+  <script src="js/ui.js?v=20270101b"></script>
+  <script src="js/liff-session.js?v=20270101b"></script>
 </head>
 <body class="ms-page has-bottom-nav">
 
@@ -100,6 +100,16 @@
           <label for="corr-reason" class="ms-label">เหตุผล / รายละเอียดเพิ่มเติม <span class="text-rose-600" aria-hidden="true">*</span></label>
           <textarea id="corr-reason" name="reason" rows="3" placeholder="ระบุเหตุผล เช่น รีบเข้าห้องประชุมตอนเช้าลืมสแกน QR, มือถือแบตหมดตอนเลิกกอง…" class="ms-textarea" required></textarea>
           <p id="corr-reason-error" class="ms-field-error hidden" role="alert"></p>
+        </div>
+
+        <div class="ms-field">
+          <label for="corr-attachment" class="ms-label">แนบหลักฐาน / ภาพหน้าจอ <span class="text-xs font-normal text-brand-muted">(ไม่บังคับ • รูปภาพหรือ PDF ไม่เกิน 3 MB)</span></label>
+          <input type="file" id="corr-attachment" accept="image/*,.pdf,application/pdf" class="ms-input !py-2 text-xs file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-soft file:text-brand-ink">
+          <div id="corr-attachment-preview" class="hidden mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-brand-surface border border-brand-divider px-3 py-2 text-xs">
+            <span id="corr-attachment-name" class="text-brand-ink font-medium truncate"></span>
+            <button type="button" id="btn-clear-corr-attachment" class="text-rose-600 font-semibold shrink-0 hover:underline">ลบไฟล์</button>
+          </div>
+          <p id="corr-attachment-error" class="ms-field-error hidden" role="alert"></p>
         </div>
 
         <button type="submit" id="btn-submit-corr" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block" disabled>
@@ -285,6 +295,8 @@
           const badgeHtml = statusRaw === 'Cancelled'
             ? '<span class="ms-badge ms-badge-neutral">ยกเลิกแล้ว (Cancelled)</span>'
             : MesatiUI.renderStatusBadge(statusRaw);
+          const parsedReason = MesatiUI.extractAttachmentFromReason(item.reason || '');
+          const attLinkHtml = MesatiUI.renderAttachmentLinkHtml(parsedReason.attachmentUrl, 'ดูเอกสารแนบ');
           return (
             '<article class="p-3.5 rounded-2xl bg-brand-surface border border-brand-divider flex flex-col gap-2.5" data-req-card="' + MesatiUI.escapeHtml(item.reqId || '') + '">' +
               '<div class="flex items-start justify-between gap-3">' +
@@ -296,7 +308,8 @@
                   '<p class="text-xs text-brand-sub mt-1 m-0 tabular-nums">' +
                     'วันที่ ' + MesatiUI.escapeHtml(dateLabel) + ' &bull; เวลา <strong>' + MesatiUI.escapeHtml(item.targetTime || '-') + '</strong> (' + MesatiUI.escapeHtml(workTypeLabel) + ')' +
                   '</p>' +
-                  '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(item.reason || '-') + '</p>' +
+                  '<p class="text-xs text-brand-muted mt-1 m-0 break-words">เหตุผล: ' + MesatiUI.escapeHtml(parsedReason.cleanReason || '-') + '</p>' +
+                  attLinkHtml +
                   (item.rejectReason ? '<p class="text-xs text-rose-700 font-medium mt-1 m-0 break-words">เหตุผลไม่อนุมัติ: ' + MesatiUI.escapeHtml(item.rejectReason) + '</p>' : '') +
                   (item.approvedBy ? '<p class="text-[11px] text-brand-muted mt-1 m-0">ดำเนินการโดย: ' + MesatiUI.escapeHtml(item.approvedBy) + '</p>' : '') +
                 '</div>' +
@@ -449,12 +462,31 @@
         }
 
         const targetTime = reqType === TYPE_BOTH ? (timeIn + ' - ' + timeOut) : timeIn;
+        const attInput = document.getElementById('corr-attachment');
+        const attErrEl = document.getElementById('corr-attachment-error');
+        const attFile = (attInput && attInput.files && attInput.files[0]) ? attInput.files[0] : null;
+        if (attErrEl) { attErrEl.textContent = ''; attErrEl.classList.add('hidden'); }
 
         isSubmitting = true;
-        MesatiUI.setButtonLoading(el.submitBtn, true, 'กำลังบันทึกข้อมูล...');
+        MesatiUI.setButtonLoading(el.submitBtn, true, attFile ? 'กำลังอัปโหลดหลักฐานแนบ...' : 'กำลังบันทึกข้อมูล...');
 
         try {
-          const data = await MesatiSession.apiPost({
+          let attachmentPayload = null;
+          if (attFile) {
+            try {
+              attachmentPayload = await MesatiUI.prepareAttachmentPayload(attFile, 3);
+            } catch (attErr) {
+              if (attErrEl) {
+                attErrEl.textContent = attErr.message || 'ไฟล์แนบไม่ถูกต้อง';
+                attErrEl.classList.remove('hidden');
+              }
+              MesatiUI.haptic('error');
+              MesatiUI.showToast(attErr.message || 'ไฟล์แนบไม่ถูกต้อง', 'error');
+              return;
+            }
+          }
+
+          const postBody = {
             action: 'submitCorrection',
             userId: currentUserId,
             empId: currentEmp.empId,
@@ -464,13 +496,20 @@
             targetTime: targetTime,
             workType: workType,
             reason: reason
-          });
+          };
+          if (attachmentPayload) postBody.attachment = attachmentPayload;
+
+          const data = await MesatiSession.apiPost(postBody);
 
           if (data.status === 'success') {
             MesatiUI.haptic('success');
             MesatiUI.showToast(data.message || 'ส่งคำร้องแก้ไขเวลาเรียบร้อยแล้ว', 'success');
             el.corrReason.value = '';
+            if (attInput) attInput.value = '';
+            const attPreview = document.getElementById('corr-attachment-preview');
+            if (attPreview) attPreview.classList.add('hidden');
             clearFieldError(el.corrReason, el.corrReasonError);
+            const savedReasonDisplay = data.attachmentUrl ? (reason + ' [เอกสารแนบ: ' + data.attachmentUrl + ']') : reason;
             const prevList = MesatiSession.getPageCache('corr', currentUserId) || [];
             const nextList = [{
               reqId: data.reqId || '',
@@ -478,7 +517,7 @@
               targetDate: targetDate,
               targetTime: targetTime,
               workType: workType,
-              reason: reason,
+              reason: savedReasonDisplay,
               status: 'Pending'
             }].concat(Array.isArray(prevList) ? prevList : []);
             MesatiSession.setPageCache('corr', currentUserId, nextList);
@@ -530,6 +569,31 @@
         el.corrTime.addEventListener('change', function () { clearFieldError(el.corrTime, el.corrTimeError); });
         el.corrTimeOut.addEventListener('change', function () { clearFieldError(el.corrTimeOut, el.corrTimeOutError); });
         el.corrReason.addEventListener('input', function () { clearFieldError(el.corrReason, el.corrReasonError); });
+        const corrAttInput = document.getElementById('corr-attachment');
+        const corrAttPrev = document.getElementById('corr-attachment-preview');
+        const corrAttName = document.getElementById('corr-attachment-name');
+        const corrAttClear = document.getElementById('btn-clear-corr-attachment');
+        const corrAttErr = document.getElementById('corr-attachment-error');
+        if (corrAttInput) {
+          corrAttInput.addEventListener('change', function () {
+            if (corrAttErr) { corrAttErr.textContent = ''; corrAttErr.classList.add('hidden'); }
+            const f = corrAttInput.files && corrAttInput.files[0];
+            if (f && corrAttPrev && corrAttName) {
+              const kb = Math.max(1, Math.round(f.size / 1024));
+              corrAttName.textContent = '📎 ' + f.name + ' (' + (kb >= 1024 ? ((kb / 1024).toFixed(1) + ' MB') : (kb + ' KB')) + ')';
+              corrAttPrev.classList.remove('hidden');
+            } else if (corrAttPrev) {
+              corrAttPrev.classList.add('hidden');
+            }
+          });
+        }
+        if (corrAttClear && corrAttInput) {
+          corrAttClear.addEventListener('click', function () {
+            corrAttInput.value = '';
+            if (corrAttPrev) corrAttPrev.classList.add('hidden');
+            if (corrAttErr) { corrAttErr.textContent = ''; corrAttErr.classList.add('hidden'); }
+          });
+        }
         el.form.addEventListener('submit', handleSubmit);
 
         el.refreshBtn.addEventListener('click', async function () {

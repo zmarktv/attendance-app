@@ -54,8 +54,7 @@ attendance-app/
 │   └── GEMINI_SLIDE_PROMPT_MANUAL.md
 ├── package.json                # คำสั่ง build CSS (npm run build:css)
 ├── tailwind.config.js          # ตั้งค่า Tailwind CSS
-├── README.md                   # เอกสารภาพรวมระบบ (ไฟล์นี้)
-└── Code.gs.bak                 # ไฟล์สำรองเก่า (เลิกใช้งานแล้ว — ห้ามแก้ไข)
+└── README.md                   # เอกสารภาพรวมระบบ (ไฟล์นี้)
 ```
 
 ---
