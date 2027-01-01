@@ -280,7 +280,7 @@
           >
         </div>
         <div class="ms-field">
-          <label for="input-bind-pin" class="ms-label">รหัส PIN ประจำตัว (4–6 หลัก)</label>
+          <label for="input-bind-pin" class="ms-label">รหัส PIN เดิมจาก HR (4–6 หลัก)</label>
           <input
             type="password"
             id="input-bind-pin"
@@ -292,8 +292,42 @@
             required
             class="ms-input text-center tracking-widest font-semibold"
           >
-          <p id="bind-error-text" class="ms-field-error hidden" role="alert"></p>
         </div>
+        <div class="rounded-2xl bg-brand-surface border border-brand-divider p-3.5 space-y-3">
+          <div>
+            <p class="text-xs font-semibold text-brand-ink m-0">ตั้งรหัส PIN ส่วนตัวใหม่ทันที <span class="font-normal text-brand-muted">(แนะนำ • ใช้เปิดดูสลิปเงินเดือน)</span></p>
+            <p class="text-[11px] text-brand-muted mt-0.5 m-0">ตั้งเป็นตัวเลข 4–6 หลักที่จำง่าย หรือเว้นว่างไว้หากต้องการใช้รหัสเดิม</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="ms-field">
+              <label for="input-bind-new-pin" class="ms-label text-xs">รหัส PIN ใหม่ (4–6 หลัก)</label>
+              <input
+                type="password"
+                id="input-bind-new-pin"
+                name="newPin"
+                inputmode="numeric"
+                autocomplete="new-password"
+                maxlength="6"
+                placeholder="ตั้งรหัสใหม่ (ไม่บังคับ)"
+                class="ms-input text-center tracking-widest font-semibold"
+              >
+            </div>
+            <div class="ms-field">
+              <label for="input-bind-confirm-pin" class="ms-label text-xs">ยืนยันรหัส PIN ใหม่</label>
+              <input
+                type="password"
+                id="input-bind-confirm-pin"
+                name="confirmNewPin"
+                inputmode="numeric"
+                autocomplete="new-password"
+                maxlength="6"
+                placeholder="กรอกรหัสใหม่อีกครั้ง"
+                class="ms-input text-center tracking-widest font-semibold"
+              >
+            </div>
+          </div>
+        </div>
+        <p id="bind-error-text" class="ms-field-error hidden" role="alert"></p>
         <button type="submit" id="btn-bind" class="ms-btn ms-btn-primary ms-btn-lg ms-btn-block">
           ยืนยันผูกบัญชีพนักงาน
         </button>
@@ -1743,10 +1777,14 @@
       MesatiUI.haptic('light');
       const input = document.getElementById('input-emp-id');
       const pinInput = document.getElementById('input-bind-pin');
+      const newPinInput = document.getElementById('input-bind-new-pin');
+      const confirmPinInput = document.getElementById('input-bind-confirm-pin');
       const errEl = document.getElementById('bind-error-text');
       const btn = document.getElementById('btn-bind');
       const empId = input ? input.value.trim() : '';
       const pin = pinInput ? pinInput.value.trim() : '';
+      const newPin = newPinInput ? newPinInput.value.trim() : '';
+      const confirmPin = confirmPinInput ? confirmPinInput.value.trim() : '';
 
       if (errEl) {
         errEl.classList.add('hidden');
@@ -1754,6 +1792,8 @@
       }
       if (input) input.classList.remove('is-invalid');
       if (pinInput) pinInput.classList.remove('is-invalid');
+      if (newPinInput) newPinInput.classList.remove('is-invalid');
+      if (confirmPinInput) confirmPinInput.classList.remove('is-invalid');
 
       if (!empId) {
         MesatiUI.haptic('error');
@@ -1774,25 +1814,53 @@
           pinInput.focus();
         }
         if (errEl) {
-          errEl.textContent = 'กรุณากรอกรหัส PIN ตัวเลข 4–6 หลัก (ค่าเริ่มต้น 1234)';
+          errEl.textContent = 'กรุณากรอกรหัส PIN เดิมเป็นตัวเลข 4–6 หลัก (ค่าเริ่มต้น 1234)';
           errEl.classList.remove('hidden');
         }
         return;
       }
+      if (newPin || confirmPin) {
+        if (!/^\d{4,6}$/.test(newPin)) {
+          MesatiUI.haptic('error');
+          if (newPinInput) {
+            newPinInput.classList.add('is-invalid');
+            newPinInput.focus();
+          }
+          if (errEl) {
+            errEl.textContent = 'รหัส PIN ใหม่ต้องเป็นตัวเลข 4–6 หลัก';
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+        if (newPin !== confirmPin) {
+          MesatiUI.haptic('error');
+          if (confirmPinInput) {
+            confirmPinInput.classList.add('is-invalid');
+            confirmPinInput.focus();
+          }
+          if (errEl) {
+            errEl.textContent = 'รหัส PIN ใหม่และการยืนยันไม่ตรงกัน กรุณากรอกให้ตรงกัน';
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+      }
 
       MesatiUI.setButtonLoading(btn, true, 'กำลังตรวจสอบ...');
       try {
-        const data = await MesatiSession.apiPost({
+        const bindPayload = {
           action: 'bind',
           userId: currentUserId,
           empId: empId,
           pin: pin
-        });
+        };
+        if (newPin) bindPayload.newPin = newPin;
+        const data = await MesatiSession.apiPost(bindPayload);
 
         if (data && data.status === 'success') {
           clearCachedProfile_(currentUserId);
           MesatiUI.haptic('success');
-          MesatiUI.showToast('ผูกบัญชีพนักงานเรียบร้อยแล้ว กำลังเข้าสู่ระบบ...', 'success');
+          MesatiUI.showToast(data.message || 'ผูกบัญชีพนักงานเรียบร้อยแล้ว กำลังเข้าสู่ระบบ...', 'success');
           setTimeout(function () { location.reload(); }, 700);
         } else {
           MesatiUI.haptic('error');

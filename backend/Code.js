@@ -3079,12 +3079,16 @@ function handleBindAccount(body) {
   const userId = String((body && body.userId) || "").trim();
   const empIdInput = String((body && body.empId) || "").trim().toUpperCase();
   const pinInput = String((body && body.pin) !== undefined ? body.pin : "").trim();
+  const newPinInput = String((body && body.newPin) !== undefined ? body.newPin : "").trim();
 
   if (!userId || !empIdInput) {
     return { status: "error", message: "กรุณากรอกรหัสพนักงานให้ครบถ้วน" };
   }
   if (!pinInput) {
-    return { status: "error", message: "กรุณากรอกรหัส PIN ประจำตัวเพื่อยืนยันการผูกบัญชี (ค่าเริ่มต้น 1234)" };
+    return { status: "error", message: "กรุณากรอกรหัส PIN เดิมเพื่อยืนยันการผูกบัญชี (ค่าเริ่มต้น 1234)" };
+  }
+  if (newPinInput && !/^\d{4,6}$/.test(newPinInput)) {
+    return { status: "error", message: "รหัส PIN ใหม่ต้องเป็นตัวเลข 4–6 หลักเท่านั้น" };
   }
 
   const rlKey = "BIND_" + sha256Hex_(empIdInput + ":" + userId).slice(0, 20);
@@ -3132,7 +3136,10 @@ function handleBindAccount(body) {
 
     clearRateLimit_(rlKey);
     sheet.getRange(targetRow, 1).setValue(userId);
-    if (pinCheck.needsUpgrade) {
+    const customPinSet = Boolean(newPinInput);
+    if (customPinSet) {
+      sheet.getRange(targetRow, 6).setValue("'" + hashSecret_(newPinInput));
+    } else if (pinCheck.needsUpgrade) {
       sheet.getRange(targetRow, 6).setValue("'" + hashSecret_(pinInput));
     }
     if (!String(row[10] || "").trim()) {
@@ -3140,8 +3147,12 @@ function handleBindAccount(body) {
     }
     invalidateCache(["CACHE_EMPLOYEES"]);
     invalidateUserInfoCache_(userId);
-    appendAuditLog_({ displayName: String(row[2] || empIdInput), role: "Employee" }, "BIND_LINE", empIdInput, "", { bound: true }, "");
-    return { status: "success", message: "ผูกบัญชีพนักงานสำเร็จ" };
+    appendAuditLog_({ displayName: String(row[2] || empIdInput), role: "Employee" }, "BIND_LINE", empIdInput, "", { bound: true, customPinSet: customPinSet }, "");
+    return {
+      status: "success",
+      customPinSet: customPinSet,
+      message: customPinSet ? "ผูกบัญชีพนักงานและตั้งรหัส PIN ส่วนตัวใหม่เรียบร้อยแล้ว" : "ผูกบัญชีพนักงานสำเร็จ"
+    };
   });
 }
 
