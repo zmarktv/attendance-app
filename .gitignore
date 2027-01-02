@@ -11,3 +11,4 @@ Code.gs.bak
 *secret*.json
 *credentials*.json
 supabase/.temp/
+supabase/local_*.sql
