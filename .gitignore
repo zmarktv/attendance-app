@@ -1,3 +1,13 @@
 node_modules/
 .DS_Store
 Code.gs.bak
+
+# Environment & Secret files (NEVER commit to Git)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*secret*.json
+*credentials*.json
+supabase/.temp/

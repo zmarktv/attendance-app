@@ -1,55 +1,72 @@
 // ============================================================================
-// ⚙️ MESATI — Smart HR System (Central Configuration)
+// ⚙️ MESATI — Smart HR System (Central Configuration — DEV / PROD Auto-Switch)
 // Final Development Requirement Brief Edition (Simple, Friendly & Flexible)
 // ============================================================================
 
-const ENVIRONMENTS = {
-  production: {
-    LABEL: "Production (GAS)",
-    LIFF_ID: "2013099942-yViZrXCF",
-    API_URL: "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec"
+const ENV_CONFIG = {
+  DEV: {
+    SUPABASE_URL: "https://bptwttozopynhnfrmmia.supabase.co/rest/v1/",
+    SUPABASE_ANON_KEY: "sb_publishable_VaAD30LM0vN2zNo7ZNVdXw_8F5cLj8Z",
+    LIFF_ID: "https://liff.line.me/2012876513-5YwLjsAl",
+    ENV_NAME: "DEV"
   },
-  staging: {
-    LABEL: "Staging / Sandbox",
-    LIFF_ID: "2013099942-yViZrXCF",
-    API_URL: "" // ใส่ URL ของ Staging GAS หรือ Supabase Edge Function เมื่อต้องการทดสอบแยกจากตัวจริง
+  PROD: {
+    SUPABASE_URL: "https://dqzoswzwlveegqlqzfdx.supabase.co/rest/v1/",
+    SUPABASE_ANON_KEY: "sb_publishable_eD2eHffy8SpO8e7bcAX94g_lpt6zj75",
+    LIFF_ID: "https://liff.line.me/2013099942-yViZrXCF",
+    ENV_NAME: "PROD"
   }
 };
 
-function resolveActiveEnvironment_() {
+function detectIsDevEnvironment_() {
   try {
-    const params = new URLSearchParams(window.location.search || "");
+    const host = String((window.location && window.location.hostname) || "").toLowerCase();
+    const params = new URLSearchParams((window.location && window.location.search) || "");
     const qEnv = String(params.get("env") || "").trim().toLowerCase();
-    if (qEnv === "production" || qEnv === "prod") {
-      try { sessionStorage.removeItem("mesati_active_env"); } catch (_) {}
-      return "production";
+
+    if (qEnv === "prod" || qEnv === "production") {
+      try { sessionStorage.removeItem("mesati_env"); } catch (_) {}
+      return false;
     }
-    if (qEnv && ENVIRONMENTS[qEnv] && ENVIRONMENTS[qEnv].API_URL) {
-      try { sessionStorage.setItem("mesati_active_env", qEnv); } catch (_) {}
-      return qEnv;
+    if (qEnv === "dev") {
+      try { sessionStorage.setItem("mesati_env", "dev"); } catch (_) {}
+      return true;
     }
-    const saved = (window.sessionStorage && sessionStorage.getItem("mesati_active_env")) || "";
-    if (saved && ENVIRONMENTS[saved] && ENVIRONMENTS[saved].API_URL) {
-      return saved;
+    if (host.indexOf("dev.") === 0 || host === "localhost" || host === "127.0.0.1") {
+      return true;
     }
+    const saved = (window.sessionStorage && sessionStorage.getItem("mesati_env")) || "";
+    if (saved === "dev") return true;
   } catch (_) {}
-  return "production";
+  return false;
 }
 
-const ACTIVE_ENV_NAME = resolveActiveEnvironment_();
-const ACTIVE_ENV = ENVIRONMENTS[ACTIVE_ENV_NAME] || ENVIRONMENTS.production;
+function extractBareLiffId_(liffVal) {
+  return String(liffVal || "").trim().replace(/^https?:\/\/liff\.line\.me\//i, "").replace(/\/.*$/, "");
+}
+
+const isDev = detectIsDevEnvironment_();
+const ACTIVE_SUPABASE_ENV = isDev ? ENV_CONFIG.DEV : ENV_CONFIG.PROD;
+
+// Legacy Google Apps Script endpoint (kept intact during Supabase migration)
+const LEGACY_GAS_API_URL = "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec";
 
 const CONFIG = {
   APP_NAME: "MESATI — Smart HR System",
-  ENV: ACTIVE_ENV_NAME,
-  ENV_LABEL: ACTIVE_ENV.LABEL,
-  ENVIRONMENTS: ENVIRONMENTS,
 
-  // รหัส LINE LIFF ID จาก LINE Developers Console
-  LIFF_ID: ACTIVE_ENV.LIFF_ID,
+  // Environment & Supabase Configuration
+  IS_DEV: isDev,
+  ENV_NAME: ACTIVE_SUPABASE_ENV.ENV_NAME,
+  ENV_CONFIG: ENV_CONFIG,
+  SUPABASE_URL: ACTIVE_SUPABASE_ENV.SUPABASE_URL,
+  SUPABASE_ANON_KEY: ACTIVE_SUPABASE_ENV.SUPABASE_ANON_KEY,
 
-  // Web App URL (/exec) จากการ Deploy Google Apps Script (หรือ Supabase Edge Function)
-  API_URL: ACTIVE_ENV.API_URL,
+  // รหัส LINE LIFF ID (bare ID สำหรับ liff.init และ URL เต็มสำหรับลิงก์)
+  LIFF_ID: extractBareLiffId_(ACTIVE_SUPABASE_ENV.LIFF_ID),
+  LIFF_URL: ACTIVE_SUPABASE_ENV.LIFF_ID,
+
+  // Web App URL (/exec) จากการ Deploy Google Apps Script (Legacy API)
+  API_URL: LEGACY_GAS_API_URL,
 
   // URL ของเว็บไซต์บน GitHub Pages
   APP_BASE_URL: "https://zmarktv.github.io/attendance-app",
@@ -122,6 +139,45 @@ const CONFIG = {
   }
 };
 
+// แสดงแถบแจ้งเตือน DEV MODE ด้านบนสุดอัตโนมัติเมื่อเปิดในโหมดพัฒนา/ทดสอบ
+function mountDevModeBadge_() {
+  if (!isDev || typeof document === "undefined") return;
+  const render = function () {
+    if (!document.body || document.getElementById("mesati-dev-mode-badge")) return;
+    const badge = document.createElement("div");
+    badge.id = "mesati-dev-mode-badge";
+    badge.setAttribute("role", "status");
+    badge.className = "no-print";
+    badge.textContent = "🔧 DEV MODE — ฐานข้อมูลทดสอบ (mesati-dev)";
+    badge.style.cssText = [
+      "position:fixed",
+      "top:0",
+      "left:0",
+      "right:0",
+      "z-index:99999",
+      "background:#18181B",
+      "color:#F4B400",
+      "border-bottom:2px solid #F4B400",
+      "font-family:'Prompt',system-ui,sans-serif",
+      "font-size:12px",
+      "font-weight:600",
+      "text-align:center",
+      "padding:5px 12px",
+      "letter-spacing:0.01em",
+      "box-shadow:0 2px 8px rgba(0,0,0,0.18)",
+      "pointer-events:none"
+    ].join(";");
+    document.body.appendChild(badge);
+    document.body.style.paddingTop = (parseInt(getComputedStyle(document.body).paddingTop, 10) || 0) + 30 + "px";
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", render, { once: true });
+  } else {
+    render();
+  }
+}
+mountDevModeBadge_();
+
 // ฟังก์ชันคำนวณระยะห่างระหว่างพิกัด GPS 2 จุด (Haversine Formula) คืนค่าเป็นเมตร
 function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000;
@@ -146,6 +202,8 @@ function getAutoQrModeByTime(dateObj) {
   return { type: "ออกงาน", label: "Check-out (ออกงาน)", badgeColor: "rose" };
 }
 
+window.ENV_CONFIG = ENV_CONFIG;
+window.IS_DEV = isDev;
 window.APP_CONFIG = CONFIG;
 window.calculateDistanceMeters = calculateDistanceMeters;
 window.getAutoQrModeByTime = getAutoQrModeByTime;
