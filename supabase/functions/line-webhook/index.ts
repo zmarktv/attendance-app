@@ -360,6 +360,44 @@ Deno.serve(async (req: Request) => {
             outMsgs.push({ type: "text", text: `📋 และยังมีคำขอรออนุมัติอีก ${pending.length - 4} รายการ\nดูทั้งหมดได้ที่ Admin Dashboard:\n${getLiffUrl("admin")}` });
           }
           await sendLineReplyWithPushFallback(replyToken, userId, outMsgs);
+          continue;
+        }
+
+        // Text keyword shortcuts (same features as Rich Menu / Postback actions)
+        if (lower.includes("เช็กสิทธิ์วันลา") || lower.includes("เช็คสิทธิ์วันลา") || lower.includes("วันลาคงเหลือ") || lower === "leave balance" || lower === "สิทธิ์วันลา") {
+          const emp = await requireActiveEmployee(userId, replyToken);
+          if (!emp) continue;
+          const [settings, holInfo] = await Promise.all([getSettingMap(), getHolidayMaps()]);
+          const now = getBangkokParts();
+          const { quota, baseQuota } = await computeEmployeeLeaveQuota(emp, now.yyyy, holInfo.dayOffSet, settings.leave_rules || {});
+          await sendLineReplyWithPushFallback(replyToken, userId, [{
+            type: "text",
+            text: `📊 วันลาคงเหลือปี ${now.yyyy + 543} (${formatEmpDisplayName(emp.name, emp.nickname)})\n• ลากิจ: ${quota["ลากิจ"]} / ${baseQuota["ลากิจ"]} วัน\n• ลาป่วย: ${quota["ลาป่วย"]} / ${baseQuota["ลาป่วย"]} วัน\n• ลาพักร้อน: ${quota["ลาพักร้อน"]} / ${baseQuota["ลาพักร้อน"]} วัน\nดูรายละเอียด: ${getLiffUrl("leave")}`
+          }]);
+          continue;
+        }
+        if (lower.includes("สถิติ") || lower.includes("เช็กเวลา") || lower.includes("เช็คเวลา") || lower === "my attendance") {
+          const emp = await requireActiveEmployee(userId, replyToken);
+          if (!emp) continue;
+          const ym = getBangkokParts().yearMonth;
+          const { data: s } = await sb.from("monthly_summary").select("*").eq("emp_id", emp.emp_id).eq("year_month", ym).maybeSingle();
+          await sendLineReplyWithPushFallback(replyToken, userId, [{
+            type: "text",
+            text: `📅 สถิติการทำงานเดือน ${ym} (${formatEmpDisplayName(emp.name, emp.nickname)})\n• วันทำงาน: ${s?.working_days || 0} วัน\n• Early Bird: ${s?.early_bird_count || 0} ครั้ง\n• มาสาย: ${s?.late_count || 0} ครั้ง (${s?.total_late_mins || 0} นาที)\n• Extra Effort: ${s?.extra_effort_count || 0} ครั้ง`
+          }]);
+          continue;
+        }
+        if (lower === "wfh" || lower.includes("work from home")) {
+          await sendLineReplyWithPushFallback(replyToken, userId, [buildWfhSmartCard()]);
+          continue;
+        }
+        if (lower === "ลางาน" || lower === "ขอลา" || lower === "ยื่นใบลา" || lower === "leave") {
+          await sendLineReplyWithPushFallback(replyToken, userId, [buildLeaveRequestSmartCard()]);
+          continue;
+        }
+        if (lower === "แจ้งลืม" || lower === "แก้ไขเวลา" || lower === "ขอแก้ไขเวลา" || lower === "correction") {
+          await sendLineReplyWithPushFallback(replyToken, userId, [buildCorrectionSmartCard()]);
+          continue;
         }
       }
     } catch (err) {
