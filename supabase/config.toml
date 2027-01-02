@@ -1,8 +1,11 @@
 # Supabase Project Configuration (MESATI Smart HR — DEV / PROD)
-# Edge Functions handle their own authentication (LINE LIFF, HMAC Webhook, Executive Token).
+# Edge Functions handle their own authentication (LINE LIFF, HMAC Webhook, Executive Token, Cron Secret).
 
 [functions.api]
 verify_jwt = false
 
 [functions.line-webhook]
+verify_jwt = false
+
+[functions.cron-reminders]
 verify_jwt = false
