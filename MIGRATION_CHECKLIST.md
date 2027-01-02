@@ -55,5 +55,31 @@ ADMIN_USER=<username> ADMIN_PASS=<password> node scripts/export_sheets_to_supaba
 
 ---
 
-## ขั้นตอนถัดไป (เฟส Edge Functions)
-เมื่อรัน `002_payroll_audit_and_rls.sql` + `seed_2027_holidays_and_settings.sql` ผ่านแล้ว แจ้งกลับมาได้เลย เพื่อเริ่มสร้าง **Supabase Edge Functions** (API + LINE Webhook) บนสาขา `dev` ครับ
+## ขั้นตอนที่ 7: Deploy Supabase Edge Functions (`api` & `line-webhook`) บน `mesati-dev`
+
+รันคำสั่งด้านล่างบนเครื่องที่มี Supabase CLI (`npx supabase` ก็ใช้ได้):
+
+```bash
+# 1. ล็อกอินและเชื่อมโปรเจกต์ mesati-dev
+npx supabase login
+npx supabase link --project-ref bptwttozopynhnfrmmia
+
+# 2. ตั้งค่า Secrets ของ LINE OA ทดสอบ (mesati-dev)
+npx supabase secrets set \
+  LINE_CHANNEL_ACCESS_TOKEN="ใส่_TOKEN_ของ_OA_DEV" \
+  LINE_CHANNEL_SECRET="ใส่_CHANNEL_SECRET_ของ_OA_DEV" \
+  LIFF_ID="2012876513-5YwLjsAl"
+
+# 3. Deploy Edge Functions ทั้ง 2 ตัว
+npx supabase functions deploy api --no-verify-jwt
+npx supabase functions deploy line-webhook --no-verify-jwt
+```
+
+### ทดสอบว่า Edge Function ทำงานแล้ว (< 200ms!)
+```bash
+curl "https://bptwttozopynhnfrmmia.supabase.co/functions/v1/api?action=ping"
+# ผลที่ต้องได้: {"status":"ok","ts":...,"version":"supabase-dev-1.0","backend":"supabase"}
+```
+
+- นำ URL `https://bptwttozopynhnfrmmia.supabase.co/functions/v1/line-webhook` ไปวางใน **LINE Developers Console (OA ทดสอบ)** → Messaging API → Webhook URL แล้วกด **Verify**
+- เปิดหน้าเว็บในสาขา `dev` พร้อม `?env=dev` เพื่อทดสอบระบบจริงบน **`mesati-dev`** ได้ทันทีครับ!

@@ -3,16 +3,20 @@
 // Final Development Requirement Brief Edition (Simple, Friendly & Flexible)
 // ============================================================================
 
+const LEGACY_GAS_API_URL = "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec";
+
 const ENV_CONFIG = {
   DEV: {
     SUPABASE_URL: "https://bptwttozopynhnfrmmia.supabase.co/rest/v1/",
     SUPABASE_ANON_KEY: "sb_publishable_VaAD30LM0vN2zNo7ZNVdXw_8F5cLj8Z",
+    API_URL: "https://bptwttozopynhnfrmmia.supabase.co/functions/v1/api",
     LIFF_ID: "https://liff.line.me/2012876513-5YwLjsAl",
     ENV_NAME: "DEV"
   },
   PROD: {
     SUPABASE_URL: "https://dqzoswzwlveegqlqzfdx.supabase.co/rest/v1/",
     SUPABASE_ANON_KEY: "sb_publishable_eD2eHffy8SpO8e7bcAX94g_lpt6zj75",
+    API_URL: LEGACY_GAS_API_URL,
     LIFF_ID: "https://liff.line.me/2013099942-yViZrXCF",
     ENV_NAME: "PROD"
   }
@@ -48,9 +52,6 @@ function extractBareLiffId_(liffVal) {
 const isDev = detectIsDevEnvironment_();
 const ACTIVE_SUPABASE_ENV = isDev ? ENV_CONFIG.DEV : ENV_CONFIG.PROD;
 
-// Legacy Google Apps Script endpoint (kept intact during Supabase migration)
-const LEGACY_GAS_API_URL = "https://script.google.com/macros/s/AKfycbzum7WVezVzcFKcT6YyAlmTZgZpTDcU0rt1iSLPkJh5Px8fUgDeke_e6dxIaGa3-XHU/exec";
-
 const CONFIG = {
   APP_NAME: "MESATI — Smart HR System",
 
@@ -65,8 +66,8 @@ const CONFIG = {
   LIFF_ID: extractBareLiffId_(ACTIVE_SUPABASE_ENV.LIFF_ID),
   LIFF_URL: ACTIVE_SUPABASE_ENV.LIFF_ID,
 
-  // Web App URL (/exec) จากการ Deploy Google Apps Script (Legacy API)
-  API_URL: LEGACY_GAS_API_URL,
+  // DEV -> Supabase Edge Function | PROD -> Legacy Google Apps Script (/exec)
+  API_URL: ACTIVE_SUPABASE_ENV.API_URL,
 
   // URL ของเว็บไซต์บน GitHub Pages
   APP_BASE_URL: "https://zmarktv.github.io/attendance-app",
